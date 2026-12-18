@@ -32,61 +32,48 @@
 
 #pragma once
 
+#include <deque>
 
 class FootClass;
 class MonoClass;
 
-/****************************************************************************
-**	This class handles the basic cargo logic.
-*/
-class CargoClass {
+class CargoClass
+{
 		friend class TechnoClass;
 
 	public:
-
-		/*---------------------------------------------------------------------
-		**	Constructors, Destructors, and overloaded operators.
-		*/
-		CargoClass(void) : Quantity(0), CargoHold(0) {};
-		~CargoClass(void) {/*CargoHold=0;*/};
-
-		/*---------------------------------------------------------------------
-		**	Member function prototypes.
-		*/
+		CargoClass() = default;
+		~CargoClass() = default;
 
 #ifdef _DEBUG
-		void Debug_Dump(MonoClass *mono) const;
+		void Debug_Dump(MonoClass * mono) const;
 #endif
-		void AI(void) {};
+		void AI() {}
 
-		int How_Many(void) const {return(Quantity);};
-		int Total_Size(void) const;
-		bool Is_Something_Attached(void) const {return(CargoHold != 0);};
-		FootClass * Attached_Object(void) const;
-		FootClass * Detach_Object(void);
+		int How_Many() const { return static_cast<int>(Hold.size()); }
+		int Total_Size() const;
+		bool Is_Something_Attached() const { return !Hold.empty(); }
+
+		FootClass * Next_To_Unload() const { return Hold.empty() ? nullptr : Hold.back(); }
+		const auto& Passengers() const { return Hold; }
+
+		FootClass * Detach_Object();
 		void Detach(FootClass * object);
 		void Attach(FootClass * object);
 		void Attach_Group(FootClass * object);
 
-		// Carries the cargo hold to or from a save game.
 		template<typename S>
 		void Serialize(S & stream)
 		{
-			stream.Serialize(Quantity);
-			stream.Serialize(CargoHold);
+			// Assumes stream can (de)serialize a size and a pointer/ID.
+			unsigned count = static_cast<unsigned>(Hold.size());
+			stream.Serialize(count);
+			Hold.resize(count, nullptr);
+			for (FootClass *& obj : Hold) {
+				stream.Serialize(obj);
+			}
 		}
 
 	private:
-
-		/*
-		**	This is the number of objects attached to this cargo hold. For transporter
-		**	objects, they might contain more than one object.
-		*/
-		unsigned Quantity;
-
-		/*
-		**	This is the target value of any attached object. A value of zero indicates
-		**	that no object is attached.
-		*/
-		FootClass * CargoHold;
+		std::deque<FootClass *> Hold; // back() == old CargoHold (head of list)
 };

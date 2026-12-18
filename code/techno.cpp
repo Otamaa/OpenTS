@@ -863,7 +863,7 @@ void TechnoClass::Debug_Dump(MonoClass * mono) const
 	mono->Set_Cursor(71, 1);mono->Printf("$%4d", PurchasePrice);
 	mono->Set_Cursor(54, 1);mono->Printf("%3d", (int)Arm);
 	if (Cargo.Is_Something_Attached()) {
-		mono->Set_Cursor(1, 5);mono->Printf("%08X", Cargo.Attached_Object());
+		mono->Set_Cursor(1, 5);mono->Printf("%08X", Cargo.Next_To_Unload());
 	}
 	if (TarCom != NULL) {
 		mono->Set_Cursor(29, 3);mono->Printf("%08X", TarCom);
@@ -6719,13 +6719,11 @@ void TechnoClass::Detach(AbstractClass const * target, bool all)
  *=============================================================================================*/
 void TechnoClass::Kill_Cargo(TechnoClass * source)
 {
-	while (Cargo.Is_Something_Attached()) {
-		Cargo.Attached_Object()->Remove_From_Team();
-		FootClass * foot = Cargo.Detach_Object();
-		if (foot != NULL) {
-			foot->Record_The_Kill(source);
-			delete foot;
-		}
+	while (FootClass * foot = Cargo.Next_To_Unload()) {
+		foot->Remove_From_Team();
+		Cargo.Detach_Object();
+		foot->Record_The_Kill(source);
+		delete foot;
 	}
 }
 
@@ -6813,13 +6811,8 @@ int TechnoClass::Value(void) const
 	**	into the total value.
 	*/
 	if (Rule->Diff[House->Difficulty].IsContentScan || House->IQ >= Rule->IQContentScan) {
-		if (Cargo.Is_Something_Attached()) {
-			FootClass * object = Cargo.Attached_Object();
-
-			while (object != NULL) {
-				value += object->Value();
-				object = (FootClass *)(ObjectClass *)object->Next;
-			}
+		for (auto & pass : Cargo.Passengers()) {
+			value += pass->Value();
 		}
 	}
 
@@ -7787,26 +7780,38 @@ void TechnoClass::Draw_Pips(Point2D const & bottomleft, Point2D const & center, 
 
 		// TODO: Reconcile with RA2, which fills the row from its far end and draws a vehicle
 		// passenger as one blue pip followed by a red pip for each further unit of Size.
-		ObjectClass const * object = Cargo.Attached_Object();
-		int remaining = (object != NULL) ? object->TClass->Size : 0;
+		// ---- cargo pips ----
+		const auto & passengers = Cargo.Passengers();
 
-		for (int index = 0; index < Class_Of()->Max_Pips(); index++) {
+		// back() is the passenger who unloads first, so walk in reverse.
+		auto current = passengers.rbegin();
+		const auto last = passengers.rend();
+
+		// How many more pips the current passenger still needs to draw.
+		int pips_left_for_current = (current != last) ? (*current)->TClass->Size : 0;
+
+		auto Passenger_Pip = [](const FootClass * passenger) {
+			if (passenger->RTTI != RTTI_INFANTRY) {
+				return PIP_GREEN;
+			}
+			return static_cast<const InfantryClass *>(passenger)->Class->Pip;
+		};
+
+		for (int pip_slot = 0; pip_slot < Class_Of()->Max_Pips(); pip_slot++) {
 			PipEnum pip = PIP_EMPTY;
 
-			if (object != NULL) {
-				pip = PIP_GREEN;
-				if (object->RTTI == RTTI_INFANTRY) {
-					pip = ((InfantryClass *)object)->Class->Pip;
-				}
+			if (current != last) {
+				pip = Passenger_Pip(*current);
 
 				// A passenger claims as many pips as it claims hold space.
-				remaining--;
-				if (remaining <= 0) {
-					object = object->Next;
-					remaining = (object != NULL) ? object->TClass->Size : 0;
+				pips_left_for_current--;
+				if (pips_left_for_current <= 0) {
+					++current;
+					pips_left_for_current = (current != last) ? (*current)->TClass->Size : 0;
 				}
 			}
-			Draw_Shape(*LogicalSurface, *NormalDrawer, pip_shapes, pip, xy + offset * index, rect, ShapeFlags_Type(SHAPE_CENTER|SHAPE_WIN_REL));
+
+			Draw_Shape(*LogicalSurface, *NormalDrawer, pip_shapes, pip, xy + offset * pip_slot, rect, ShapeFlags_Type(SHAPE_CENTER | SHAPE_WIN_REL));
 		}
 
 	} else {
@@ -8592,7 +8597,9 @@ void TechnoClass::Compute_CRC(CRCEngine & crc) const
 	BASECLASS::Compute_CRC(crc);
 	crc(ActLike);
 	crc(Cargo.How_Many());
-	if (Cargo.Attached_Object() != NULL) crc(Cargo.Attached_Object()->Fetch_ID());
+	for (const FootClass * passenger : Cargo.Passengers()) {
+		crc(passenger->Fetch_ID());
+	}
 	crc(Veterancy.Get_Experience());
 	crc(ArmorBias);
 	crc(FirepowerBias);

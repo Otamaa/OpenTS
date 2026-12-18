@@ -1352,10 +1352,10 @@ int TeamClass::Recruit(int typeindex)
 						**	If a transport is added to the team, the occupants
 						**	are added by default.
 						*/
-						FootClass * f = best->Cargo.Attached_Object();
-						while (f) {
-							Add(f);
-							f = (FootClass *)(ObjectClass *)f->Next;
+						// copy, safe against modification
+						const auto passengers = best->Cargo.Passengers();
+						for (FootClass * passenger : passengers) {
+							Add(passenger);
 						}
 					}
 				}

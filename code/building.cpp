@@ -4639,7 +4639,7 @@ bool BuildingClass::Captured(HouseClass * newowner)
 		/*
 		**	If there is something loaded, then it gets captured as well.
 		*/
-		TechnoClass * tech = Cargo.Attached_Object();
+		TechnoClass * tech = Cargo.Next_To_Unload();
 		if (tech) tech->Captured(newowner);
 
 		/*
@@ -5700,7 +5700,7 @@ int BuildingClass::Do_MISSION_HARVEST(void)
 				*/
 				Map[Adjacent_Cell(Center_Coord().As_Cell(), DIR_S)].Incoming(0, true, true);
 
-				FootClass * techno = Attached_Object();
+				FootClass * techno = Next_To_Unload();
 				if (techno) {
 					int bail = techno->Offload_Tiberium_Bail();
 

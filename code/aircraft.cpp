@@ -367,7 +367,7 @@ void AircraftClass::Draw_It(Point2D const & xpoint, Rect const & cliprect) const
 	point += Locomotion->Draw_Point();
 
 	if (Cargo.Is_Something_Attached() && Class->IsCarryall) {
-		Cargo.Attached_Object()->Draw_It(point, cliprect);
+		Cargo.Next_To_Unload()->Draw_It(point, cliprect);
 	}
 
 	if (Class->IsVoxel && Class->Voxel.VoxLib != NULL) {
@@ -628,9 +628,11 @@ void AircraftClass::AI(void)
 	}
 
 	if (Cargo.Is_Something_Attached() && Class->IsCarryall) {
-		Cargo.Attached_Object()->PrimaryFacing.Set(SecondaryFacing.Current());
-		Cargo.Attached_Object()->SecondaryFacing.Set(SecondaryFacing.Current());
-		Cargo.Attached_Object()->PositionCoord = PositionCoord;
+		FootClass * pCarried = Cargo.Next_To_Unload();
+
+		pCarried->PrimaryFacing.Set(SecondaryFacing.Current());
+		pCarried->SecondaryFacing.Set(SecondaryFacing.Current());
+		pCarried->PositionCoord = PositionCoord;
 	}
 }
 
@@ -724,7 +726,7 @@ int AircraftClass::Do_MISSION_UNLOAD(void)
 
 					} else {
 
-						FootClass * foot = Cargo.Attached_Object();
+						FootClass * foot = Cargo.Next_To_Unload();
 						if (foot != NULL && foot->Team && foot->Team->Class->Get_Origin() != CELL_NONE) {
 							Assign_Destination(New_LZ(&Map[foot->Team->Class->Get_Origin()]));
 						} else {
@@ -2757,7 +2759,7 @@ RadioMessageType AircraftClass::Receive_Message(RadioClass * from, RadioMessageT
 
 		case RADIO_UNLOADED:
 			if (Class->IsCarryall && Mission == MISSION_MOVE && IsTethered) {
-				if ((Cargo.Is_Something_Attached() && Cargo.Attached_Object() == from) || NavCom == from) {
+				if ((Cargo.Is_Something_Attached() && Cargo.Next_To_Unload() == from) || NavCom == from) {
 					return(RADIO_NEGATIVE);
 				}
 			}
