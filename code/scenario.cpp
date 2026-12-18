@@ -1185,7 +1185,8 @@ void Clear_Scenario(void)
 	}
 
 	Scen->UniqueID = 1000 * 1000;
-
+	g_EntityReg->Reset();
+	g_EntityReg->BeginScenario();
 	Set_Speech_State(true);
 }
 

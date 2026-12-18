@@ -4554,8 +4554,8 @@ void CellClass::Post_Load(void)
 
 	if (Map.Array[id] != NULL) {
 		delete Map.Array[id];
-		Map.Array[id] = NULL;
 	}
+
 	Map.Array[id] = this;
 }
 

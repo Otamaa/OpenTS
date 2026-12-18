@@ -434,7 +434,7 @@ bool MouseClass::Load(SaveStreamClass & stream)
 			SubzoneConnectionStaging[i].clear();
 		}
 
-		Array.Clear();
+		Array.clear();
 
 		stream.Set_Context("MouseClass");
 		Serialize(stream);
@@ -486,10 +486,11 @@ bool MouseClass::Load(SaveStreamClass & stream)
 			return(false);
 		}
 
-		for (i = 0; i < Array.Length(); i++) {
-			delete Array[i];
-			Array[i] = NULL;
-		}
+		std::ranges::for_each(Array, [](auto *& ptr) {
+			if (ptr)
+				delete std::exchange(ptr, nullptr);
+		});
+
 		int count;
 		stream.Serialize(count);
 		if (stream.Was_Error()) {

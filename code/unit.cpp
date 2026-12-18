@@ -220,6 +220,7 @@ UnitClass::UnitClass(UnitTypeClass const * type, HouseClass * house) :
 	IsCompositingToEightBitSurface(false),
 	Charge(0)
 {
+	EObject = g_EntityReg->Create(AbstractIndex::Unit, true);
 	Create_ID();
 	Units.Add(this);
 	SecondaryFacing.Set(PrimaryFacing.Current());
@@ -301,6 +302,7 @@ UnitClass::~UnitClass(void)
 	Units.Delete(this);
 	TargetTracker.Remove_Index(Fetch_ID());
 	IsActive = false;
+	g_EntityReg->Destroy(EObject);
 }
 
 

@@ -327,10 +327,14 @@ static bool Read_INI_And_Expansion(CCINIClass & ini, char const * basename, char
  * HISTORY:                                                                                    *
  *   10/07/1992 JLB : Created.                                                                 *
  *=============================================================================================*/
+
+std::unique_ptr<EntityRegistry> g_EntityReg;
+
 int Init_Game(int , char * [])
 {
 	DebugString("Init Game\n");
 	Scen = new ScenarioClass;
+	g_EntityReg = std::make_unique<EntityRegistry>(1024);
 
 	if (Scen == NULL) {
 		DebugString("Failed to instantiate Scenario!\n");

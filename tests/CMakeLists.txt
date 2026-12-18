@@ -108,7 +108,7 @@ function(opents_add_test target)
     if(MSVC)
         target_link_libraries(${target} PRIVATE kernel32 user32 shell32)
     endif()
-    target_link_libraries(${target} PRIVATE ${TEST_LIBRARIES})
+    target_link_libraries(${target} PRIVATE EnTT::EnTT ${TEST_LIBRARIES})
 
     if(TEST_STAMP)
         add_dependencies(${target} OpenTSBuildStamp)

@@ -209,6 +209,7 @@ message(STATUS "${PROJECT_NAME}: Applying linker options...")
 target_link_libraries(OpenTS PRIVATE
     VQALib
 
+    EnTT::EnTT
     bgfx
     bx
     bimg

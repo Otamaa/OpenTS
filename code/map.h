@@ -85,8 +85,12 @@ class MapClass: public GScreenClass
 		 */
 		CellClass & operator [] (Coord const & coord) const;
 		CellClass & operator [] (Cell const & cell) const;
-		int ID(CellClass * ptr) {return(Array.ID(ptr));};
-		int ID(CellClass & ptr) {return(Array.ID(&ptr));};
+		int ID(CellClass * ptr) {
+			return int(std::distance(Array.begin(),
+				std::ranges::find(Array, ptr
+			)));
+		};
+		int ID(CellClass & ptr) {return(ID(&ptr));};
 		bool Is_Valid(Cell const & cell);
 		int Cell_Slot(Cell const & cell) const;
 
@@ -167,6 +171,7 @@ class MapClass: public GScreenClass
 		bool Can_Repair_Bridge(Cell const & cell);
 
 	private:
+
 		static void Calculate_Sight_Radius_If_Needed(int sight_range);
 
 		/*
@@ -230,6 +235,23 @@ class MapClass: public GScreenClass
 		void Repair_Low_Bridge_EW(Cell const & cell);
 		void Repair_Low_Bridge_NS(Cell const & cell);
 		static bool Is_Low_Bridge(Cell const & cell);
+
+
+		/*
+		* Set_Map_Dimensions helpers
+		*/
+
+		void Flatten_Cells_Outside_Radar(int cell_height);
+		void Take_Old_Cells(std::vector<CellClass *> & out, Cell & old_origin);
+		void Apply_New_Rects(const Rect & rect);
+		void Rebuild_Radar_Cells(int cell_height);
+		void Move_Cells(std::vector<CellClass *> & old_cells, Cell shift);
+		void Free_Cells(std::vector<CellClass *> & cells);
+		void Reset_Cells_Outside_Diamond(const Rect & rect, int old_w, int old_h, int cell_height);
+		void Shift_Scenario_Data(Cell shift);
+		void Shift_Objects(Cell shift);
+		void Purge_Objects_Outside_Radar();
+		void Relink_Bridge_Decks();
 
 	public:
 
@@ -511,7 +533,7 @@ class MapClass: public GScreenClass
 		/*
 		**	This is the array of cell objects.
 		*/
-		VectorClass<CellClass *> Array;
+		std::vector<CellClass *> Array;
 
 	protected:
 		// Cumulative cell counts for each radius

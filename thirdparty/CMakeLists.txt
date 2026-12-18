@@ -23,6 +23,19 @@ set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 # through BGFX_DIR, BX_DIR or BIMG_DIR are used unpatched.
 include(FetchContent)
 find_package(Git REQUIRED)
+
+# EnTT is header-only; make its pinned headers available to engine and test targets.
+set(ENTT_BUILD_TESTING OFF CACHE BOOL "" FORCE)
+set(ENTT_BUILD_DOCS OFF CACHE BOOL "" FORCE)
+set(ENTT_INSTALL OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(entt
+    GIT_REPOSITORY https://github.com/skypjack/entt.git
+    GIT_TAG v3.15.0
+    GIT_SHALLOW TRUE
+    OVERRIDE_FIND_PACKAGE
+)
+FetchContent_MakeAvailable(entt)
+
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/bgfx.cmake/CMakeLists.txt" OPENTS_BGFX_CMAKE_LISTS)
 foreach(dependency bx bimg bgfx)
     string(REGEX MATCH

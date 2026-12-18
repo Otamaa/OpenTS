@@ -75,6 +75,13 @@ The audio layer uses [miniaudio](https://github.com/mackron/miniaudio),
 vendored through `thirdparty/miniaudio` at a tested tag and compiled as one
 translation unit from `thirdparty/miniaudio-impl.c`.
 
+The engine and test harnesses use the header-only
+[EnTT](https://github.com/skypjack/entt) 3.15.0 entity-component library,
+fetched by CMake. To configure offline, set
+`-DFETCHCONTENT_SOURCE_DIR_ENTT=` to a local EnTT 3.15.0 source directory.
+`code/entt_compat.h` is the engine's include point for EnTT. This dependency
+does not migrate the existing object model to an entity-component architecture.
+
 The user interface toolkits are [RmlUi](https://github.com/mikke89/RmlUi),
 with [FreeType](https://freetype.org) rasterizing its fonts, and
 [Dear ImGui](https://github.com/ocornut/imgui) for developer overlays. They are
