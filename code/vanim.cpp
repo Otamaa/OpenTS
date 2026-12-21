@@ -159,7 +159,7 @@ VoxelAnimClass::~VoxelAnimClass(void)
 bool VoxelAnimClass::Render(Rect &cliprect, bool forced, bool extras_only) const
 {
 	if (Map[Center_Coord()].IsVisible[PlayerPtr]) {
-		IsToDisplay = true;
+		Flags.Set<true>(ObjectFlags::IsToDisplay);
 	}
 	return(BASECLASS::Render(cliprect, forced, false));
 }
@@ -478,7 +478,7 @@ void VoxelAnimClass::AI(void)
 						int lepton = abs(mycoord.X - occoord.X) + abs(mycoord.Y - occoord.Y);
 						if (lepton <= Class->DamageRadius) {
 							int damage = Class->Damage;
-							occupier->Take_Damage(damage, Tactical::Z_Lepton_To_Pixel(lepton), Class->Warhead, 0, 0, 0);
+							HealthComponent::Take_Damage_Selector(occupier,damage, Tactical::Z_Lepton_To_Pixel(lepton), Class->Warhead);
 						}
 					}
 				}

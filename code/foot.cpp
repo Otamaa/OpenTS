@@ -465,7 +465,7 @@ bool FootClass::Basic_Path(Cell cell, int path_offset, int avoidance)
 		MZoneType mzone = _simple_mzone[TClass->MZone];
 		bool check = TClass->IsSubterranean && Map[cell].Can_Burrow_Here() ? true : false;
 
-		Cell nearby = Map.Nearby_Location(cell, TClass->Speed, Map.Get_Cell_Zone(PositionCell, mzone, IsOnBridge), mzone, IsOnBridge, Point2D(1, 1), false, true, check, true, PositionCell);
+		Cell nearby = Map.Nearby_Location(cell, TClass->Speed, Map.Get_Cell_Zone(PositionCell, mzone, Flags.Has(ObjectFlags::IsOnBridge)), mzone, Flags.Has(ObjectFlags::IsOnBridge), Point2D(1, 1), false, true, check, true, PositionCell);
 		maxdist = std::max(abs(nearby.X - cell.X), abs(nearby.Y - cell.Y));
 
 		if (nearby != CELL_NONE && ::Distance(Coord(cell), Coord(nearby)) < dist) {
@@ -485,7 +485,7 @@ bool FootClass::Basic_Path(Cell cell, int path_offset, int avoidance)
 			MZoneType mzone = _simple_mzone[TClass->MZone];
 			bool check = TClass->IsSubterranean && Map[cell].Can_Burrow_Here() ? true : false;
 
-			Cell nearby = Map.Nearby_Location(cell, TClass->Speed, Map.Get_Cell_Zone(PositionCell, mzone, IsOnBridge), mzone, IsOnBridge, Point2D(1, 1), false, true, check, true, PositionCell);
+			Cell nearby = Map.Nearby_Location(cell, TClass->Speed, Map.Get_Cell_Zone(PositionCell, mzone, Flags.Has(ObjectFlags::IsOnBridge)), mzone, Flags.Has(ObjectFlags::IsOnBridge), Point2D(1, 1), false, true, check, true, PositionCell);
 
 			Assign_Destination(&Map[nearby]);
 			cell = nearby;
@@ -564,7 +564,7 @@ bool FootClass::Basic_Path(Cell cell, int path_offset, int avoidance)
 
 	Cell mycell = PositionCoord;
 	maxdist = std::max(abs(mycell.X - cell.X), abs(mycell.Y - cell.Y));
-	if (maxdist > 1 || (!IsOnBridge && Map[cell].IsUnderBridge)) {
+	if (maxdist > 1 || (!Flags.Has(ObjectFlags::IsOnBridge) && Map[cell].IsUnderBridge)) {
 		if (Team != NULL) {
 			Locomotion->Lock();
 			Team->Remove(this);
@@ -1209,7 +1209,7 @@ void FootClass::Approach_Target(void)
 			} else {
 				ObjectClass * obj = dynamic_cast<ObjectClass *>(TarCom);
 				if (obj != NULL) {
-					tarbridge = obj->IsOnBridge;
+					tarbridge = obj->Flags.Has(ObjectFlags::IsOnBridge);
 				}
 			}
 
@@ -1246,7 +1246,7 @@ void FootClass::Approach_Target(void)
 
 					if (TClass->In_Range(trycoord, TarCom, Get_Class_Weapon_Data(primary)->Weapon)) {
 						trycell = trycoord.As_Cell();
-						if (Map.In_Local_Radar(trycell) && Map[trycell].Is_Clear_To_Move(TClass->Speed, false, false, Map.Get_Cell_Zone(Destination_Coord().As_Cell(), mzone, IsOnBridge), mzone)) {
+						if (Map.In_Local_Radar(trycell) && Map[trycell].Is_Clear_To_Move(TClass->Speed, false, false, Map.Get_Cell_Zone(Destination_Coord().As_Cell(), mzone, Flags.Has(ObjectFlags::IsOnBridge)), mzone)) {
 
 							int maxdist = std::max(abs(trycell.X - tcell.X), abs(trycell.Y - tcell.Y));
 							CellClass * cellptr = &Map[trycell];
@@ -1514,17 +1514,17 @@ bool FootClass::Unlimbo(Coord const & coord, Dir256 dir)
  * HISTORY:                                                                                    *
  *   12/30/1994 JLB : Created.                                                                 *
  *=============================================================================================*/
-ResultType FootClass::Take_Damage(int & damage, int distance, WarheadTypeClass const * warhead, TechnoClass * source, bool forced, bool no_crew)
+ResultType HealthComponent::Take_Damage(FootClass * pObject, HealthComponent * pHealth ,int & damage, int distance, WarheadTypeClass const * warhead, TechnoClass * source, bool forced, bool no_crew)
 {
-	ResultType result = BASECLASS::Take_Damage(damage, distance, warhead, source, forced, no_crew);
+	ResultType result = HealthComponent::Take_Damage((TechnoClass*)pObject, pHealth, damage, distance, warhead, source, forced, no_crew);
 
 	if (result == RESULT_ALREADY_DESTROYED) {
 		return(result);
 	}
 
-	if (result != RESULT_NONE && Team) {
+	if (result != RESULT_NONE && pObject->Team) {
 
-		Team->Took_Damage(this, result, source);
+		pObject->Team->Took_Damage(pObject, result, source);
 
 	} else {
 
@@ -1540,19 +1540,19 @@ ResultType FootClass::Take_Damage(int & damage, int distance, WarheadTypeClass c
 //				tweap = (As_Techno(TarCom)->TClass->PrimaryWeapon != NULL);
 //			}
 
-			if (Team != NULL && Team->Class->IsWhiner && !House->Is_Human_Player()) {
+			if (pObject->Team != NULL && pObject->Team->Class->IsWhiner && !pObject->House->Is_Human_Player()) {
 				if (source == NULL) {
 					return(result);
 				}
-				Base_Is_Attacked(source);
+				pObject->Base_Is_Attacked(source);
 			}
 
 			/*
 			**	This ensures that if a unit is in sticky mode, then it will snap out of
 			**	it when it takes damage.
 			*/
-			if (source != NULL && Current_Mission_Control().IsNoThreat && !Current_Mission_Control().IsZombie) {
-				Enter_Idle_Mode();
+			if (source != NULL && pObject->Current_Mission_Control().IsNoThreat && !pObject->Current_Mission_Control().IsZombie) {
+				pObject->Enter_Idle_Mode();
 			}
 
 			#if 0
@@ -1563,8 +1563,8 @@ ResultType FootClass::Take_Damage(int & damage, int distance, WarheadTypeClass c
 			if (Is_Allowed_To_Retaliate(source)) {
 
 				int primary = What_Weapon_Should_I_Use(source->As_Target());
-				if (In_Range(source, primary) || !House->IsHuman) {
-					Assign_Target(source->As_Target());
+				if (pObject->In_Range(source, primary) || !pObject->House->IsHuman) {
+					pObject->Assign_Target(source->As_Target());
 				}
 
 				if (Mission == MISSION_AMBUSH) {
@@ -1806,7 +1806,7 @@ bool FootClass::Active_Click_With(ActionType action, Cell const & cell, bool is_
 
 		case ACTION_ATTACK: {
 			VeinholeMonsterClass * veinhole = VeinholeMonsterClass::Get_Monster_At(cell);
-			if (veinhole != NULL && !veinhole->IsDead && veinhole->Strength > 0) {
+			if (veinhole != NULL && !veinhole->IsDead && g_EntityReg->Get<HealthComponent>(veinhole->EObject)->Strength > 0) {
 				Player_Assign_Mission(MISSION_ATTACK, veinhole);
 				break;
 			} else {
@@ -2006,14 +2006,11 @@ void FootClass::Per_Cell_Process(PCPType why)
 		BuildingClass * building = cellptr->Cell_Building();
 		if (building != NULL) {
 			if (building->Class->IsLaserFence && building->LaserFenceFrame < 8) {
-				RTTIType rtti = RTTI;
-				if (rtti > RTTI_NONE && (rtti <= RTTI_AIRCRAFT || rtti == RTTI_INFANTRY) && Strength > 0) {
-					Take_Damage(Strength, 0, Rule->C4Warhead, building, true, true);
-				}
+				HealthComponent::Kill_Selector(this, building, true);
 			}
 		}
 
-		if (IsOnBridge && !Map[(Coord const &)PositionCoord].IsUnderBridge) {
+		if (Flags.Has(ObjectFlags::IsOnBridge) && !Map[(Coord const &)PositionCoord].IsUnderBridge) {
 			Fall_From_Height();
 		}
 
@@ -2021,7 +2018,7 @@ void FootClass::Per_Cell_Process(PCPType why)
 		**	If any of these triggers cause this unit to be destroyed, then
 		**	stop all further processing for this unit.
 		*/
-		if (!IsActive) return;
+		if (!Flags.Has(ObjectFlags::IsActive)) return;
 
 		if (!Map.In_Local_Radar((Cell const &)PositionCell) && Should_Delete_Off_Map()) {
 			if (RTTI == RTTI_UNIT && TClass->IsHunterSeeker && TarCom != NULL) {
@@ -2029,13 +2026,13 @@ void FootClass::Per_Cell_Process(PCPType why)
 				WeaponTypeClass * weap = PrimaryWeapon;
 				WarheadTypeClass const * wh = weap->WarheadPtr;
 				int damage = weap->Attack;
-				techno->Take_Damage(damage, 0, wh, this, true, true);
+				HealthComponent::Take_Damage_Selector(techno,damage, 0, wh, this, true, true);
 			}
 			Delete_Me();
 			return;
 		}
 
-		if (IsSelected && !House->Is_Player_Control() && Map.Is_Shrouded(PositionCoord)) {
+		if (Flags.Has(ObjectFlags::IsSelected) && !House->Is_Player_Control() && Map.Is_Shrouded(PositionCoord)) {
 			Unselect();
 		}
 	}
@@ -3047,7 +3044,7 @@ bool FootClass::Is_Recruitable(HouseClass const * house) const
 	/*
 	**	If the object is not a playing member of the game, then don't consider it available.
 	*/
-	if (IsInLimbo) {
+	if (Flags.Has(ObjectFlags::IsInLimbo)) {
 		return(false);
 	}
 
@@ -3215,27 +3212,29 @@ void FootClass::AI(void)
 {
 	BASECLASS::AI();
 
-	if (IsActive) {
+	if (Flags.Has(ObjectFlags::IsActive)) {
 		IsIdle = false;
 
 		if (TClass->IsTiberiumHeal || Has_Ability(ABILITY_TIBERIUM_HEAL)) {
-			if (Strength > 0 && HealthRatio < Rule->ConditionGreen) {
+			auto pstr = g_EntityReg->Get<HealthComponent>(EObject);
+
+			if (pstr->Strength > 0 && HealthRatio < Rule->ConditionGreen) {
 				if (Map[Center_Coord()].Land_Type() == LAND_TIBERIUM) {
 					if ((Frame % int(Rule->TiberiumHeal * TICKS_PER_MINUTE)) == 0) {
 						int step = TClass->Repair_Step();
 						step = std::max(step, 1);
-						Strength += step;
+						pstr->Strength += step;
 						if (HealthRatio > Rule->ConditionGreen) {
-							Strength = Techno_Type_Class()->MaxStrength;
+							pstr->Strength = Techno_Type_Class()->MaxStrength;
 						}
 					}
 				}
 			}
 		}
 
-		if (Locomotion != NULL && !IsSinking && !IsFalling) {
+		if (Locomotion != NULL && !IsSinking && !Flags.Has(ObjectFlags::IsFalling)) {
 			Locomotion->Process();
-			if (!IsActive) {
+			if (!Flags.Has(ObjectFlags::IsActive)) {
 				return;
 			}
 			if (Locomotion->Is_Moving_Now() && (Frame % TClass->WalkRate) == 0) {
@@ -3244,7 +3243,7 @@ void FootClass::AI(void)
 		}
 
 
-		if ((Frame & 63) == 63 && NavCom == NULL && !IsOnBridge && Get_Cell_Ptr()->Ramp == 0 && Is_On_Elevation() && HeightAGL == 0) {
+		if ((Frame & 63) == 63 && NavCom == NULL && !Flags.Has(ObjectFlags::IsOnBridge) && Get_Cell_Ptr()->Ramp == 0 && Is_On_Elevation() && HeightAGL == 0) {
 			Scatter(Coord(0,0,0), true);
 		}
 
@@ -3402,7 +3401,7 @@ void FootClass::Draw_It(Point2D const &, Rect const &) const
  *=============================================================================================*/
 bool FootClass::Limbo(void)
 {
-	if (!IsInLimbo) {
+	if (!Flags.Has(ObjectFlags::IsInLimbo)) {
 		Cell cell = LastAdjacencyCell;
 		for (FacingType face = FACING_FIRST; face < FACING_COUNT; face++) {
 			Cell newcell = Adjacent_Cell(cell, face);
@@ -3519,7 +3518,7 @@ void FootClass::Set_Tube(int tube)
 void FootClass::Set_Coord(Coord const & coord)
 {
 	Cell const previous = IsSensing ? PositionCell : CELL_NONE;
-	if (IsDown) {
+	if (Flags.Has(ObjectFlags::IsDown)) {
 		Mark(MARK_UP);
 		BASECLASS::Set_Coord(coord);
 		Mark(MARK_DOWN);
@@ -3917,7 +3916,7 @@ void FootClass::Execute_Waypoint_Path(WaypointClass * waypoint)
 					building = (BuildingClass *)occupying_techno;
 
 					needs_repair = (building->Class->IsCanUnitRepair &&
-						Strength < (int)TClass->MaxStrength &&
+						g_EntityReg->Get<HealthComponent>(EObject)->Strength < (int)TClass->MaxStrength &&
 						RTTI != RTTI_INFANTRY);
 
 					needs_reload = (building->Class->IsCanUnitReload &&
@@ -4456,7 +4455,7 @@ bool FootClass::Is_LZ_Clear(AbstractClass * target) const
 
 	for (int i = 0; i < Aircraft.Count(); i++) {
 		AircraftClass * aptr = Aircraft[i];
-		if (aptr->IsActive && !aptr->IsInLimbo && aptr->NavCom == target && aptr != this) {
+		if (aptr->Flags.Has(ObjectFlags::IsActive) && !aptr->Flags.Has(ObjectFlags::IsInLimbo) && aptr->NavCom == target && aptr != this) {
 			return(false);
 		}
 	}
@@ -4751,7 +4750,7 @@ bool FootClass::On_Ground(void) const
 	}
 	ClassID const clsid = Locomotion_Class_ID(Locomotion.get());
 
-	return(IsDown && clsid == ClassID_HoverLocomotion);
+	return(Flags.Has(ObjectFlags::IsDown) && clsid == ClassID_HoverLocomotion);
 }
 
 
@@ -4766,7 +4765,7 @@ void FootClass::Spring_Cell_Tags(void)
 	int x = PositionCell.X;
 	int y = PositionCell.Y;
 
-	if (((!cellptr->IsUnderBridge && !cellptr->WasUnderBridge) || IsOnBridge) && tag != NULL) {
+	if (((!cellptr->IsUnderBridge && !cellptr->WasUnderBridge) || Flags.Has(ObjectFlags::IsOnBridge)) && tag != NULL) {
 		tag->Spring(TEVENT_PLAYER_ENTERED, this, PositionCell);
 	}
 

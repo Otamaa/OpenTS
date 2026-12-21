@@ -490,57 +490,57 @@ void LogicClass_AI_Logic_507470(void)
 	int index;
 	for (index = Anims.Count() - 1; index >= 0; index--) {
 		AnimClass * anim = Anims[index];
-		if (anim->IsSubmittedToLayer) anim->AI();
+		if (anim->Flags.Has(ObjectFlags::IsSubmittedToLayer)) anim->AI();
 	}
 
 	for (index = BuildingLights.Count() - 1; index >= 0; index--) {
 		BuildingLightClass * blight = BuildingLights[index];
-		if (blight->IsSubmittedToLayer) blight->AI();
+		if (blight->Flags.Has(ObjectFlags::IsSubmittedToLayer)) blight->AI();
 	}
 
 	for (index = Bullets.Count() - 1; index >= 0; index--) {
 		BulletClass * bullet = Bullets[index];
-		if (bullet->IsSubmittedToLayer) bullet->AI();
+		if (bullet->Flags.Has(ObjectFlags::IsSubmittedToLayer)) bullet->AI();
 	}
 
 	for (index = Buildings.Count() - 1; index >= 0; index--) {
 		BuildingClass * building = Buildings[index];
-		if (building->IsSubmittedToLayer) building->AI();
+		if (building->Flags.Has(ObjectFlags::IsSubmittedToLayer)) building->AI();
 	}
 
 	for (index = Aircraft.Count() - 1; index >= 0; index--) {
 		AircraftClass * aircraft = Aircraft[index];
-		if (aircraft->IsSubmittedToLayer) aircraft->AI();
+		if (aircraft->Flags.Has(ObjectFlags::IsSubmittedToLayer)) aircraft->AI();
 	}
 
 	for (index = Infantry.Count() - 1; index >= 0; index--) {
 		InfantryClass * infantry = Infantry[index];
-		if (infantry->IsSubmittedToLayer) infantry->AI();
+		if (infantry->Flags.Has(ObjectFlags::IsSubmittedToLayer)) infantry->AI();
 	}
 
 	for (index = Units.Count() - 1; index >= 0; index--) {
 		UnitClass * unit = Units[index];
-		if (unit->IsSubmittedToLayer) unit->AI();
+		if (unit->Flags.Has(ObjectFlags::IsSubmittedToLayer)) unit->AI();
 	}
 
 	for (index = ParticleSystems.Count() - 1; index >= 0; index--) {
 		ParticleSystemClass * partsys = ParticleSystems[index];
-		if (partsys->IsSubmittedToLayer) partsys->AI();
+		if (partsys->Flags.Has(ObjectFlags::IsSubmittedToLayer)) partsys->AI();
 	}
 
 	for (index = Terrains.Count() - 1; index >= 0; index--) {
 		TerrainClass * terrain = Terrains[index];
-		if (terrain->IsSubmittedToLayer) terrain->AI();
+		if (terrain->Flags.Has(ObjectFlags::IsSubmittedToLayer)) terrain->AI();
 	}
 
 	for (index = VoxelAnims.Count() - 1; index >= 0; index--) {
 		VoxelAnimClass * voxelanim = VoxelAnims[index];
-		if (voxelanim->IsSubmittedToLayer) voxelanim->AI();
+		if (voxelanim->Flags.Has(ObjectFlags::IsSubmittedToLayer)) voxelanim->AI();
 	}
 
 	for (index = Waves.Count() - 1; index >= 0; index--) {
 		WaveClass * wave = Waves[index];
-		if (wave->IsSubmittedToLayer) wave->AI();
+		if (wave->Flags.Has(ObjectFlags::IsSubmittedToLayer)) wave->AI();
 	}
 }
 
@@ -554,12 +554,12 @@ void LogicClass_AI_Logic_507470(void)
 /// <returns>bool; Is the object now submitted to the logic system?</returns>
 bool LogicClass::Submit(ObjectClass const * object, bool sort)
 {
-	if (object->IsSubmittedToLayer) {
+	if (object->Flags.Has(ObjectFlags::IsSubmittedToLayer)) {
 		return(true);
 	}
 
 	if (BASECLASS::Submit(object, sort)) {
-		((ObjectClass *)object)->IsSubmittedToLayer = true;
+		((ObjectClass *)object)->Flags.Set<true>(ObjectFlags::IsSubmittedToLayer);
 		return(true);
 	}
 
@@ -574,8 +574,8 @@ bool LogicClass::Submit(ObjectClass const * object, bool sort)
 /// </summary>
 void LogicClass::Remove(ObjectClass * object)
 {
-	if (object->IsSubmittedToLayer) {
+	if (object->Flags.Has(ObjectFlags::IsSubmittedToLayer)) {
 		Delete(object);
-		object->IsSubmittedToLayer = false;
+		object->Flags.Set<false>(ObjectFlags::IsSubmittedToLayer);
 	}
 }

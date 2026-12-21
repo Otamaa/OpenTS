@@ -963,7 +963,7 @@ bool TeamTypeClass::Can_Recruit(FootClass * foot, HouseClass * house) const
 		return(false);
 	}
 
-	if (foot->Strength <= 0 || !foot->IsActive || foot->IsInLimbo) {
+	if (g_EntityReg->Get<HealthComponent>(foot->EObject)->Strength <= 0 || !foot->Flags.Has(ObjectFlags::IsActive) || foot->Flags.Has(ObjectFlags::IsInLimbo)) {
 		return(false);
 	}
 

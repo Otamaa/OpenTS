@@ -997,7 +997,7 @@ void MapClass::Set_Local_Dimensions(Rect const & size)
 		TechnoClass * t = Technos[i];
 		bool was = t->IsLocked;
 		t->IsLocked = In_Local_Radar(t->PositionCell);
-		if (!was && t->IsLocked && (Session.Type != GAME_NORMAL || t->House->Is_Player_Control()) && t->RTTI != RTTI_BUILDING && t->IsActive && !t->IsInLimbo) {
+		if (!was && t->IsLocked && (Session.Type != GAME_NORMAL || t->House->Is_Player_Control()) && t->RTTI != RTTI_BUILDING && t->Flags.Has(ObjectFlags::IsActive) && !t->Flags.Has(ObjectFlags::IsInLimbo)) {
 			t->Look();
 		}
 	}
@@ -1167,7 +1167,7 @@ void MapClass::Place_Down(Cell const & cell, ObjectClass * object)
 		while (*list != REFRESH_EOL) {
 			Cell newcell = cell + *list++;
 			if (Is_Valid(newcell)) {
-				(*this)[newcell].Occupy_Down(object, object->IsOnBridge);
+				(*this)[newcell].Occupy_Down(object, object->Flags.Has(ObjectFlags::IsOnBridge));
 				(*this)[newcell].Recalc_Attributes();
 			}
 		}
@@ -1204,7 +1204,7 @@ void MapClass::Pick_Up(Cell const & cell, ObjectClass * object)
 		while (*list != REFRESH_EOL) {
 			Cell newcell = cell + *list++;
 			if (Is_Valid(newcell)) {
-				(*this)[newcell].Occupy_Up(object, object->IsOnBridge);
+				(*this)[newcell].Occupy_Up(object, object->Flags.Has(ObjectFlags::IsOnBridge));
 				(*this)[newcell].Recalc_Attributes();
 			}
 		}
@@ -7296,7 +7296,7 @@ void MapClass::Smoothen_Ice_Edge(Cell const & cell)
 bool MapClass::Crack_Ice(CellClass * cellptr, FootClass * object)
 {
 	if (TheaterClass::As_Reference(Scen->Theater).IsIceGrowth) {
-		if (object == NULL || !object->IsOnBridge) {
+		if (object == NULL || !object->Flags.Has(ObjectFlags::IsOnBridge)) {
 			IsometricTileType tile = cellptr->ITType;
 			IsometricTileType ice1end = IsometricTileType(IsometricTileTypeClass::Ice1Set + ICE_CRACKED);
 			IsometricTileType ice2end = IsometricTileType(IsometricTileTypeClass::Ice2Set + ICE_CRACKED);
@@ -7392,7 +7392,7 @@ bool MapClass::Break_Ice(CellClass * cellptr, FootClass * object)
 	if (TheaterClass::As_Reference(Scen->Theater).IsIceGrowth) {
 		FacingType facing = FACING_NONE;
 		if (object != NULL) {
-			if (object->IsOnBridge || object->Is_Moving_Onto_Bridge()) {
+			if (object->Flags.Has(ObjectFlags::IsOnBridge) || object->Is_Moving_Onto_Bridge()) {
 				return(false);
 			}
 			facing = object->PrimaryFacing.Current().As_Dir8();
@@ -7452,10 +7452,10 @@ bool MapClass::Break_Ice(CellClass * cellptr, FootClass * object)
 								new AnimClass(Rule->Wake, foot->PositionCoord);
 							}
 						} else {
-							if (foot->IsActive && foot->Tag != NULL) {
+							if (foot->Flags.Has(ObjectFlags::IsActive) && foot->Tag != NULL) {
 								foot->Tag->Spring(TEVENT_DESTROYED_ANY, foot);
 							}
-							if (foot->IsActive && foot->Tag != NULL) {
+							if (foot->Flags.Has(ObjectFlags::IsActive) && foot->Tag != NULL) {
 								foot->Tag->Spring(TEVENT_DESTROYED_ANY_X, foot);
 							}
 							foot->Delete_Me();
@@ -9692,8 +9692,8 @@ void MapClass::Collapse_Cliff(CellClass * cptr)
 		 */
 		ObjectClass * tile = IsometricTileTypes[IsometricTileTypeClass::DestroyableCliffs]->Create_One_Of(NULL);
 		tile->Set_Coord(Coord(point));
-		tile->IsInLimbo = false;
-		tile->IsDown = true;
+		tile->Flags.Set<false>(ObjectFlags::IsInLimbo);
+		tile->Flags.Set<true>(ObjectFlags::IsDown);
 		tile->Mark(MARK_UP);
 		delete tile;
 
@@ -9812,8 +9812,8 @@ void MapClass::Collapse_Cliff(CellClass * cptr)
 		 */
 		ObjectClass * tile = IsometricTileTypes[IsometricTileTypeClass::DestroyableCliffs + DESTROYABLE_CLIFFS_COUNT - 1]->Create_One_Of(NULL);
 		tile->Set_Coord(Coord(point));
-		tile->IsInLimbo = false;
-		tile->IsDown = true;
+		tile->Flags.Set<false>(ObjectFlags::IsInLimbo);
+		tile->Flags.Set<true>(ObjectFlags::IsDown);
 		tile->Mark(MARK_UP);
 		delete tile;
 

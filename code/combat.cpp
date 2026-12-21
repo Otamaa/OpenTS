@@ -295,8 +295,10 @@ void Explosion_Damage(Coord const & coord, int strength, TechnoClass * source, W
 		for (index = 0; index < Aircraft.Count(); index++) {
 			AircraftClass * aircraft = Aircraft[index];
 
-			if (aircraft->IsActive) {
-				if (aircraft->IsDown && aircraft->Strength > 0) {
+			if (aircraft->Flags.Has(ObjectFlags::IsActive)) {
+				auto str = g_EntityReg->Get<HealthComponent>(aircraft->EObject);
+
+				if (aircraft->Flags.Has(ObjectFlags::IsDown) && str->Strength > 0) {
 					distance = coord.Distance_To(aircraft->PositionCoord);
 					if (distance < CELL_LEPTON_W) {
 						objects.Delete(aircraft);
@@ -309,8 +311,10 @@ void Explosion_Damage(Coord const & coord, int strength, TechnoClass * source, W
 		for (index = 0; index < Infantry.Count(); index++) {
 			InfantryClass * infantry = Infantry[index];
 
-			if (infantry->IsActive && infantry->Class->IsJumpJet) {
-				if (infantry->IsDown && infantry->Strength > 0) {
+			if (infantry->Flags.Has(ObjectFlags::IsActive) && infantry->Class->IsJumpJet) {
+				auto str = g_EntityReg->Get<HealthComponent>(infantry->EObject);
+
+				if (infantry->Flags.Has(ObjectFlags::IsDown) && str->Strength > 0) {
 					distance = coord.Distance_To(infantry->PositionCoord);
 					if (distance < CELL_LEPTON_W) {
 						objects.Delete(infantry);
@@ -323,8 +327,10 @@ void Explosion_Damage(Coord const & coord, int strength, TechnoClass * source, W
 		for (index = 0; index < Units.Count(); index++) {
 			UnitClass * unit = Units[index];
 
-			if (unit->IsActive && unit->Class->IsJellyfish) {
-				if (unit->IsDown && unit->Strength > 0) {
+			if (unit->Flags.Has(ObjectFlags::IsActive) && unit->Class->IsJellyfish) {
+				auto str = g_EntityReg->Get<HealthComponent>(unit->EObject);
+
+				if (unit->Flags.Has(ObjectFlags::IsDown) && str->Strength > 0) {
 					distance = coord.Distance_To(unit->PositionCoord);
 					if (distance < CELL_LEPTON_W) {
 						objects.Delete(unit);
@@ -397,8 +403,8 @@ void Explosion_Damage(Coord const & coord, int strength, TechnoClass * source, W
 	for (int index = 0; index < objects.Count(); index++) {
 		object = objects[index];
 
-		object->IsToDamage = false;
-		if (object->IsActive && (object->RTTI != RTTI_BUILDING || !((BuildingClass *)object)->Class->IsInvisibleInGame)) {
+		object->Flags.Set<false>(ObjectFlags::IsToDamage);
+		if (object->Flags.Has(ObjectFlags::IsActive) && (object->RTTI != RTTI_BUILDING || !((BuildingClass *)object)->Class->IsInvisibleInGame)) {
 			if (object->RTTI == RTTI_BUILDING && impacto == object) {
 				distance = 0;
 			} else {
@@ -407,10 +413,10 @@ void Explosion_Damage(Coord const & coord, int strength, TechnoClass * source, W
 					distance /= 2;
 				}
 			}
-			if (object->Strength > 0 && object->IsDown && !object->IsInLimbo && distance < range) {
+			if (g_EntityReg->Get<HealthComponent>(object->EObject)->Strength > 0 && object->Flags.Has(ObjectFlags::IsDown) && !object->Flags.Has(ObjectFlags::IsInLimbo) && distance < range) {
 				int damage = strength;
 				if (warhead != Rule->IonStormWarhead || !object->Is_Foot() || ((FootClass *)object)->Team == NULL || !((FootClass *)object)->Team->Class->IsIonImmune) {
-					object->Take_Damage(damage, distance, warhead, source);
+					HealthComponent::Take_Damage_Selector(object,damage, distance, warhead, source);
 				}
 			}
 		}

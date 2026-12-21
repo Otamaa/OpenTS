@@ -101,7 +101,6 @@ class TerrainClass : public ObjectClass, public StageClass
 		*/
 		virtual void Fire_Out(void) override;
 		virtual bool Catch_Fire(void) override;
-		virtual ResultType Take_Damage(int & damage, int distance, WarheadTypeClass const * warhead, TechnoClass * source=0, bool forced=false, bool=false) override;
 		virtual void Set_Occupy_Bit(Coord const & coord) override;
 		virtual void Clear_Occupy_Bit(Coord const & coord) override;
 
@@ -125,7 +124,7 @@ class TerrainClass : public ObjectClass, public StageClass
 		static void Read_INI(CCINIClass const & ini);
 		static void Write_INI(CCINIClass & ini);
 
-	private:
+	public:
 
 		/*
 		**	If this terrain object is on fire, then this flag will be true.

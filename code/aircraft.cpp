@@ -215,6 +215,7 @@ AircraftClass::AircraftClass(AircraftTypeClass const * type, HouseClass * house)
 	AttacksRemaining(1),
 	IsReadyToCommence(true)
 {
+	EObject = g_EntityReg->Create(AbstractIndex::Aircraft, true);
 	Create_ID();
 
 	if (Class != NULL) {
@@ -254,7 +255,7 @@ void AircraftClass::Init(void)
 		SecondaryFacing.Set(PrimaryFacing.Current());
 		HeightAGL = Class->Flight_Level();
 		Ammo = Class->MaxAmmo;
-		Strength = Class->MaxStrength;
+		g_EntityReg->Add<HealthComponent>(EObject, Class->MaxStrength);
 		IsCloakable = Class->IsCloakable;
 	}
 
@@ -386,12 +387,12 @@ void AircraftClass::Draw_It(Point2D const & xpoint, Rect const & cliprect) const
 		// and puts it back, and a draw must not change the map.
 		AircraftClass & self = const_cast<AircraftClass &>(*this);
 		int const flying_z = Position.Z;
-		int const ground_z = Map.Get_Height_GL(PositionCoord) + (IsOnBridge ? BRIDGE_LEPTON_HEIGHT : 0);
+		int const ground_z = Map.Get_Height_GL(PositionCoord) + (Flags.Has(ObjectFlags::IsOnBridge) ? BRIDGE_LEPTON_HEIGHT : 0);
 
 		CellClass * cellptr = &Map[Get_Coord()];
 
 		bool draw_on_ground = false;
-		if ((IsOnBridge || height < BRIDGE_LEPTON_HEIGHT) && (!IsOnBridge || height < 0)) {
+		if ((Flags.Has(ObjectFlags::IsOnBridge) || height < BRIDGE_LEPTON_HEIGHT) && (!Flags.Has(ObjectFlags::IsOnBridge) || height < 0)) {
 			draw_on_ground = true;
 		} else {
 			if (cellptr->IsUnderBridge &&
@@ -584,7 +585,7 @@ void AircraftClass::AI(void)
 	**	destroyed, then detect this and bail from this AI routine early.
 	*/
 	BASECLASS::AI();
-	if (!IsActive) {
+	if (!Flags.Has(ObjectFlags::IsActive)) {
 		return;
 	}
 
@@ -622,7 +623,9 @@ void AircraftClass::AI(void)
 	}
 
 	if (HealthRatio < Rule->ConditionRed && HeightAGL > 0) {
-		if (Percent_Chance(Strength != 0 ? 10 : 80)) {
+		auto str = g_EntityReg->Get<HealthComponent>(EObject);
+
+		if (Percent_Chance(str->Strength != 0 ? 10 : 80)) {
 			new AnimClass(AnimTypes[AnimTypeClass::From_Name("SGRYSMK1")], PositionCoord);
 		}
 	}
@@ -1125,38 +1128,14 @@ BulletClass * AircraftClass::Fire_At(AbstractClass * target, int which)
 }
 
 
-/***********************************************************************************************
- * AircraftClass::Take_Damage -- Applies damage to the aircraft.                               *
- *                                                                                             *
- *    This routine is used to apply damage to the specified aircraft. This is where any        *
- *    special crash animation will be initiated.                                               *
- *                                                                                             *
- * INPUT:   damage   -- Reference to the damage that will be applied to the aircraft.          *
- *                      This value will be filled in with the actual damage that was           *
- *                      applied.                                                               *
- *                                                                                             *
- *          distance -- Distance from the source of the explosion to this aircraft.            *
- *                                                                                             *
- *          warhead  -- The warhead type that the damage occurs from.                          *
- *                                                                                             *
- *          source   -- Pointer to the originator of the damage. This can be used so that      *
- *                      proper "thank you" can be delivered.                                   *
- *                                                                                             *
- * OUTPUT:  Returns with the result of the damage as it affects this aircraft.                 *
- *                                                                                             *
- * WARNINGS:   none                                                                            *
- *                                                                                             *
- * HISTORY:                                                                                    *
- *   05/26/1995 JLB : Created.                                                                 *
- *=============================================================================================*/
-ResultType AircraftClass::Take_Damage(int & damage, int distance, WarheadTypeClass const * warhead, TechnoClass * source, bool forced, bool no_crew)
+ResultType HealthComponent::Take_Damage(AircraftClass * pObject, HealthComponent * pHealth, int & damage, int distance, WarheadTypeClass const * warhead, TechnoClass * source, bool forced, bool no_crew)
 {
 	ResultType res = RESULT_NONE;
 
 	/*
 	**	Apply the damage to the aircraft.
 	*/
-	res = BASECLASS::Take_Damage(damage, distance, warhead, source, forced, no_crew);
+	res = HealthComponent::Take_Damage((FootClass*)pObject, pHealth, damage, distance, warhead, source, forced, no_crew);
 
 	/*
 	**	Special action is performed if the aircraft is killed -- the cargo is destroyed
@@ -1168,15 +1147,15 @@ ResultType AircraftClass::Take_Damage(int & damage, int distance, WarheadTypeCla
 			break;
 
 		case RESULT_DESTROYED:
-			Death_Announcement();
+			pObject->Death_Announcement();
 			if (warhead == Rule->FirestormWarhead) {
 				int count = abs(Scen->RandomNumber % 3) + 7;
 				for (int i = 0; i < count; i++) {
-					ParticleSystemClass * psys = new ParticleSystemClass(Rule->DefaultFirestormExplosionSystem, Center_Coord(), NULL, this);
+					ParticleSystemClass * psys = new ParticleSystemClass(Rule->DefaultFirestormExplosionSystem, pObject->Center_Coord(), NULL, pObject);
 					psys->Sparks_To_Use_Random_Direction();
 				}
-			} else if (Class->Explosion_Set().Count() > 0) {
-				new AnimClass(Class->Explosion_Set().Pick(Scen->RandomNumber), Target_Coord());
+			} else if (pObject->Class->Explosion_Set().Count() > 0) {
+				new AnimClass(pObject->Class->Explosion_Set().Pick(Scen->RandomNumber), pObject->Target_Coord());
 			}
 
 #if OBSOLETE
@@ -1193,8 +1172,8 @@ ResultType AircraftClass::Take_Damage(int & damage, int distance, WarheadTypeCla
 			}
 #endif
 
-			if (!Crash(source)){
-				Delete_Me();
+			if (!pObject->Crash(source)) {
+				pObject->Delete_Me();
 			}
 
 			break;
@@ -1359,9 +1338,9 @@ void AircraftClass::Drop_Off_Cargo(void)
 	coord.Z = Map.Get_Height_GL(coord);
 	if (Map[coord].IsUnderBridge) {
 		coord.Z += BRIDGE_LEPTON_HEIGHT;
-		unit->IsOnBridge = true;
+		unit->Flags.Set<true>(ObjectFlags::IsOnBridge);
 	} else {
-		unit->IsOnBridge = false;
+		unit->Flags.Set<false>(ObjectFlags::IsOnBridge);
 	}
 
 	unit->Locomotion = Create_Locomotor(unit->TClass->Locomotor);
@@ -1528,7 +1507,7 @@ int AircraftClass::Do_MISSION_MOVE_Carryall(void)
 					if (Transmit_Message(RADIO_NEED_TO_MOVE) == RADIO_ROGER) {
 						DebugString("Do_MISSION_MOVE_Carryall - LAND - RADIO_NEED_TO_MOVE got RADIO_ROGER\n");
 						unit->Limbo();
-						unit->IsOnBridge = false;
+						unit->Flags.Set<false>(ObjectFlags::IsOnBridge);
 						unit->IsInTransport = true;
 						Cargo.Attach(unit);
 					} else {
@@ -2972,12 +2951,12 @@ bool AircraftClass::Cell_Seems_Ok(Cell const & cell, bool strict) const
 	AbstractClass * astarget = &Map[cell];
 	for (int index = 0; index < Feet.Count(); index++) {
 		FootClass * foot = Feet[index];
-		if (foot && (!is_toting || NavCom != foot) && (strict || foot != this) && !foot->IsInLimbo && foot->IsDown) {
+		if (foot && (!is_toting || NavCom != foot) && (strict || foot != this) && !foot->Flags.Has(ObjectFlags::IsInLimbo) && foot->Flags.Has(ObjectFlags::IsDown)) {
 			if (foot->PositionCell == cell) {
 				return(false);
 			}
 
-			if (foot->IsActive && foot->RTTI == RTTI_AIRCRAFT && foot->NavCom == astarget &&
+			if (foot->Flags.Has(ObjectFlags::IsActive) && foot->RTTI == RTTI_AIRCRAFT && foot->NavCom == astarget &&
 				(foot->House == House || (House->Is_Ally(foot) && foot->House->Is_Ally(this)))) {
 				return(false);
 			}
@@ -3155,7 +3134,7 @@ AbstractClass * AircraftClass::Good_LZ(void) const
 		for (int index = 0; index < Buildings.Count(); index++) {
 			BuildingClass * building = Buildings[index];
 
-			if (building && !building->IsInLimbo && building->House == House) {
+			if (building && !building->Flags.Has(ObjectFlags::IsInLimbo) && building->House == House) {
 				int dist = Distance_To(building);
 				if (building->Class == Class->Dock[0]) {
 					dist /= 4;
@@ -3183,7 +3162,7 @@ AbstractClass * AircraftClass::Good_LZ(void) const
 	if (bestdist == -1) {
 		for (int index = 0; index < Objects.Count(); index++) {
 			TechnoClass * techno = Dynamic_Cast<TechnoClass *>(Objects[index]);
-			if (techno && !techno->IsInLimbo && techno->House == House && techno != (AircraftClass *)this) {
+			if (techno && !techno->Flags.Has(ObjectFlags::IsInLimbo) && techno->House == House && techno != (AircraftClass *)this) {
 				int dist = Distance_To(techno);
 				if (bestdist == -1 || dist < bestdist) {
 					Cell cell = techno->PositionCell;
@@ -3278,7 +3257,8 @@ AircraftClass::~AircraftClass(void)
 	Detach_This_From_All(this);
 	Aircraft.Delete(this);
 	TargetTracker.Remove_Index(Fetch_ID());
-	IsActive = false;
+	Flags.Set<false>(ObjectFlags::IsActive);
+	g_EntityReg->Destroy(EObject);
 }
 
 
@@ -3742,7 +3722,7 @@ LayerType AircraftClass::In_Which_Layer(void) const
  *=============================================================================================*/
 void AircraftClass::Look(bool dont_map)
 {
-	if (IsInLimbo) {
+	if (Flags.Has(ObjectFlags::IsInLimbo)) {
 		return;
 	}
 
@@ -3788,7 +3768,7 @@ void AircraftClass::Write_INI(CCINIClass & ini)
 	 */
 	for (int index = 0; index < Aircraft.Count(); index++) {
 		AircraftClass * air = Aircraft[index];
-		if (air != NULL && !air->IsInLimbo && air->IsActive) {
+		if (air != NULL && !air->Flags.Has(ObjectFlags::IsInLimbo) && air->Flags.Has(ObjectFlags::IsActive)) {
 			char	uname[10];
 			char	buf[128];
 
@@ -3902,9 +3882,10 @@ void AircraftClass::Read_INI(CCINIClass const & ini)
 					}
 
 					if (air->Unlimbo(coord, dir)) {
-						air->Strength = ((double)air->Class->MaxStrength) * strength / 256.0;
-						if (air->Strength > air->Class->MaxStrength-3) air->Strength = air->Class->MaxStrength;
-						if (air->Strength == 0) air->Strength = 1;
+						auto str = g_EntityReg->Get<HealthComponent>(air->EObject);
+						str->Strength = ((double)air->Class->MaxStrength) * strength / 256.0;
+						if (str->Strength > air->Class->MaxStrength - 3) str->Strength = air->Class->MaxStrength;
+						if (str->Strength == 0) str->Strength = 1;
 						if (Session.Type == GAME_NORMAL || air->House->Is_Human_Player()) {
 							air->Assign_Mission(mission);
 							air->Commence();
@@ -4184,26 +4165,28 @@ bool AircraftClass::Considered_Vehicle(void) const
 bool AircraftClass::Crash(TechnoClass * source)
 {
 	if (HeightAGL > 0) {
-		if (Strength > 0) {
+		auto str = g_EntityReg->Get<HealthComponent>(EObject);
+
+		if (str->Strength > 0) {
 			if (source != NULL && Tag != NULL) {
 				Tag->Spring(TEVENT_FIRST_DAMAGED, this);
 			}
-			if (Tag != NULL && IsActive) {
+			if (Tag != NULL && Flags.Has(ObjectFlags::IsActive)) {
 				Tag->Spring(TEVENT_FIRST_DAMAGED_ANY, this);
 			}
 			if (Tag != NULL) {
-				if (IsActive && source != NULL) {
+				if (Flags.Has(ObjectFlags::IsActive) && source != NULL) {
 					Tag->Spring(TEVENT_FIRST_DAMAGED_ANY, this, CELL_NONE, false, source);
 				}
 			}
-			if (!IsActive) {
+			if (!Flags.Has(ObjectFlags::IsActive)) {
 				return(true);
 			}
 			Record_The_Kill(source);
-			if (!IsActive) {
+			if (!Flags.Has(ObjectFlags::IsActive)) {
 				return(true);
 			}
-			Strength = 0;
+			str->Strength = 0;
 		}
 		Disable_Sensors();
 		IsRocking = true;

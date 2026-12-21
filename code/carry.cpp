@@ -84,7 +84,7 @@ CarryoverClass::CarryoverClass(TechnoClass * techno) :
 		}
 
 		House = techno->House->Class->House;
-		Strength = techno->Strength;
+		Strength = g_EntityReg->Get<HealthComponent>(techno->EObject)->Strength;
 		CellID = techno->PositionCell;
 	}
 }
@@ -128,7 +128,7 @@ bool CarryoverClass::Create(void) const
 
 	if (techno) {
 		int oldscen = ScenarioInit;
-		techno->Strength = Strength;
+		g_EntityReg->Get<HealthComponent>(techno->EObject)->Strength = Strength;
 		if (RTTI == RTTI_INFANTRY) {
 			ScenarioInit = 0;
 		}

@@ -319,10 +319,10 @@ void ParticleClass::Gas_Behavior_AI(void)
 				ObjectClass * next = occupier->Next;
 				Coord ocoord = occupier->Get_Coord();
 				ResultType result = RESULT_NONE;
-				if (occupier->IsActive) {
-					if (occupier->Strength > 0) {
+				if (occupier->Flags.Has(ObjectFlags::IsActive)) {
+					if (g_EntityReg->Get<HealthComponent>(occupier->EObject)->Strength > 0) {
 						int damage = Class->Damage;
-						result = occupier->Take_Damage(damage, TacticalMap->Z_Lepton_To_Pixel(abs(delta.X) + abs(delta.Y)), Class->Warhead, 0, 0, 0);
+						HealthComponent::Take_Damage_Selector(occupier, damage, TacticalMap->Z_Lepton_To_Pixel(abs(delta.X) + abs(delta.Y)), Class->Warhead);
 					}
 				}
 				occupier = next;
@@ -559,9 +559,9 @@ void ParticleClass::Fire_Behavior_AI(void)
 				int dist = Distance(optr->PositionCoord);
 				const ParticleTypeClass *ptype = Class;
 				int damage = ptype->Damage;
-				if ( optr->Strength > 0 && optr->IsActive && optr != System->Source_Object() )
+				if (g_EntityReg->Get<HealthComponent>(optr->EObject)->Strength > 0 && optr->Flags.Has(ObjectFlags::IsActive) && optr != System->Source_Object())
 				{
-					optr->Take_Damage(damage, dist / 10, ptype->Warhead, 0, 0, 0);
+					HealthComponent::Take_Damage_Selector(optr, damage, dist / 10, ptype->Warhead);
 				}
 				optr = optr->Next;
 			}
@@ -587,7 +587,7 @@ void ParticleClass::Web_Behavior_AI(void)
 		while (occupier) {
 			ObjectClass * next = occupier->Next;
 			int damage = 0;
-			occupier->Take_Damage(damage, 0, Class->Warhead);
+			HealthComponent::Take_Damage_Selector(occupier, damage, 0, Class->Warhead, NULL, false, false);
 			occupier = next;
 		}
 	}

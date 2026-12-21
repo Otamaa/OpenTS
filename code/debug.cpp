@@ -288,7 +288,7 @@ void Debug_Key(unsigned input)
 					Map.Recalc();
 					int damage = 50;
 					WarheadTypeClass *warheadtype = WarheadTypeClass::From_Name("SA");
-					CurrentObject[0]->Take_Damage(damage, 0, warheadtype);
+					HealthComponent::Take_Damage_Selector(CurrentObject[0],damage, 0, warheadtype);
 				}
 				break;
 

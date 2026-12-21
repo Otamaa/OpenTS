@@ -99,15 +99,15 @@ bool JumpjetLocomotionClass::Process(void)
 
 	if (Is_Moving() || Is_Moving_Now()) {
 		Movement_AI();
-		if (!LinkedTo->IsActive) {
+		if (!LinkedTo->Flags.Has(ObjectFlags::IsActive)) {
 			return(false);
 		}
 
 		if (IonStormClass::Is_Ion_Storm_Active()) {
 			if (CurrentState != GROUNDED) {
-				int damage = LinkedTo->Strength;
-				ResultType result = LinkedTo->Take_Damage(damage, 0, Rule->C4Warhead, NULL, true, true);
-				if (result == RESULT_DESTROYED || result == RESULT_ALREADY_DESTROYED || !LinkedTo->IsActive || LinkedTo->IsInLimbo) {
+				int damage = g_EntityReg->Get<HealthComponent>(LinkedTo->EObject)->Strength;
+				ResultType result = HealthComponent::Kill_Selector(LinkedTo);
+				if (result == RESULT_DESTROYED || result == RESULT_ALREADY_DESTROYED || !LinkedTo->Flags.Has(ObjectFlags::IsActive) || LinkedTo->Flags.Has(ObjectFlags::IsInLimbo)) {
 					return(false);
 				}
 			}
@@ -139,7 +139,7 @@ bool JumpjetLocomotionClass::Process(void)
 				break;
 		}
 
-		if (LinkedTo->IsSelected && LinkedTo->House != PlayerPtr) {
+		if (LinkedTo->Flags.Has(ObjectFlags::IsSelected) && LinkedTo->House != PlayerPtr) {
 			if (Map.Is_Shrouded(LinkedTo->PositionCoord) || (Scen->Special.IsFogOfWar && Map.Is_Fogged(LinkedTo->PositionCoord))) {
 				LinkedTo->Unselect();
 			}
@@ -219,7 +219,7 @@ void JumpjetLocomotionClass::Stop_Moving(void)
 			}
 			Move_To(nearby_coord);
 		} else {
-			LinkedTo->Take_Damage(LinkedTo->Strength, 0, Rule->C4Warhead, NULL, true, true);
+			HealthComponent::Kill_Selector(LinkedTo);
 			HeadToCoord = COORD_NONE;
 		}
 	}
@@ -274,8 +274,8 @@ void JumpjetLocomotionClass::Serialize(SaveStreamClass & stream)
 LayerType JumpjetLocomotionClass::In_Which_Layer(void)
 {
 	int height = LinkedTo->HeightAGL;
-	if (!LinkedTo->IsOnBridge) {
-		if (Map[LinkedTo->Get_Coord()].IsUnderBridge && height >= BRIDGE_LEPTON_HEIGHT && !LinkedTo->IsFalling) {
+	if (!LinkedTo->Flags.Has(ObjectFlags::IsOnBridge)) {
+		if (Map[LinkedTo->Get_Coord()].IsUnderBridge && height >= BRIDGE_LEPTON_HEIGHT && !LinkedTo->Flags.Has(ObjectFlags::IsFalling)) {
 			height -= BRIDGE_LEPTON_HEIGHT;
 		}
 	}
@@ -319,7 +319,7 @@ void JumpjetLocomotionClass::Process_Grounded(void)
 void JumpjetLocomotionClass::Process_Ascent(void)
 {
 	int height = LinkedTo->HeightAGL;
-	if (!LinkedTo->IsOnBridge) {
+	if (!LinkedTo->Flags.Has(ObjectFlags::IsOnBridge)) {
 		if (Map[LinkedTo->Get_Coord()].IsUnderBridge && height >= BRIDGE_LEPTON_HEIGHT) {
 			height -= BRIDGE_LEPTON_HEIGHT;
 		}
@@ -373,10 +373,9 @@ void JumpjetLocomotionClass::Process_Cruise(void)
 		TargetSpeed = 0;
 		position.X = HeadToCoord.X;
 		position.Y = HeadToCoord.Y;
-		bool down = LinkedTo->IsDown;
-		LinkedTo->IsDown = false;
+		bool down = LinkedTo->Flags.Exchange<false>(ObjectFlags::IsDown);
 		LinkedTo->Set_Coord(position);
-		LinkedTo->IsDown = down;
+		LinkedTo->Flags.SetWith(ObjectFlags::IsDown, down);
 		if (LinkedTo->TarCom == NULL) {
 			FlightLevel = 0;
 			CurrentState = DESCENDING;
@@ -421,7 +420,7 @@ void JumpjetLocomotionClass::Process_Descent(void)
 		FlightLevel = 0;
 
 		int height = LinkedTo->HeightAGL;
-		if (!LinkedTo->IsOnBridge) {
+		if (!LinkedTo->Flags.Has(ObjectFlags::IsOnBridge)) {
 			if (Map[LinkedTo->Get_Coord()].IsUnderBridge && height >= BRIDGE_LEPTON_HEIGHT) {
 				height -= BRIDGE_LEPTON_HEIGHT;
 			}
@@ -434,7 +433,7 @@ void JumpjetLocomotionClass::Process_Descent(void)
 
 			if (LinkedTo->PositionCoord.Z > Map.Get_Height_GL(LinkedTo->PositionCoord)) {
 				if (Map[LinkedTo->Get_Coord()].IsUnderBridge) {
-					LinkedTo->IsOnBridge = true;
+					LinkedTo->Flags.Exchange<true>(ObjectFlags::IsOnBridge);
 				}
 			}
 
@@ -444,7 +443,7 @@ void JumpjetLocomotionClass::Process_Descent(void)
 			LinkedTo->Assign_Destination(NULL);
 			LinkedTo->Per_Cell_Process(PCP_END);
 
-			if (LinkedTo != NULL && LinkedTo->IsActive && !LinkedTo->IsInLimbo && !LinkedTo->IsFalling) {
+			if (LinkedTo != NULL && LinkedTo->Flags.Has(ObjectFlags::IsActive) && !LinkedTo->Flags.Has(ObjectFlags::IsInLimbo) && !LinkedTo->Flags.Has(ObjectFlags::IsFalling)) {
 				LinkedTo->Look();
 				CurrentState = GROUNDED;
 				IsLanding = false;
@@ -492,12 +491,12 @@ bool JumpjetLocomotionClass::Is_Moving_Now(void)
 void JumpjetLocomotionClass::Movement_AI(void)
 {
 	bool need_to_mark = CurrentState != HOVERING && CurrentState != CRUISING;
-	bool was_down = LinkedTo->IsDown;
+	bool was_down = LinkedTo->Flags.Has(ObjectFlags::IsDown);
 
 	if (need_to_mark) {
 		LinkedTo->Mark(MARK_UP);
 	} else {
-		LinkedTo->IsDown = false;
+		LinkedTo->Flags.Set<false>(ObjectFlags::IsDown);
 	}
 
 	if (TargetSpeed > CurrentSpeed) {
@@ -537,14 +536,14 @@ void JumpjetLocomotionClass::Movement_AI(void)
 	bool moved = false;
 	if (height_diff < desired_height) {
 		int height_agl = LinkedTo->HeightAGL;
-		if ((Map[LinkedTo->Get_Coord()].IsUnderBridge) && !LinkedTo->IsOnBridge) {
+		if ((Map[LinkedTo->Get_Coord()].IsUnderBridge) && !LinkedTo->Flags.Has(ObjectFlags::IsOnBridge)) {
 			if (LinkedTo->PositionCoord.Z >= Map.Get_Height_GL(LinkedTo->PositionCoord) + BRIDGE_LEPTON_HEIGHT) {
 				height_agl -= BRIDGE_LEPTON_HEIGHT;
 			}
 		}
 		if (height_agl == 0) {
 			LinkedTo->Clear_Occupy_Bit(LinkedTo->PositionCoord);
-			LinkedTo->IsOnBridge = false;
+			LinkedTo->Flags.Set<false>(ObjectFlags::IsOnBridge);
 		}
 		height += Rule->JumpjetClimb;
 		moved = true;
@@ -615,7 +614,7 @@ void JumpjetLocomotionClass::Movement_AI(void)
 	if (need_to_mark) {
 		LinkedTo->Mark(MARK_DOWN);
 	} else {
-		LinkedTo->IsDown = was_down;
+		LinkedTo->Flags.SetWith(ObjectFlags::IsDown , was_down);
 	}
 }
 

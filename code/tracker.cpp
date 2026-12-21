@@ -221,7 +221,7 @@ void Process_Deferred_Deletion(void)
 			 || typeid(UnitClass) == typeid(*obj)
 			 || typeid(InfantryClass) == typeid(*obj)
 			 || typeid(AircraftClass) == typeid(*obj)) {
-				((ObjectClass *)obj)->IsActive = true;
+				((ObjectClass *)obj)->Flags.Set<true>(ObjectFlags::IsActive);
 			}
 			delete obj;
 		} else {

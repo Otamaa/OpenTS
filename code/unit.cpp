@@ -221,6 +221,7 @@ UnitClass::UnitClass(UnitTypeClass const * type, HouseClass * house) :
 	Charge(0)
 {
 	EObject = g_EntityReg->Create(AbstractIndex::Unit, true);
+
 	Create_ID();
 	Units.Add(this);
 	SecondaryFacing.Set(PrimaryFacing.Current());
@@ -235,7 +236,7 @@ UnitClass::UnitClass(UnitTypeClass const * type, HouseClass * house) :
 		SecondaryFacing.Set_ROT(Class->ROT);
 		Ammo = Class->MaxAmmo;
 		IsCloakable = Class->IsCloakable;
-		Strength = Class->MaxStrength;
+		g_EntityReg->Add<HealthComponent>(EObject, type->MaxStrength);
 	}
 
 	Reload = 0;
@@ -301,7 +302,7 @@ UnitClass::~UnitClass(void)
 	Detach_This_From_All(this);
 	Units.Delete(this);
 	TargetTracker.Remove_Index(Fetch_ID());
-	IsActive = false;
+	Flags.Set<false>(ObjectFlags::IsActive);
 	g_EntityReg->Destroy(EObject);
 }
 
@@ -542,7 +543,7 @@ void UnitClass::AI(void)
 		}
 	}
 
-	if (!IsActive) {
+	if (!Flags.Has(ObjectFlags::IsActive)) {
 		return;
 	}
 
@@ -628,7 +629,9 @@ void UnitClass::AI(void)
 
 	if ((unsigned)Frame % 16 == 0) {
 		if ((CurrentMission == MISSION_GUARD_AREA || CurrentMission ==  MISSION_GUARD) && !House->Is_Human_Player() && MissionQueue == MISSION_NONE) {
-			if (Strength < Class->MaxStrength && (ArchiveTarget == NULL || CurrentMission == MISSION_GUARD_AREA) && !Class->IsToHarvest && !Class->IsToVeinHarvest) {
+			auto str = g_EntityReg->Get<HealthComponent>(EObject);
+
+			if (str->Strength < Class->MaxStrength && (ArchiveTarget == NULL || CurrentMission == MISSION_GUARD_AREA) && !Class->IsToHarvest && !Class->IsToVeinHarvest) {
 				BuildingClass * repair = Find_Unit_Repair_Facility(House, this);
 				if (repair != NULL) {
 					if (ArchiveTarget == NULL) {
@@ -1025,12 +1028,15 @@ void UnitClass::Jellyfish_AI(void)
 				if (newcellptr != NULL) {
 					Coord cell_crd = newcellptr->Cell_Coord();
 					if (abs(cell_crd.Z - PositionCoord.Z) < 3.0 * CELL_LEPTON / 2.0) {
-						ObjectClass * occupier = newcellptr->Cell_Occupier(newcellptr->IsUnderBridge && (!cellptr->IsUnderBridge || IsOnBridge));
+						ObjectClass * occupier = newcellptr->Cell_Occupier(newcellptr->IsUnderBridge && (!cellptr->IsUnderBridge || Flags.Has(ObjectFlags::IsOnBridge)));
 						while (occupier != NULL) {
 							ObjectClass * next = occupier->Next;
-							if (occupier->IsActive && occupier->IsDown && !occupier->IsInLimbo && occupier->Is_Techno() && occupier != this) {
-								TechnoClass * techno = dynamic_cast<TechnoClass *>(occupier);
-								if (techno != NULL && techno != this && techno->Strength > 0) {
+							if (occupier->Flags.Has(ObjectFlags::IsActive) && occupier->Flags.Has(ObjectFlags::IsDown) && !occupier->Flags.Has(ObjectFlags::IsInLimbo) && occupier->Is_Techno() && occupier != this) {
+
+								TechnoClass * techno = static_cast<TechnoClass *>(occupier);
+								auto str = g_EntityReg->Get<HealthComponent>(techno->EObject);
+
+								if (str->Strength > 0) {
 									UnitClass * unit = dynamic_cast<UnitClass *>(techno);
 									bool visceroid = (unit != NULL && (unit->Class->IsSmallVisceroid || unit->Class->IsLargeVisceroid));
 
@@ -1044,7 +1050,7 @@ void UnitClass::Jellyfish_AI(void)
 
 									if (!visceroid && !invisible && !House->Is_Ally(techno)) {
 										int damage = weapon->Attack * warhead->Modifier[techno->TClass->Armor];
-										techno->Take_Damage(damage, 0, warhead, this);
+										HealthComponent::Take_Damage_Selector(techno, damage, 0, warhead, this);
 										attacked = true;
 									}
 								}
@@ -1452,10 +1458,10 @@ void UnitClass::Start_Sinking(bool destroyed)
  *   06/30/1995 JLB : Lasers do maximum damage against gunboat.                                *
  *   08/16/1995 JLB : Harvester crushing doesn't occur on early missions.                      *
  *=============================================================================================*/
-ResultType UnitClass::Take_Damage(int & damage, int distance, WarheadTypeClass const * warhead, TechnoClass * source, bool forced, bool no_crew)
+ResultType HealthComponent::Take_Damage(UnitClass * pObject, HealthComponent * pHealth, int & damage, int distance, WarheadTypeClass const * warhead, TechnoClass * source, bool forced, bool no_crew)
 {
 	if (Scen->Special.IsHarvesterImmune) {
-		if (Rule->HarvesterUnit.Is_In_List(Class)) {
+		if (Rule->HarvesterUnit.Is_In_List(pObject->Class)) {
 			if (warhead != NULL && warhead->LimpetFactor <= 0.0) {
 				return(RESULT_NONE);
 			}
@@ -1468,57 +1474,62 @@ ResultType UnitClass::Take_Damage(int & damage, int distance, WarheadTypeClass c
 	**	Remember if this object was selected. If it was and it gets destroyed and it has
 	**	passengers that pop out, then the passengers will inherit the select state.
 	*/
-	bool select = (IsSelected && House->Is_Player_Control());
+	bool select = (pObject->Flags.Has(ObjectFlags::IsSelected) && pObject->House->Is_Player_Control());
 
 	/*
 	**	In order for a this to be damaged, it must either be a unit
 	**	with a crew or a sandworm.
 	*/
-	res = BASECLASS::Take_Damage(damage, distance, warhead, source, forced, no_crew);
+	res = HealthComponent::Take_Damage((FootClass*)pObject, pHealth, damage, distance, warhead, source, forced, no_crew);
 
 	if (res == RESULT_ALREADY_DESTROYED) {
 		return(res);
 	}
 
 	if (res == RESULT_DESTROYED) {
-		if (Class->DeathFrames > 0) {
-			if (DeathCounter == -1) {
-				DeathCounter = 0;
-			}
-			Strength = 1;
-			IsActive = true;
-		} else {
-			Death_Announcement(source);
 
-			bool const sink = Class->Sinks_When_Destroyed() && !IsOnBridge && Map[Get_Coord()].Land_Type() == LAND_WATER;
+		if (pObject->Class->DeathFrames > 0) {
+			if (pObject->DeathCounter == -1) {
+				pObject->DeathCounter = 0;
+			}
+			pHealth->Strength = 1;
+			pObject->Flags.Set<true>(ObjectFlags::IsActive);
+		} else {
+			pObject->Death_Announcement(source);
+
+			bool const sink = pObject->Class->Sinks_When_Destroyed()
+				&& !pObject->Flags.Has(ObjectFlags::IsOnBridge)
+				&& Map[pObject->Get_Coord()].Land_Type() == LAND_WATER;
+
 			if (sink) {
-				Strength = 1;
-				IsActive = true;
-				Start_Sinking(true);
+				pHealth->Strength = 1;
+				pObject->Flags.Set<true>(ObjectFlags::IsActive);
+				pObject->Start_Sinking(true);
 			} else if (warhead == Rule->FirestormWarhead) {
 				int count = 7 + abs(Scen->RandomNumber % 3);
 				while (count > 0) {
-					ParticleSystemClass * partsys = new ParticleSystemClass(Rule->DefaultFirestormExplosionSystem, Center_Coord(), NULL, this);
+					ParticleSystemClass * partsys = new ParticleSystemClass(Rule->DefaultFirestormExplosionSystem, pObject->Center_Coord(), NULL, pObject);
 					partsys->Sparks_To_Use_Random_Direction();
 					count--;
 				} ;
-			} else if (HeightAGL <= 10 && IsToExplode && Map[Get_Coord()].Land_Type() == LAND_WATER) {
-				new AnimClass(Rule->Wake, PositionCoord);
-				new AnimClass(Rule->SplashList[Rule->SplashList.Count() - 1], PositionCoord + Coord(0, 0, 5));
+			} else if (pObject->HeightAGL <= 10 && pObject->Flags.Has(ObjectFlags::IsToExplode)
+				&& Map[pObject->Get_Coord()].Land_Type() == LAND_WATER) {
+				new AnimClass(Rule->Wake, pObject->PositionCoord);
+				new AnimClass(Rule->SplashList[Rule->SplashList.Count() - 1], pObject->PositionCoord + Coord(0, 0, 5));
 			} else {
-				Explode();
+				pObject->Explode();
 			}
 
-			if (Class->IsTrain) {
-				if (IsFollowing) {
+			if (pObject->Class->IsTrain) {
+				if (pObject->IsFollowing) {
 					for (int i = 0; i < Units.Count(); i++) {
-						if (Units[i]->FollowingMe == this) {
+						if (Units[i]->FollowingMe == pObject) {
 							Units[i]->FollowingMe = NULL;
 						}
 					}
-					IsFollowing = false;
+					pObject->IsFollowing = false;
 				}
-				UnitClass * tmp = FollowingMe;
+				UnitClass * tmp = pObject->FollowingMe;
 
 				while (tmp != NULL) {
 					if (tmp->NavCom != NULL) {
@@ -1532,35 +1543,36 @@ ResultType UnitClass::Take_Damage(int & damage, int distance, WarheadTypeClass c
 				}
 			}
 
-			Mark(MARK_UP);
+			pObject->Mark(MARK_UP);
 
-			while (Cargo.Is_Something_Attached()) {
-				FootClass * object = Cargo.Detach_Object();
+			while (pObject->Cargo.Is_Something_Attached()) {
+				FootClass * object = pObject->Cargo.Detach_Object();
 
 				if (object == NULL) break;		// How can this happen?
 
 				ScenarioInit++;
-				object->IsOnBridge = IsOnBridge;
+				object->Flags.SetWith(ObjectFlags::IsOnBridge, pObject->Flags.Has(ObjectFlags::IsOnBridge));
 
 				/*
 				**	A passenger can run from a destroyed vehicle, if the ground it stood on
 				**	will take it. Even then, it is not a sure thing.
 				*/
-				Coord coord = PositionCoord;
-				if (!IsOnBridge) {
-					coord.Z = Get_Cell_Ptr()->Center_Coord().Z;
+				Coord coord = pObject->PositionCoord;
+				if (!pObject->Flags.Has(ObjectFlags::IsOnBridge)) {
+					coord.Z = pObject->Get_Cell_Ptr()->Center_Coord().Z;
 				}
 
 				// A passenger that already escaped is driving off the cell, and that does not
 				// stop the next one.
-				MoveType move = object->Can_Enter_Cell(&Map[Get_Coord()]);
+				MoveType move = object->Can_Enter_Cell(&Map[pObject->Get_Coord()]);
 				bool can_enter = (move == MOVE_OK || move == MOVE_MOVING_BLOCK);
 
-				if (!forced && !IsToExplode && can_enter && object->Unlimbo(coord, PrimaryFacing.Current().As_Dir256())) {
+				if (!forced && !pObject->Flags.Has(ObjectFlags::IsToExplode)
+					&& can_enter && object->Unlimbo(coord, pObject->PrimaryFacing.Current().As_Dir256())) {
 					object->Scatter(COORD_NONE, true);
-					if (!House->Is_Human_Player()) {
-						if (Team != NULL) {
-							Team->Add(object);
+					if (!pObject->House->Is_Human_Player()) {
+						if (pObject->Team != NULL) {
+							pObject->Team->Add(object);
 						} else {
 							object->Assign_Mission(MISSION_HUNT);
 						}
@@ -1581,10 +1593,11 @@ ResultType UnitClass::Take_Damage(int & damage, int distance, WarheadTypeClass c
 			bool make_infiltrator = false;
 			InfantryClass * i = NULL;
 
-			if (EnteredByInfType == INFANTRY_NONE) {
-				if (!no_crew && Class->IsCrew && Class->Max_Passengers() == 0) {
+			if (pObject->EnteredByInfType == INFANTRY_NONE) {
+				if (!no_crew && pObject->Class->IsCrew
+					&& pObject->Class->Max_Passengers() == 0) {
 					if (Rule->CrewEscape > Random_Double(0.0, 1.0)) {
-						if (EnteredByInfType != INFANTRY_NONE) {
+						if (pObject->EnteredByInfType != INFANTRY_NONE) {
 							make_infiltrator = true;
 						} else {
 							make_crew = true;
@@ -1596,28 +1609,30 @@ ResultType UnitClass::Take_Damage(int & damage, int distance, WarheadTypeClass c
 			}
 
 			if (make_infiltrator) {
-				i = new InfantryClass(InfantryTypes[EnteredByInfType], House);
+				i = new InfantryClass(InfantryTypes[pObject->EnteredByInfType], pObject->House);
 			}
 
 			if (make_crew) {
-				InfantryTypeClass const * crew = Crew_Type();
+				InfantryTypeClass const * crew = pObject->Crew_Type();
 				if (crew) {
-					i = new InfantryClass(crew, House);
+					i = new InfantryClass(crew, pObject->House);
 				}
 			}
 
 			if (i != NULL) {
-				i->IsOnBridge = IsOnBridge;
-				if (i->Unlimbo(PositionCoord, DIR_N)) {
-					i->Strength = Random_Pick(5, (int)i->Class->MaxStrength/2);
+				i->Flags.SetWith(ObjectFlags::IsOnBridge, pObject->Flags.Has(ObjectFlags::IsOnBridge));
+				if (i->Unlimbo(pObject->PositionCoord, DIR_N)) {
+					auto str = g_EntityReg->Get<HealthComponent>(i->EObject);
+
+					str->Strength = Random_Pick(5, (int)i->Class->MaxStrength / 2);
 					i->Scatter(COORD_NONE, true);
-					if (!House->Is_Human_Player()) {
+					if (!pObject->House->Is_Human_Player()) {
 						i->Assign_Mission(MISSION_HUNT);
 					} else {
 						i->Assign_Mission(MISSION_GUARD);
 					}
 					if (select) i->Select();
-					if (Tag != NULL && Tag->Is_To_Inherit()) i->Attach_Tag(Tag);
+					if (pObject->Tag != NULL && pObject->Tag->Is_To_Inherit()) i->Attach_Tag(pObject->Tag);
 				} else {
 					delete i;
 				}
@@ -1627,8 +1642,8 @@ ResultType UnitClass::Take_Damage(int & damage, int distance, WarheadTypeClass c
 			**	If this is a truck, there is a possibility that a crate will drop out
 			**	if the scenario so indicates and there is room.
 			*/
-			if (Class->IsCarriesCrate && (Scen->IsTruckCrate && !Class->IsTrain || Scen->IsTrainCargo && Class->IsTrain)) {
-				Cell cell = Map.Nearby_Location(PositionCell, SPEED_TRACK, -1, MZONE_NORMAL, false, Point2D(1,1), true);
+			if (pObject->Class->IsCarriesCrate && (Scen->IsTruckCrate && !pObject->Class->IsTrain || Scen->IsTrainCargo && pObject->Class->IsTrain)) {
+				Cell cell = Map.Nearby_Location(pObject->PositionCell, SPEED_TRACK, -1, MZONE_NORMAL, false, Point2D(1, 1), true);
 				if (cell != CELL_NONE) {
 					new OverlayClass(Rule->WoodCrateImg, cell);
 					Map[cell].Register_For_Redraw();
@@ -1639,15 +1654,15 @@ ResultType UnitClass::Take_Damage(int & damage, int distance, WarheadTypeClass c
 			**	Finally, delete the vehicle.
 			*/
 			if (!sink) {
-				Delete_Me();
+				pObject->Delete_Me();
 			}
 		}
 
 	} else {
 
 		if (res != RESULT_NONE) {
-			if (Class->IsToHarvest && House == PlayerPtr) {
-				if (Submit_Radar_Event(RADAREVENT_HARVESTER_ATTACKED, Destination_Coord().As_Cell())) {
+			if (pObject->Class->IsToHarvest && pObject->House == PlayerPtr) {
+				if (Submit_Radar_Event(RADAREVENT_HARVESTER_ATTACKED, pObject->Destination_Coord().As_Cell())) {
 					Speak(VOX_HARVESTER_UNDER_ATTACK);
 				}
 			}
@@ -1657,7 +1672,7 @@ ResultType UnitClass::Take_Damage(int & damage, int distance, WarheadTypeClass c
 		**	Try to crush anyone that fires on this unit if possible. The harvester
 		**	typically is the only one that will qualify here.
 		*/
-		if (Team == NULL && source != NULL && !IsTethered && !House->Is_Ally(source) && !House->Is_Human_Player()) {
+		if (pObject->Team == NULL && source != NULL && !pObject->IsTethered && !pObject->House->Is_Ally(source) && !pObject->House->Is_Human_Player()) {
 
 			/*
 			**	Try to crush the attacker if it can be crushed by this unit and this unit is
@@ -1666,28 +1681,30 @@ ResultType UnitClass::Take_Damage(int & damage, int distance, WarheadTypeClass c
 			**	player. In hard mode, they always do. In normal mode, they only overrun past
 			**	mission #8.
 			*/
-			if (Should_Crush_It(source)) {
-				Assign_Destination(source);
-				Assign_Mission(MISSION_MOVE);
+			if (pObject->Should_Crush_It(source)) {
+				pObject->Assign_Destination(source);
+				pObject->Assign_Mission(MISSION_MOVE);
 			} else {
 
 				/*
 				**	Try to return to base if possible.
 				*/
 				BuildingClass * building = NULL;
-				if ((Class->IsToHarvest || Class->IsToVeinHarvest) && Pip_Count() > 0 && HealthRatio <= Rule->ConditionYellow) {
+				if ((pObject->Class->IsToHarvest || pObject->Class->IsToVeinHarvest)
+					&& pObject->Pip_Count() > 0
+					&& pObject->HealthRatio <= Rule->ConditionYellow) {
 
 					/*
 					**	Find nearby refinery and head to it?
 					*/
-					building = Find_Docking_Bay(Class->Dock, false);
+					building = pObject->Find_Docking_Bay(pObject->Class->Dock, false);
 
 					/*
 					**	Since the refinery said it was ok to load, establish radio
 					**	contact with the refinery and then await docking orders.
 					*/
-					if (building != NULL && Transmit_Message(RADIO_HELLO, building) == RADIO_ROGER) {
-						Assign_Mission(MISSION_ENTER);
+					if (building != NULL && pObject->Transmit_Message(RADIO_HELLO, building) == RADIO_ROGER) {
+						pObject->Assign_Mission(MISSION_ENTER);
 					}
 				}
 			}
@@ -2034,7 +2051,7 @@ bool UnitClass::Try_To_Deploy(void)
 				return(true);
 			}
 
-			bool selected = IsSelected;
+			bool selected = Flags.Has(ObjectFlags::IsSelected);
 
 			/*
 			**	Since the unit is already facing the correct direction, actually do the
@@ -2053,7 +2070,7 @@ bool UnitClass::Try_To_Deploy(void)
 					for (int i = 0; i < Technos.Count(); i++) {
 						TechnoClass * techno = Technos[i];
 						if (techno->TarCom != NULL && techno->TarCom->RTTI == RTTI_UNIT && techno->TarCom == this) {
-							if (techno->IsActive && techno != this && techno != building) {
+							if (techno->Flags.Has(ObjectFlags::IsActive) && techno != this && techno != building) {
 								if ((building->Class->IsMobileWar || building->Class->IsConstructionYard) && techno->RTTI == RTTI_INFANTRY && ((InfantryTypeClass *)techno->TClass)->IsVehicleThief) {
 									techno->Assign_Target(NULL);
 								} else {
@@ -2115,8 +2132,10 @@ bool UnitClass::Try_To_Deploy(void)
 					**	Force the newly placed construction yard to be in the same strength
 					**	ratio as the MCV that deployed into it.
 					*/
-					building->Strength = HealthRatio * building->Class->MaxStrength;
-					building->Strength = std::max(building->Strength, 1);
+					auto str = g_EntityReg->Get<HealthComponent>(building->EObject);
+
+					str->Strength = HealthRatio * building->Class->MaxStrength;
+					str->Strength = std::max(str->Strength, 1);
 
 					if (selected) building->Select();
 
@@ -2182,7 +2201,7 @@ void UnitClass::Per_Cell_Process(PCPType why)
 		*/
 		if (IsDeploying) {
 			Try_To_Deploy();
-			if (!IsActive) return;			// Unit no longer exists -- bail.
+			if (!Flags.Has(ObjectFlags::IsActive)) return; // Unit no longer exists -- bail.
 		}
 	}
 
@@ -2195,7 +2214,8 @@ void UnitClass::Per_Cell_Process(PCPType why)
 				if (unit->Class->IsSmallVisceroid) {
 					if (Center_Coord().As_Cell() == NavCom->Center_Coord().As_Cell()) {
 						unit->Change_Type(const_cast<UnitTypeClass *>(Rule->LargeVisceroid));
-						unit->Strength = unit->Class->MaxStrength;
+						auto str = g_EntityReg->Get<HealthComponent>(unit->EObject);
+						str->Strength = unit->Class->MaxStrength;
 						Map[unit->LastAdjacencyCell].Adjust_Threat(unit->Owner(), unit->Risk());
 						Delete_Me();
 						BEnd(BENCH_PCP);
@@ -2267,7 +2287,7 @@ void UnitClass::Per_Cell_Process(PCPType why)
 
 				// Unloading never places a passenger on a bridge, and one still flagged as on a
 				// bridge is destroyed when it walks or drives into its next cell.
-				IsOnBridge = false;
+				Flags.Set<false>(ObjectFlags::IsOnBridge);
 				Limbo();
 				techno->Cargo.Attach(this);
 				Sound_Effect(ttype->EnterTransportSound, techno->PositionCoord);
@@ -2444,16 +2464,16 @@ void UnitClass::Per_Cell_Process(PCPType why)
 		*/
 		CellClass * cellptr = &Map[(Coord const &)PositionCoord];
 		LandType land = cellptr->Land_Type();
-		if (!Locomotion->Is_Moving() && Can_Enter_Cell(cellptr) == MOVE_NO && (!IsOnBridge || !cellptr->IsUnderBridge) && !IsSinking) {
+		if (!Locomotion->Is_Moving() && Can_Enter_Cell(cellptr) == MOVE_NO && (!Flags.Has(ObjectFlags::IsOnBridge) || !cellptr->IsUnderBridge) && !IsSinking) {
 
 			// A vehicle blocked by a structure, such as a service depot it lost contact with, is sent off the cell instead.
 			if (cellptr->Cell_Building() != NULL) {
 				Scatter(COORD_NONE, true, true);
 			} else {
-				new AnimClass(Combat_Anim(Strength, Rule->C4Warhead, land, PositionCoord), PositionCoord, 0, 1, ShapeFlags_Type(SHAPE_CENTER|SHAPE_WIN_REL|SHAPE_ZGRAD), Get_Explosion_Z(PositionCoord));
-				int damage = Strength;
-				Combat_Lighting(Center_Coord(), damage, Rule->C4Warhead, false);
-				Take_Damage(damage, 0, Rule->C4Warhead, NULL, true);
+				auto str = g_EntityReg->Get<HealthComponent>(EObject);
+
+				new AnimClass(Combat_Anim(str->Strength, Rule->C4Warhead, land, PositionCoord), PositionCoord, 0, 1, ShapeFlags_Type(SHAPE_CENTER | SHAPE_WIN_REL | SHAPE_ZGRAD), Get_Explosion_Z(PositionCoord));
+				HealthComponent::Kill_Selector<true>(this,NULL, false);
 				BEnd(BENCH_PCP);
 				return;
 			}
@@ -2480,7 +2500,7 @@ void UnitClass::Per_Cell_Process(PCPType why)
 	*/
 	Overrun_Square(PositionCell, false);
 
-	if (!IsActive) {
+	if (!Flags.Has(ObjectFlags::IsActive)) {
 		BEnd(BENCH_PCP);
 		return;
 	}
@@ -2679,7 +2699,7 @@ void UnitClass::Unit_Draw_Voxel(Point2D xdrawpoint, Rect xcliprect, int brightne
 		CellClass * cellptr = &Map[Get_Coord()];
 
 		if (IsInTransport) {
-			if (!IsOnBridge && height >= BRIDGE_LEPTON_HEIGHT) {
+			if (!Flags.Has(ObjectFlags::IsOnBridge) && height >= BRIDGE_LEPTON_HEIGHT) {
 				if (cellptr->IsUnderBridge && (cellptr->IsBridgeEastWest && cellptr->Adjacent_Cell(FACING_N).IsUnderBridge ||
 					!cellptr->IsBridgeEastWest && cellptr->Adjacent_Cell(FACING_W).IsUnderBridge)) {
 					shadow_drawpoint.Y -= 4 * LEVEL_PIXEL_H;
@@ -2718,7 +2738,7 @@ void UnitClass::Unit_Draw_Voxel(Point2D xdrawpoint, Rect xcliprect, int brightne
 
 	UnitCompositeDirtyRect = RECT_NONE;
 
-	if (strcmp(Class->IniName, "APC") == 0 && Map[Get_Coord()].Land_Type() == LAND_WATER && !IsOnBridge && HeightAGL < LEVEL_LEPTON_H) {
+	if (strcmp(Class->IniName, "APC") == 0 && Map[Get_Coord()].Land_Type() == LAND_WATER && !Flags.Has(ObjectFlags::IsOnBridge) && HeightAGL < LEVEL_LEPTON_H) {
 		Draw_Voxel(Class->AuxVoxel, frame, -1, NULL, rect, drawpoint, Get_Isometric_View_Matrix() * main_matrix, brightness, flags);
 	} else {
 		Draw_Voxel(Class->Voxel, frame, key, &Class->VoxelIndex, rect, drawpoint, Get_Isometric_View_Matrix() * main_matrix, brightness, flags);
@@ -3049,7 +3069,7 @@ void UnitClass::Draw_It(Point2D const & point, Rect const & cliprect) const
 		CellClass * cptr = &Map[Get_Coord()];
 
 		int brightness = 0;
-			if (((!IsOnBridge && height >= BRIDGE_LEPTON_HEIGHT) || (IsOnBridge && height >= 0)) &&
+		if (((!Flags.Has(ObjectFlags::IsOnBridge) && height >= BRIDGE_LEPTON_HEIGHT) || (Flags.Has(ObjectFlags::IsOnBridge) && height >= 0)) &&
 				(cptr->IsUnderBridge &&
 					(cptr->IsBridgeEastWest && cptr->Adjacent_Cell(FACING_N).IsUnderBridge ||
 					!cptr->IsBridgeEastWest && cptr->Adjacent_Cell(FACING_W).IsUnderBridge))) {
@@ -3453,7 +3473,7 @@ int UnitClass::Do_MISSION_UNLOAD(void)
 			case 1:
 				if (!Locomotion->Is_Moving()) {
 					Try_To_Deploy();
-					if (IsActive) {
+					if (Flags.Has(ObjectFlags::IsActive)) {
 						if (IsDeploying) {
 							Status = 2;
 						} else {
@@ -4359,7 +4379,7 @@ ActionType UnitClass::What_Action(ObjectClass const * object, bool disallow_forc
 					action = ACTION_NO_DEPLOY;
 				} else {
 					bool can_deploy = false;
-					if (IsOnBridge) {
+					if (Flags.Has(ObjectFlags::IsOnBridge)) {
 						can_deploy = true;
 					} else {
 						CellClass * cellptr = &Map[(Coord const &)PositionCoord];
@@ -5223,7 +5243,7 @@ void UnitClass::Overrun_Square(Cell const & cell, bool threaten)
 	bool isbridge = false;
 
 	if (cellptr->IsUnderBridge) {
-		isbridge = IsOnBridge || (Map[Center_Coord().As_Cell()].Height == (cellptr->Height + BRIDGE_CELL_HEIGHT));
+		isbridge = Flags.Has(ObjectFlags::IsOnBridge) || (Map[Center_Coord().As_Cell()].Height == (cellptr->Height + BRIDGE_CELL_HEIGHT));
 	}
 
 	if (Class->IsCrusher || Has_Ability(ABILITY_CRUSHER)) {
@@ -5771,8 +5791,8 @@ void UnitClass::Read_INI(CCINIClass const & ini)
 
 					token = strtok(NULL, ",");
 					if (token != NULL) {
-						unit->IsOnBridge = atoi(token) != 0;
-						if (unit->IsOnBridge) {
+						unit->Flags.SetWith(ObjectFlags::IsOnBridge ,atoi(token) != 0);
+						if (unit->Flags.Has(ObjectFlags::IsOnBridge)) {
 							coord.Z = Map.Get_Height_GL(coord) + BRIDGE_LEPTON_HEIGHT;
 						}
 					}
@@ -5793,9 +5813,11 @@ void UnitClass::Read_INI(CCINIClass const & ini)
 					}
 
 					if (unit->Unlimbo(coord, dir)) {
-						unit->Strength = unit->Class->MaxStrength * (double)strength / 256.0;
-						if (unit->Strength > unit->Class->MaxStrength-3) unit->Strength = unit->Class->MaxStrength;
-						if (unit->Strength == 0) unit->Strength = 1;
+						auto str = g_EntityReg->Get<HealthComponent>(unit->EObject);
+
+						str->Strength = unit->Class->MaxStrength * (double)strength / 256.0;
+						if (str->Strength > unit->Class->MaxStrength - 3) str->Strength = unit->Class->MaxStrength;
+						if (str->Strength == 0) str->Strength = 1;
 						if (Session.Type == GAME_NORMAL || unit->House->Is_Human_Player()) {
 							unit->Assign_Mission(mission);
 							if (unit->Ready_To_Commence()) {
@@ -5860,7 +5882,8 @@ void UnitClass::Write_INI(CCINIClass & ini)
 	*/
 	for (int index = 0; index < Units.Count(); index++) {
 		UnitClass * unit = Units[index];
-		if (unit != NULL && !unit->IsInLimbo && unit->IsActive) {
+		if (unit != NULL && !unit->Flags.Has(ObjectFlags::IsInLimbo) && unit->Flags.Has(ObjectFlags::IsActive))
+			{
 			char	uname[10];
 			char	buf[128];
 
@@ -5875,8 +5898,7 @@ void UnitClass::Write_INI(CCINIClass & ini)
 				MissionClass::Mission_Name(unit->Mission),
 				(unit->Tag != NULL && unit->Tag->Class != NULL) ? (char const *)unit->Tag->Class->IniName : "None",
 				unit->Veterancy.To_Integer(),
-				unit->Group,
-				unit->IsOnBridge,
+				unit->Group, unit->Flags.Has(ObjectFlags::IsOnBridge),
 				(unit->FollowingMe != NULL) ? Units.ID(unit->FollowingMe) : -1,
 				unit->IsTeamRecruitable,
 				unit->IsAutocreateRecruitable
@@ -5999,7 +6021,7 @@ void UnitClass::Scatter(Coord const & threat, bool forced, bool nokidding)
 	if (NavCom != NULL && !nokidding) return;
 
 	if (threat == COORD_NONE) {
-		Cell nearby = Map.Nearby_Location(Destination_Coord().As_Cell(), Class->Speed, -1, MZONE_NORMAL, IsOnBridge, Point2D(1,1), false, true);
+		Cell nearby = Map.Nearby_Location(Destination_Coord().As_Cell(), Class->Speed, -1, MZONE_NORMAL, Flags.Has(ObjectFlags::IsOnBridge), Point2D(1, 1), false, true);
 		if (nearby != CELL_NONE) {
 			Assign_Destination(&Map[nearby]);
 		}

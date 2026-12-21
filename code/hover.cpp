@@ -115,10 +115,9 @@ void HoverLocomotionClass::Gravity_AI(void)
 		height = 0;
 	}
 
-	bool wasdown = LinkedTo->IsDown;
-	LinkedTo->IsDown = false;
+	bool wasdown = LinkedTo->Flags.Exchange<false>(ObjectFlags::IsDown);
 	LinkedTo->HeightAGL = height;
-	LinkedTo->IsDown = wasdown;
+	LinkedTo->Flags.SetWith(ObjectFlags::IsDown, wasdown);
 
 	if (clearance < Rule->HoverHeight) {
 		if (BASECLASS::Is_Powered()) {
@@ -191,13 +190,13 @@ bool HoverLocomotionClass::Process(void)
 
 			if (DestinationCoord != COORD_NONE) {
 				MoveType ok = While_Moving(true);
-				if (!LinkedTo->IsActive || LinkedTo->IsInLimbo || LinkedTo->IsFalling) return(MOVE_NO);
+				if (!LinkedTo->Flags.Has(ObjectFlags::IsActive) || LinkedTo->Flags.Has(ObjectFlags::IsInLimbo) || LinkedTo->Flags.Has(ObjectFlags::IsFalling)) return(MOVE_NO);
 				if (ok == MOVE_OK && HeadToCoord == COORD_NONE) {
 					/*
 					**	Perform "per cell" activities.
 					*/
 					LinkedTo->Per_Cell_Process(PCP_END);
-					if (LinkedTo == NULL || !LinkedTo->IsActive || LinkedTo->IsInLimbo || LinkedTo->IsFalling) return(false);
+					if (LinkedTo == NULL || !LinkedTo->Flags.Has(ObjectFlags::IsActive) || LinkedTo->Flags.Has(ObjectFlags::IsInLimbo) || LinkedTo->Flags.Has(ObjectFlags::IsFalling)) return(false);
 				}
 				if (ok == MOVE_NO) {
 					if (LinkedTo->CurrentTube >= TUBE_FIRST) return(false);
@@ -224,25 +223,24 @@ bool HoverLocomotionClass::Process(void)
 				LinkedTo->PositionCoord = coord;
 				LinkedTo->Height = height;
 				CellClass * cellptr = &Map[coord];
-				if (!LinkedTo->IsOnBridge && cellptr->IsUnderBridge && LinkedTo->HeightAGL >= BRIDGE_LEPTON_HEIGHT) {
-					LinkedTo->IsOnBridge = true;
+				if (!LinkedTo->Flags.Has(ObjectFlags::IsOnBridge) && cellptr->IsUnderBridge && LinkedTo->HeightAGL >= BRIDGE_LEPTON_HEIGHT) {
+					LinkedTo->Flags.Set<true>(ObjectFlags::IsOnBridge);
 				}
-				if (LinkedTo->IsOnBridge == true && !cellptr->IsUnderBridge) {
-					LinkedTo->IsOnBridge = false;
+				if (LinkedTo->Flags.Has(ObjectFlags::IsOnBridge) && !cellptr->IsUnderBridge) {
+					LinkedTo->Flags.Set<false>(ObjectFlags::IsOnBridge);
 				}
 				LinkedTo->Mark(MARK_DOWN);
 			} else {
-				bool wasdown = LinkedTo->IsDown;
-				LinkedTo->IsDown = false;
+				bool wasdown = LinkedTo->Flags.Exchange<false>(ObjectFlags::IsDown);
 				LinkedTo->PositionCoord = coord;
 				LinkedTo->Height = height;
-				LinkedTo->IsDown = wasdown;
+				LinkedTo->Flags.SetWith(ObjectFlags::IsDown ,wasdown);
 			}
 		}
 	}
 
 	if (Is_Moving_Now() && (Frame % 10) == 0) {
-		if (!LinkedTo->IsOnBridge && !LinkedTo->TClass->IsUnderwater && LinkedTo->Get_Cell_Ptr()->Land_Type() == LAND_WATER) {
+		if (!LinkedTo->Flags.Has(ObjectFlags::IsOnBridge) && !LinkedTo->TClass->IsUnderwater && LinkedTo->Get_Cell_Ptr()->Land_Type() == LAND_WATER) {
 			if (Rule->Wake != NULL) {
 				new AnimClass(Rule->Wake, LinkedTo->Get_Coord());
 			}
@@ -441,8 +439,8 @@ MoveType HoverLocomotionClass::While_Moving(bool first_pass)
 		/*
 		**	Check for crate goodie finder here.
 		*/
-		if (!Map[HeadToCoord].Goodie_Check(LinkedTo) && !LinkedTo->IsInLimbo) {
-			if (LinkedTo->IsActive && !LinkedTo->IsFalling) {
+		if (!Map[HeadToCoord].Goodie_Check(LinkedTo) && !LinkedTo->Flags.Has(ObjectFlags::IsInLimbo)) {
+			if (LinkedTo->Flags.Has(ObjectFlags::IsActive) && !LinkedTo->Flags.Has(ObjectFlags::IsFalling)) {
 				LinkedTo->Path[0] = FACING_NONE;
 				HeadToCoord = COORD_NONE;
 				Stop();
@@ -450,7 +448,7 @@ MoveType HoverLocomotionClass::While_Moving(bool first_pass)
 			return(MOVE_NO);
 		}
 
-		if (!LinkedTo->IsActive || LinkedTo->IsInLimbo || LinkedTo->IsFalling) return(MOVE_NO);
+		if (!LinkedTo->Flags.Has(ObjectFlags::IsActive) || LinkedTo->Flags.Has(ObjectFlags::IsInLimbo) || LinkedTo->Flags.Has(ObjectFlags::IsFalling)) return(MOVE_NO);
 
 		Cell c = HeadToCoord;
 		MoveType ok = LinkedTo->Can_Enter_Cell(&Map[c], nextface, LinkedTo->Get_Cell_Height());
@@ -506,7 +504,7 @@ MoveType HoverLocomotionClass::While_Moving(bool first_pass)
 
 		case MOVE_OK:
 			LinkedTo->Per_Cell_Process(PCP_END);
-			if (LinkedTo == NULL || !LinkedTo->IsActive || LinkedTo->IsInLimbo || LinkedTo->IsFalling) return(MOVE_NO);
+			if (LinkedTo == NULL || !LinkedTo->Flags.Has(ObjectFlags::IsActive) || LinkedTo->Flags.Has(ObjectFlags::IsInLimbo) || LinkedTo->Flags.Has(ObjectFlags::IsFalling)) return(MOVE_NO);
 			if (LinkedTo->IsLocked) {
 				LinkedTo->Set_Occupy_Bit(HeadToCoord);
 			}
@@ -831,13 +829,13 @@ void HoverLocomotionClass::Start_Of_Move(int num)
 			*/
 			if (!LinkedTo->Is_On_Priority_Mission() && LinkedTo->Distance(DestinationCoord) < Rule->CloseEnoughDistance && (LinkedTo->Mission == MISSION_MOVE || LinkedTo->Mission == MISSION_GUARD_AREA)) {
 				LinkedTo->Assign_Destination(NULL);
-				if (!LinkedTo->IsActive) return;
+				if (!LinkedTo->Flags.Has(ObjectFlags::IsActive)) return;
 			} else {
 				if (LinkedTo->TryTryAgain > 0) {
 					LinkedTo->TryTryAgain--;
 				} else {
 					LinkedTo->Assign_Destination(NULL);
-					if (!LinkedTo->IsActive) return;
+					if (!LinkedTo->Flags.Has(ObjectFlags::IsActive)) return;
 					if (LinkedTo->IsNewNavCom) Sound_Effect(Rule->ScoldSound);
 					LinkedTo->IsNewNavCom = false;
 				}

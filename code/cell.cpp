@@ -1197,8 +1197,8 @@ void CellClass::Set_Wall_Owner(void)
 		for (int i = 0; i < Buildings.Count(); i++) {
 			BuildingClass * building = Buildings[i];
 
-			if (!building->IsActive) continue;
-			if (!building->IsDown) continue;
+			if (!building->Flags.Has(ObjectFlags::IsActive)) continue;
+			if (!building->Flags.Has(ObjectFlags::IsDown)) continue;
 			if (!building->House->Class->IsWallOwner) continue;
 			if (!building->Class->IsWallOwner) continue;
 
@@ -1444,7 +1444,7 @@ void CellClass::Destroy_Bridge(void)
 		ObjectClass * occupier = Cell_Occupier();
 		while (occupier != NULL) {
 			ObjectClass * next = occupier->Next;
-			occupier->Take_Damage(occupier->Strength, 0, Rule->C4Warhead, NULL, true, true);
+			HealthComponent::Kill_Selector(occupier);
 			occupier = next;
 		}
 
@@ -2714,7 +2714,9 @@ bool CellClass::Has_Wall_Or_Gate(OverlayType type, FacingType facing) const
 		while (obj != NULL) {
 			if (obj->RTTI == RTTI_BUILDING) {
 				BuildingTypeClass * btype = obj->Class;
-				if (obj->Strength > 0) {
+				auto str = g_EntityReg->Get<HealthComponent>(obj->EObject);
+
+				if (str->Strength > 0) {
 					if ((btype == Rule->GDIGateOne && (facing == FACING_E || facing == FACING_W)) ||
 						(btype == Rule->GDIGateTwo && (facing == FACING_N || facing == FACING_S)) ||
 						(btype == Rule->WallTower)) {
@@ -2731,7 +2733,9 @@ bool CellClass::Has_Wall_Or_Gate(OverlayType type, FacingType facing) const
 		while (obj != NULL) {
 			if (obj->RTTI == RTTI_BUILDING) {
 				BuildingTypeClass * btype = obj->Class;
-				if (obj->Strength > 0) {
+				auto str = g_EntityReg->Get<HealthComponent>(obj->EObject);
+
+				if (str->Strength > 0) {
 					if ((btype == Rule->NodGateOne && (facing == FACING_E || facing == FACING_W)) ||
 						(btype == Rule->NodGateTwo && (facing == FACING_N || facing == FACING_S))) {
 						return(true);
@@ -3514,7 +3518,7 @@ bool CellClass::Goodie_Check(FootClass * object)
 			if (object->Tag != NULL) {
 				DebugString("Springing trigger on crate at %d,%d\n", CellID.X, CellID.Y);
 				object->Tag->Spring(TEVENT_PICKUP_CRATE, object);
-				if (!object->IsActive) {
+				if (!object->Flags.Has(ObjectFlags::IsActive)) {
 					return(false);
 				}
 			}
@@ -3864,8 +3868,7 @@ crate_money:
 				DebugString("Crate at %d,%d contains explosives\n", CellID.X, CellID.Y);
 				damage = data;
 				if (object != NULL) {
-					int d = damage;
-					object->Take_Damage(d, 0, Rule->C4Warhead, 0, true);
+					HealthComponent::Kill_Selector(object,NULL, false);
 				}
 				for (index = 0; index < 5; index++) {
 					Coord frag_coord = Coord_Scatter(Cell_Coord(), Random_Pick(0, 2 * CELL_LEPTON));
@@ -3886,7 +3889,7 @@ crate_money:
 				damage = data;
 				if (object != NULL) {
 					int d = damage;
-					object->Take_Damage(d, 0, Rule->FlameDamage, NULL, true);
+					HealthComponent::Take_Damage_Selector(object, d, 0, Rule->FlameDamage, NULL, true);
 				}
 				Explosion_Damage(coord, damage, NULL, Rule->FlameDamage);
 				break;
@@ -3899,7 +3902,7 @@ crate_money:
 				for (index = 0; index < DisplayClass::Layer[LAYER_GROUND].Count(); index++) {
 					ObjectClass * obj = DisplayClass::Layer[LAYER_GROUND][index];
 
-					if (obj != NULL && obj->IsDown && obj->Is_Techno() && Distance(Cell_Coord(), obj->Center_Coord()) < Rule->CrateRadius) {
+					if (obj != NULL && obj->Flags.Has(ObjectFlags::IsDown) && obj->Is_Techno() && Distance(Cell_Coord(), obj->Center_Coord()) < Rule->CrateRadius) {
 						((TechnoClass *)obj)->IsCloakable = true;
 					}
 				}
@@ -3913,7 +3916,7 @@ crate_money:
 				for (index = 0; index < DisplayClass::Layer[LAYER_GROUND].Count(); index++) {
 					ObjectClass * obj = DisplayClass::Layer[LAYER_GROUND][index];
 
-					if (obj != NULL && obj->IsDown && obj->Is_Techno() &&
+					if (obj != NULL && obj->Flags.Has(ObjectFlags::IsDown) && obj->Is_Techno() &&
 						((TechnoClass *)obj)->TClass->IsTrainable && Distance(Cell_Coord(), obj->Center_Coord()) < Rule->CrateRadius) {
 						for (int count = 0; count < data; count++) {
 							VeterancyClass * vet = &((TechnoClass *)obj)->Veterancy;
@@ -3937,8 +3940,8 @@ crate_money:
 					ObjectClass * obj = Logic[index];
 
 					if (obj && object->Is_Techno() && object->House == obj->Owner_HouseClass()) {
-						int damage = obj->Strength - obj->Class_Of()->MaxStrength;
-						obj->Take_Damage(damage, 0, Rule->C4Warhead, NULL, true, true);
+						int damage = g_EntityReg->Get<HealthComponent>(obj->EObject)->Strength - obj->Class_Of()->MaxStrength;
+						HealthComponent::Take_Damage_Selector(obj, damage, 0, Rule->C4Warhead, NULL, true, true);
 					}
 				}
 				break;
@@ -4414,7 +4417,12 @@ bool CellClass::Can_Tiberium_Germinate(TiberiumClass const * tiberium) const
 	**	building will be revealed.
 	*/
 	BuildingClass const * building = Cell_Building();
-	if (building != NULL && building->Strength > 0 && !building->Class->IsInvisible && !building->Class->IsInvisibleInGame) return(false);
+	if (building != NULL) {
+		auto str = g_EntityReg->Get<HealthComponent>(building->EObject);
+
+		if (str->Strength > 0)
+			if (!building->Class->IsInvisible && !building->Class->IsInvisibleInGame) return (false);
+	}
 
 	TerrainClass * terrain = Cell_Terrain();
 	if (terrain != NULL && terrain->Class->IsTiberiumSpawn) return(false);
@@ -6326,8 +6334,7 @@ void CellClass::On_Bridge_Collapse(void)
 						if (optr->Is_Foot()) {
 							FootClass *fptr = (FootClass *)optr;
 							if (fptr->Locomotion->Is_Moving_Here(coord)) {
-								int damage = fptr->Strength;
-								fptr->Take_Damage(damage, 0, Rule->C4Warhead, NULL, true, true);
+								HealthComponent::Kill_Selector(fptr);
 							}
 						}
 						optr = next;
@@ -6339,8 +6346,7 @@ void CellClass::On_Bridge_Collapse(void)
 						if (optr->Is_Foot()) {
 							FootClass *fptr = (FootClass *)optr;
 							if (fptr->Locomotion->Is_Moving_Here(coord)) {
-								int damage = fptr->Strength;
-								fptr->Take_Damage(damage, 0, Rule->C4Warhead, NULL, true, true);
+								HealthComponent::Kill_Selector(fptr);
 							}
 						}
 						optr = next;
@@ -6386,8 +6392,7 @@ void CellClass::Kill_Illegal_Occupiers(void)
 	while (object) {
 		next = object->Next;
 		if (object->Can_Enter_Cell(this, FACING_NONE) == MOVE_NO) {
-			int damage = object->Strength;
-			object->Take_Damage(damage, 0, Rule->C4Warhead, NULL, true, true);
+			HealthComponent::Kill_Selector(object);
 		}
 		object = next;
 	}
@@ -6403,8 +6408,7 @@ void CellClass::Kill_Illegal_Occupiers(void)
 					if (object->Is_Foot()) {
 						FootClass * foot = (FootClass *)object;
 						if (foot->Locomotion->Is_Moving_Here(coord) && foot->Can_Enter_Cell(this, FACING_NONE) == MOVE_NO) {
-							int damage = foot->Strength;
-							foot->Take_Damage(damage, 0, Rule->C4Warhead, NULL, true, true);
+							HealthComponent::Kill_Selector(foot);
 						}
 					}
 					object = object->Next;

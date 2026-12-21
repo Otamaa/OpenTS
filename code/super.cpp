@@ -311,7 +311,7 @@ BuildingClass * SuperClass::Pulse_Launch_Site(Cell const & cell) const
 
 	for (int index = 0; index < Buildings.Count(); index++) {
 		BuildingClass * b = Buildings[index];
-		if (!b->IsInLimbo && b->Class->IsEMPulseCannon && b->House == House && b->Is_Powered_On()) {
+		if (!b->Flags.Has(ObjectFlags::IsInLimbo) && b->Class->IsEMPulseCannon && b->House == House && b->Is_Powered_On()) {
 			if (b->Distance(target) < mindist) {
 				mindist = b->Distance(target);
 				launchsite = b;
@@ -925,7 +925,7 @@ void SuperClass::Drop_Pods(Cell const & cell) const
 			inf->PositionCoord = nearby;
 			inf->Assign_Destination(&Map[nearby]);
 			inf->Locomotion->Move_To(Coord(nearby));
-			if (!inf->IsInLimbo) {
+			if (!inf->Flags.Has(ObjectFlags::IsInLimbo)) {
 				inf->Look();
 				inf->Assign_Mission(MISSION_GUARD_AREA);
 				inf->Commence();
@@ -942,7 +942,7 @@ void SuperClass::Drop_Pods(Cell const & cell) const
 				}
 			}
 
-			if (inf->IsInLimbo) {
+			if (inf->Flags.Has(ObjectFlags::IsInLimbo)) {
 				inf->Delete_Me();
 			}
 		} else {

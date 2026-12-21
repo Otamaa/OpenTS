@@ -315,8 +315,8 @@ void WaveClass::Sonic_Damage(Coord const & coord)
 		ObjectClass * obj = cptr->Cell_Occupier(isbridge);
 		while (obj != NULL) {
 			if (obj != Source) {
-				if (obj->IsActive && obj->IsDown && !obj->IsInLimbo && obj->Strength > 0) {
-					obj->Take_Damage(damage, 0, warhead, Source);
+				if (obj->Flags.Has(ObjectFlags::IsActive) && obj->Flags.Has(ObjectFlags::IsDown) && !obj->Flags.Has(ObjectFlags::IsInLimbo) && g_EntityReg->Get<HealthComponent>(obj->EObject)->Strength > 0) {
+					HealthComponent::Take_Damage_Selector(obj, damage, 0, warhead, Source);
 				}
 			}
 			obj = obj->Next;
@@ -503,14 +503,14 @@ bool WaveClass::Unlimbo(Coord const & coord, Dir256 facing)
 {
 	assert(this != NULL);
 
-	if (GameActive && IsInLimbo && !IsDown) {
+	if (GameActive && Flags.Has(ObjectFlags::IsInLimbo) && !Flags.Has(ObjectFlags::IsDown)) {
 		if (ScenarioInit || Can_Enter_Cell(&Map[coord], FACING_NONE, coord.Z) == MOVE_OK) {
-			IsInLimbo = false;
-			IsToDisplay = false;
+			Flags.Set<false>(ObjectFlags::IsInLimbo);
+			Flags.Set<false>(ObjectFlags::IsToDisplay);
 			PositionCoord = coord;
 
 			if (Mark(MARK_DOWN)) {
-				if (IsActive) {
+				if (Flags.Has(ObjectFlags::IsActive)) {
 					if (In_Which_Layer() != LAYER_NONE) {
 						Map.Submit(this);
 					}
@@ -534,7 +534,7 @@ bool WaveClass::Limbo(void)
 {
 	assert(this != NULL);
 
-	if (GameActive && !IsInLimbo) {
+	if (GameActive && !Flags.Has(ObjectFlags::IsInLimbo)) {
 
 		Detach_All();
 		Mark(MARK_UP);
@@ -543,8 +543,8 @@ bool WaveClass::Limbo(void)
 		Logic.Remove(this);
 
 		Hidden();
-		IsInLimbo = true;
-		IsToDisplay = false;
+		Flags.Set<true>(ObjectFlags::IsInLimbo);
+		Flags.Set<false>(ObjectFlags::IsToDisplay);
 		return(true);
 	}
 	return(false);

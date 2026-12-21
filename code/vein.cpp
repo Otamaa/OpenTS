@@ -78,6 +78,7 @@ VeinholeMonsterClass::VeinholeMonsterClass(void) :
 	IsToPuffGas(false),
 	VeinCount(0)
 {
+	EObject = g_EntityReg->Create(AbstractIndex::VeinholeMonster, true);
 	VeinholeMonsters.Add(this);
 	GrowthQueue.Clear();
 	GrowthQueue.Reserve(Rule->MaxVeinholeGrowth);
@@ -85,6 +86,7 @@ VeinholeMonsterClass::VeinholeMonsterClass(void) :
 		GlobalGrowthState = new bool [Map_Cell_Count()];
 	}
 	GrowthState = new bool [Map_Cell_Count()];
+	g_EntityReg->Add<HealthComponent>(EObject, 255);
 }
 
 
@@ -110,6 +112,7 @@ VeinholeMonsterClass::VeinholeMonsterClass(Cell const & cell) :
 	IsToPuffGas(NULL),
 	VeinCount(0)
 {
+	EObject = g_EntityReg->Create(AbstractIndex::VeinholeMonster, true);
 	Create_ID();
 
 	if (Can_Monster_Go_Here(cell)) {
@@ -153,7 +156,7 @@ VeinholeMonsterClass::VeinholeMonsterClass(Cell const & cell) :
 		coord.Z = Map.Get_Height_GL(coord);
 		Unlimbo(coord);
 
-		Strength = Rule->VeinholeTypeClass->MaxStrength;
+		g_EntityReg->Add<HealthComponent>(EObject, Rule->VeinholeTypeClass->MaxStrength);
 
 		TargetTracker.Add_Index(Fetch_ID(), this);
 	}
@@ -188,8 +191,8 @@ VeinholeMonsterClass::~VeinholeMonsterClass(void)
 		}
 	}
 
-	IsInLimbo = true;
-	IsDown = false;
+	Flags.Set<true>(ObjectFlags::IsInLimbo);
+	Flags.Set<false>(ObjectFlags::IsDown);
 
 	Detach_This_From_All(this);
 
@@ -197,6 +200,7 @@ VeinholeMonsterClass::~VeinholeMonsterClass(void)
 
 	VeinholeMonsters.Delete(this);
 	TargetTracker.Remove_Index(Fetch_ID());
+	g_EntityReg->Destroy(EObject);
 }
 
 
@@ -433,25 +437,25 @@ void VeinholeMonsterClass::Draw_It(void)
 /// <param name="damage">The damage to inflict; adjusted to the amount actually taken.</param>
 /// <param name="forced">Should the damage be applied regardless of the usual immunities?</param>
 /// <returns>Returns with the result of the damage, such as RESULT_DESTROYED.</returns>
-ResultType VeinholeMonsterClass::Take_Damage(int & damage, int distance, WarheadTypeClass const * warhead, TechnoClass * source, bool forced, bool no_crew)
+ResultType HealthComponent::Take_Damage(VeinholeMonsterClass * pObject, HealthComponent * pHealth, int & damage, int distance, WarheadTypeClass const * warhead, TechnoClass * source, bool forced, bool no_crew)
 {
-	ResultType result = BASECLASS::Take_Damage(damage, distance, warhead, source, forced, no_crew);
+	ResultType result = HealthComponent::Take_Damage((ObjectClass *)pObject, pHealth, damage, distance, warhead, source, forced, no_crew);
 
 	switch (result) {
 		case RESULT_NONE:
 			break;
 
 		case RESULT_DESTROYED:
-			DesiredState = DYING;
-			Detach_This_From_All(this, false);
+			pObject->DesiredState = VeinholeMonsterClass::DYING;
+			Detach_This_From_All(pObject, false);
 			break;
 
 		case RESULT_ALREADY_DESTROYED:
 			return(RESULT_ALREADY_DESTROYED);
 
 		default:
-			DesiredState = ATTACKING;
-			LogicTimer = 8 * TICKS_PER_SECOND;
+			pObject->DesiredState = VeinholeMonsterClass::ATTACKING;
+			pObject->LogicTimer = 8 * TICKS_PER_SECOND;
 			break;
 	}
 	return(result);

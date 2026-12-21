@@ -145,7 +145,6 @@ class AircraftClass : public FootClass, public IFlyControl
 		/*
 		**	Combat related.
 		*/
-		virtual ResultType Take_Damage(int & damage, int distance, WarheadTypeClass const * warhead, TechnoClass * source, bool forced=false, bool=false) override;
 		virtual BulletClass * Fire_At(AbstractClass * target, int which) override;
 		virtual void Reduce_Ammunition(void) override;
 		bool Crash(TechnoClass * source);

@@ -227,7 +227,7 @@ void MissionClass::AI(void)
 {
 	BASECLASS::AI();
 
-	if (!IsActive) {
+	if (!Flags.Has(ObjectFlags::IsActive)) {
 		return;
 	}
 
@@ -243,7 +243,7 @@ void MissionClass::AI(void)
 	**	This is the script AI equivalent processing.
 	*/
 	BStart(BENCH_MISSION);
-	if (Timer == 0 && Strength > 0) {
+	if (Timer == 0 && g_EntityReg->Get<HealthComponent>(EObject)->Strength > 0) {
 		switch (CurrentMission) {
 			default:
 				Timer = Do_MISSION_SLEEP();

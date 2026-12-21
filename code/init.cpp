@@ -2854,8 +2854,8 @@ static void Select_Team_Members(int team)
 {
 	for (int i = 0; i < Technos.Count(); i++) {
 		TechnoClass * obj = Technos[i];
-		if (obj && !obj->IsInLimbo && ControlGroups.Group_Of(obj) == team - 1 && obj->House->Is_Player_Commanded()) {
-			if (!obj->IsSelected) {
+		if (obj && !obj->Flags.Has(ObjectFlags::IsInLimbo) && ControlGroups.Group_Of(obj) == team - 1 && obj->House->Is_Player_Commanded()) {
+			if (!obj->Flags.Has(ObjectFlags::IsSelected)) {
 				obj->Select();
 				AllowVoice = false;
 			}
@@ -2868,11 +2868,11 @@ static void Assign_Selection_To_Team(int team)
 {
 	for (int i = 0; i < Technos.Count(); i++) {
 		TechnoClass * obj = Technos[i];
-		if (obj && !obj->IsInLimbo && obj->House->Is_Player_Commanded()) {
+		if (obj && !obj->Flags.Has(ObjectFlags::IsInLimbo) && obj->House->Is_Player_Commanded()) {
 			if (ControlGroups.Group_Of(obj) == team - 1) {
 				ControlGroups.Remove(obj);
 			}
-			if (obj->IsSelected) {
+			if (obj->Flags.Has(ObjectFlags::IsSelected)) {
 				ControlGroups.Assign(obj, team - 1);
 			}
 		}
@@ -3324,7 +3324,7 @@ class CenterBaseCommandClass : public CommandClass
 					none = false;
 					BuildingClass * building = Buildings[index];
 
-					if (building != NULL && !building->IsInLimbo && building->House->Is_Player_Control()) {
+					if (building != NULL && !building->Flags.Has(ObjectFlags::IsInLimbo) && building->House->Is_Player_Control()) {
 						if (Rule->BuildConst.Is_In_List(building->Class)) {
 							conyard_coord = building->Center_Coord();
 							if (building->IsLeader) {
@@ -3347,7 +3347,7 @@ class CenterBaseCommandClass : public CommandClass
 				if (PlayerPtr->CurUnits) {
 					for (index = 0; index < Units.Count(); index++) {
 						UnitClass * unit = Units[index];
-						if (unit != NULL && !unit->IsInLimbo && unit->House->Is_Player_Control() && Rule->BaseUnit.Is_In_List(unit->Class)) {
+						if (unit != NULL && !unit->Flags.Has(ObjectFlags::IsInLimbo) && unit->House->Is_Player_Control() && Rule->BaseUnit.Is_In_List(unit->Class)) {
 							conyard_coord = unit->Center_Coord();
 							break;
 						}
@@ -4605,7 +4605,7 @@ class SelectSameTypeCommandClass : public CommandClass
 			if (widen) {
 				for (int i = 0; i < Technos.Count(); i++) {
 					TechnoClass * techno = Technos[i];
-					if (techno != NULL && techno->IsActive && techno->IsDown && Map.In_Radar(techno->Center_Coord())) {
+					if (techno != NULL && techno->Flags.Has(ObjectFlags::IsActive) && techno->Flags.Has(ObjectFlags::IsDown) && Map.In_Radar(techno->Center_Coord())) {
 						Select_Callback(techno);
 					}
 				}
@@ -4625,7 +4625,10 @@ class SelectSameTypeCommandClass : public CommandClass
 		/// <remarks>SoughtTypes must hold the desired types before calling this routine.</remarks>
 		static void Select_Callback(ObjectClass * obj)
 		{
-			if (obj != NULL && obj->Is_Techno() && obj->IsDown && !obj->IsSelected && SoughtTypes.contains(obj->TClass) && ((TechnoClass *)obj)->House->Is_Player_Commanded()) {
+			if (obj != NULL && obj->Is_Techno()
+				&& obj->Flags.Has(ObjectFlags::IsDown)
+				&& !obj->Flags.Has(ObjectFlags::IsSelected)
+				&& SoughtTypes.contains(obj->TClass) && ((TechnoClass *)obj)->House->Is_Player_Commanded()) {
 				obj->Select();
 			}
 		}
@@ -4771,7 +4774,7 @@ SelectionFilterClass::TechnoList SelectionFilterClass::Resolve_Last_Full(void) c
 	TechnoList list;
 	for (TargetClass const & target : LastFull) {
 		TechnoClass * techno = target.As_Techno();
-		if (techno != NULL && techno->IsActive && !techno->IsInLimbo && techno->House->Is_Player_Commanded()) {
+		if (techno != NULL && techno->Flags.Has(ObjectFlags::IsActive) && !techno->Flags.Has(ObjectFlags::IsInLimbo) && techno->House->Is_Player_Commanded()) {
 			list.push_back(techno);
 		}
 	}

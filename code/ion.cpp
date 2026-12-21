@@ -211,7 +211,7 @@ void IonStormClass::Ion_Storm_Begin(int duration, int warning)
 
 			for (i = Feet.Count() - 1; i >= 0; i--) {
 				FootClass * foot = Feet[i];
-				if (!foot->IsInLimbo && foot->Locomotion != NULL && foot->Locomotion->Is_Ion_Sensitive()) {
+				if (!foot->Flags.Has(ObjectFlags::IsInLimbo) && foot->Locomotion != NULL && foot->Locomotion->Is_Ion_Sensitive()) {
 					foot->Locomotion->Power_Off();
 					if (foot->RTTI == RTTI_AIRCRAFT) {
 						((AircraftClass *)foot)->Crash(NULL);
@@ -421,7 +421,7 @@ void IonStormClass::AI(void)
 				for (int i = 0; i < Technos.Count(); i++) {
 					TechnoClass * techno = Technos[i];
 
-					if (!techno->IsActive) continue;
+					if (!techno->Flags.Has(ObjectFlags::IsActive)) continue;
 					if (techno->RTTI == RTTI_AIRCRAFT) continue;
 
 					chance = 2;

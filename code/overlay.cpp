@@ -104,9 +104,9 @@ OverlayClass::OverlayClass(OverlayTypeClass const * ttype, Cell const & pos, Hou
 	Class((OverlayTypeClass *)ttype)
 {
 	assert(Class != NULL);
-
+	EObject = g_EntityReg->Create(AbstractIndex::Overlay, true);
 	Create_ID();
-
+	g_EntityReg->Add<HealthComponent>(EObject, 255);
 	Overlays.Add(this);
 
 	if (pos != CELL_NONE) {
@@ -115,7 +115,7 @@ OverlayClass::OverlayClass(OverlayTypeClass const * ttype, Cell const & pos, Hou
 		ToOwn = HOUSE_NONE;
 
 		// Mark deletes the overlay on its own failures; this covers a refusal before Mark runs.
-		if (!placed && IsActive) {
+		if (!placed && Flags.Has(ObjectFlags::IsActive)) {
 			Delete_Me();
 		}
 	}
@@ -136,6 +136,7 @@ OverlayClass::~OverlayClass(void)
 		OverlayClass::Limbo();
 	}
 	Class = NULL;
+	g_EntityReg->Destroy(EObject);
 }
 
 
@@ -366,8 +367,8 @@ bool OverlayClass::Mark(MarkType mark)
 			/*
 			**	Remove the overlay and make sure the system thinks it was never placed down!
 			*/
-			IsDown = false;
-			IsInLimbo = true;
+			Flags.Set<false>(ObjectFlags::IsDown);
+			Flags.Set<true>(ObjectFlags::IsInLimbo);
 
 			Delete_Me();
 			return(true);

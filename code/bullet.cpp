@@ -135,8 +135,10 @@ BulletClass::BulletClass(void) :
 	AnimFrame(0),
 	AnimRate(0)
 {
+	EObject = g_EntityReg->Create(AbstractIndex::Bullet, true);
 	Create_ID();
 	Bullets.Add(this);
+	g_EntityReg->Add<HealthComponent>(EObject, 255);
 }
 
 
@@ -157,7 +159,7 @@ void BulletClass::Set_Bullet_Data(BulletTypeClass const *type, AbstractClass *ta
 	MaxSpeed = max_speed;
 	Warhead = (WarheadTypeClass *)warhead;
 	IsBright = bright;
-	Strength = strength;
+	g_EntityReg->Get<HealthComponent>(EObject)->Strength = strength;
 	Range = range;
 	AnimFrame = 0;
 	AnimRate = Class->AnimRate;
@@ -333,7 +335,7 @@ void BulletClass::AI(void)
 
 	int is_aircraft = false;
 
-	if (!IsActive) return;
+	if (!Flags.Has(ObjectFlags::IsActive)) return;
 
 	/*
 	**	Ballistic objects are handled here.
@@ -345,7 +347,7 @@ void BulletClass::AI(void)
 	 * A dropping projectile that has finished its fall has arrived and must
 	 * detonate.
 	 */
-	if (Class->IsDropping && !IsFalling) {
+	if (Class->IsDropping && !Flags.Has(ObjectFlags::IsFalling)) {
 		forced = true;
 	}
 
@@ -832,8 +834,10 @@ void BulletClass::AI(void)
 				/*
 				**	Certain projectiles lose strength when they travel.
 				*/
-				if (Class->IsDegenerate && Strength > 5) {
-					Strength--;
+				auto pstr = g_EntityReg->Get<HealthComponent>(EObject);
+
+				if (Class->IsDegenerate && pstr->Strength > 5) {
+					pstr->Strength--;
 				}
 
 			} else {
@@ -951,7 +955,7 @@ void BulletClass::Draw_It(Point2D const & point, Rect const & cliprect) const
 		int height_agl = HeightAGL;
 		int height_gl = Map.Get_Height_GL(PositionCoord);
 
-		if (!IsOnBridge && Map[(Coord const &)PositionCoord].IsUnderBridge && height_agl >= BRIDGE_LEPTON_HEIGHT) {
+		if (!Flags.Has(ObjectFlags::IsOnBridge) && Map[(Coord const &)PositionCoord].IsUnderBridge && height_agl >= BRIDGE_LEPTON_HEIGHT) {
 			height_agl -= BRIDGE_LEPTON_HEIGHT;
 			height_gl += BRIDGE_LEPTON_HEIGHT;
 		}
@@ -1119,7 +1123,7 @@ bool BulletClass::Unlimbo(Coord const & coord, TVelocity3D<double> const & veloc
 			Velocity.Set_Speed(1);
 		}
 
-		if (IsActive) {
+		if (Flags.Has(ObjectFlags::IsActive)) {
 			Map.Submit(this);
 		}
 		return(true);
@@ -1262,7 +1266,7 @@ void BulletClass::Bullet_Explodes(bool forced)
 		Coord newcoord = coord;
 		for (int i = 0; i < Class->Cluster; i++) {
 			Detonate(coord);
-			if (!IsActive) {
+			if (!Flags.Has(ObjectFlags::IsActive)) {
 				break;
 			}
 			coord = Coord_Scatter(newcoord, Random_Pick(CELL_LEPTON, CELL_LEPTON * 2));
@@ -1284,9 +1288,10 @@ void BulletClass::Bullet_Explodes(bool forced)
 void BulletClass::Detonate(Coord const & coord)
 {
 	WarheadTypeClass * warhead = Warhead;
+	auto pstr = g_EntityReg->Get<HealthComponent>(EObject);
 
 	if (warhead->IsEMEffect) {
-		new EMPulseClass(coord.As_Cell(), Warhead->SpreadFactor, Strength, Payback);
+		new EMPulseClass(coord.As_Cell(), Warhead->SpreadFactor, pstr->Strength, Payback);
 	}
 
 	else if (warhead->IsWebby) {
@@ -1312,9 +1317,9 @@ void BulletClass::Detonate(Coord const & coord)
 						psys->Spawn_Held_Particle(particle_coord, particle_coord);
 						while (occupier != NULL) {
 							ObjectClass * next = occupier->Next;
-							if (occupier->IsActive && occupier->IsDown && occupier->Strength > 0) {
+							if (occupier->Flags.Has(ObjectFlags::IsActive) && occupier->Flags.Has(ObjectFlags::IsDown) && g_EntityReg->Get<HealthComponent>(occupier->EObject)->Strength > 0) {
 								int damage = 0;
-								occupier->Take_Damage(damage, 0, Warhead);
+								HealthComponent::Take_Damage_Selector(occupier, damage, 0, Warhead); //scatter ??
 							}
 							occupier = next;
 						}
@@ -1328,8 +1333,8 @@ void BulletClass::Detonate(Coord const & coord)
 	**	Non-aircraft targets apply damage to the ground.
 	*/
 	else {
-		Explosion_Damage(coord, Strength, Payback, warhead, true);
-		if (!IsActive) return;
+		Explosion_Damage(coord, pstr->Strength, Payback, warhead, true);
+		if (!this->Flags.Has(ObjectFlags::IsActive)) return;
 	}
 
 	Coord blast_coord = coord;
@@ -1351,10 +1356,10 @@ void BulletClass::Detonate(Coord const & coord)
 		land = Map[(Coord const &)PositionCoord].Land_Type();
 	}
 
-	const AnimTypeClass * anim = Combat_Anim(Strength, Warhead, land, PositionCoord);
+	const AnimTypeClass * anim = Combat_Anim(pstr->Strength, Warhead, land, PositionCoord);
 
 	if (IsBright) {
-		Combat_Lighting(blast_coord, Strength, Warhead, true);
+		Combat_Lighting(blast_coord, pstr->Strength, Warhead, true);
 	}
 
 	if (anim != NULL) {
@@ -1391,7 +1396,7 @@ void BulletClass::Detonate(Coord const & coord)
 		int i;
 		for (i = 0; i < Technos.Count(); i++) {
 			TechnoClass * tptr = Technos[i];
-			if (tptr->IsLocked && tptr->IsDown && tptr->Strength > 0) {
+			if (tptr->IsLocked && tptr->Flags.Has(ObjectFlags::IsDown) && g_EntityReg->Get<HealthComponent>(tptr->EObject)->Strength > 0) {
 				if (split_coord.Distance_To(tptr->PositionCoord) < CELL_LEPTON * 5) {
 					targets.Add(tptr);
 				}

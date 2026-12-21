@@ -144,7 +144,7 @@ static inline bool _Is_It_Breathing(FootClass const * object)
 	**	If the object is not present or appears to be dead, then it
 	**	certainly isn't an active member of the team.
 	*/
-	if (object == NULL || !object->IsActive || object->Strength == 0) return(false);
+	if (object == NULL || !object->Flags.Has(ObjectFlags::IsActive) || g_EntityReg->Get<HealthComponent>(object->EObject)->Strength == 0) return (false);
 
 	/*
 	**	If the object is in limbo, then it isn't an active team member either. However, if the
@@ -152,7 +152,7 @@ static inline bool _Is_It_Breathing(FootClass const * object)
 	**	creation situation. In such a case, the members are considered active because they need to
 	**	be given special orders and treatment.
 	*/
-	if (!ScenarioInit && object->IsInLimbo) return(false);
+	if (!ScenarioInit && object->Flags.Has(ObjectFlags::IsInLimbo)) return(false);
 
 	/*
 	**	Nothing eliminated this object from being considered an active member of the team (i.e.,
@@ -789,7 +789,7 @@ void TeamClass::Regroup(void)
 		for (int index = 0; index < Buildings.Count(); index++) {
 			BuildingClass * b = Buildings[index];
 
-			if (b != NULL && !b->IsInLimbo && b->House == House && b->PrimaryWeapon == NULL) {
+			if (b != NULL && !b->Flags.Has(ObjectFlags::IsInLimbo) && b->House == House && b->PrimaryWeapon == NULL) {
 				Cell cell = b->Center_Coord().As_Cell();
 				int dist = b->Distance(Zone->Center_Coord()) * (Map.Cell_Threat(cell, *House) + 1);
 
@@ -1193,7 +1193,7 @@ bool TeamClass::Remove(FootClass * obj, int typeindex)
 	/*
 	**	A unit that breaks off of a team will enter idle mode.
 	*/
-	if (GameActive && obj->IsActive && !obj->IsInLimbo) {
+	if (GameActive && obj->Flags.Has(ObjectFlags::IsActive) && !obj->Flags.Has(ObjectFlags::IsInLimbo)) {
 		obj->Enter_Idle_Mode();
 	}
 
@@ -3284,10 +3284,14 @@ void TeamClass::TMission_SELF_DESTRUCT(TeamMissionClass * mission, bool)
 
 		FootClass *unit = Member;
 		while (unit != NULL) {
-			if (unit->Strength > 0 && unit->IsActive && unit->IsDown && !unit->IsInLimbo) {
-				int damage = unit->Strength;
-				unit->Take_Damage(damage, 0, Rule->C4Warhead, NULL, true);
-				doit = true;
+
+			if (unit->Flags.Has(ObjectFlags::IsActive) && unit->Flags.Has(ObjectFlags::IsDown) && !unit->Flags.Has(ObjectFlags::IsInLimbo)) {
+				auto str = g_EntityReg->Get<HealthComponent>(unit->EObject);
+
+				if (str->Strength > 0) {
+					HealthComponent::Kill_Selector(unit, NULL, false);
+					doit = true;
+				}
 			}
 			unit = unit->Member;
 		}
@@ -3505,7 +3509,7 @@ void TeamClass::TMission_MOVETO_BUILDING_WITH_PROPERTY(TeamMissionClass * missio
 			if (bptr != NULL) {
 				MZoneType mzone = unit->TClass->MZone;
 				Cell cell = bptr->PositionCoord.As_Cell();
-				Cell newcell = Map.Nearby_Location(cell, unit->TClass->Speed, Map.Get_Cell_Zone(cell, mzone, unit->IsOnBridge), mzone, false, Point2D(3,3));
+				Cell newcell = Map.Nearby_Location(cell, unit->TClass->Speed, Map.Get_Cell_Zone(cell, mzone, unit->Flags.Has(ObjectFlags::IsOnBridge)), mzone, false, Point2D(3,3));
 				if (newcell != CELL_NONE) {
 					Assign_Mission_Target(&Map[newcell]);
 				} else {
@@ -3629,10 +3633,10 @@ bool TeamClass::Any_Member_May_Reach(BuildingClass const * building) const
 		}
 
 		Cell const from = member->Center_Coord().As_Cell();
-		if (Map.Is_Same_Cell_Zone(from, cell, type->MZone, member->IsOnBridge, false, false)) {
+		if (Map.Is_Same_Cell_Zone(from, cell, type->MZone, member->Flags.Has(ObjectFlags::IsOnBridge), false, false)) {
 			return(true);
 		}
-		if (type->TargetZoneScan == TZST_INRANGE && member->Can_Target_Outside_Zone(building, Map.Get_Cell_Zone(from, type->MZone, member->IsOnBridge))) {
+		if (type->TargetZoneScan == TZST_INRANGE && member->Can_Target_Outside_Zone(building, Map.Get_Cell_Zone(from, type->MZone, member->Flags.Has(ObjectFlags::IsOnBridge)))) {
 			return(true);
 		}
 	}
@@ -3664,7 +3668,7 @@ BuildingClass * TeamClass::Pick_Building_With_Property(BuildingTypeClass const *
 
 		BuildingClass *ptr = Buildings[index];
 
-		if (!ptr->IsActive || ptr->IsInLimbo || !ptr->IsDown) {
+		if (!ptr->Flags.Has(ObjectFlags::IsActive) || ptr->Flags.Has(ObjectFlags::IsInLimbo) || !ptr->Flags.Has(ObjectFlags::IsDown)) {
 			continue;
 		}
 

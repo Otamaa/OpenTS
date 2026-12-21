@@ -66,7 +66,119 @@ class TagClass;
 class WarheadTypeClass;
 class ShapeSet;
 class MonoClass;
+class VeinholeMonsterClass;
 
+
+struct HealthComponent {
+		int Strength;
+
+		/*
+		**	This is a record of the last strength often used by building. Every so often,
+		**	it will compare this strength to the current strength. If there is a
+		**	discrepancy, then the owner power is adjusted accordingly.
+		*/
+		int LastStrength;
+
+		template<bool applyCombatLighning = false>
+		static ResultType Kill_Selector(ObjectClass * pObject, TechnoClass * source = nullptr, bool no_crew = true);
+		static ResultType Take_Damage_Selector(ObjectClass * pObject, int & damage, int distance, WarheadTypeClass const * warhead, TechnoClass * source = 0, bool forced = false, bool no_crew = false);
+		static ResultType Take_Damage(ObjectClass * pObject, HealthComponent * pHealth, int & damage, int distance, WarheadTypeClass const * warhead, TechnoClass * source = 0, bool forced = false, bool no_crew = false);
+		static ResultType Take_Damage(TechnoClass * pObject, HealthComponent * pHealth, int & damage, int distance, WarheadTypeClass const * warhead, TechnoClass * source = 0, bool forced = false, bool no_crew = false);
+		static ResultType Take_Damage(FootClass * pObject, HealthComponent * pHealth, int & damage, int distance, WarheadTypeClass const * warhead, TechnoClass * source = 0, bool forced = false, bool no_crew  = false);
+		static ResultType Take_Damage(AircraftClass * pObject, HealthComponent * pHealth, int & damage, int distance, WarheadTypeClass const * warhead, TechnoClass * source = 0, bool forced = false, bool no_crew = false);
+		static ResultType Take_Damage(BuildingClass * pObject, HealthComponent * pHealth, int & damage, int distance, WarheadTypeClass const * warhead, TechnoClass * source = 0, bool forced = false, bool no_crew = false);
+		static ResultType Take_Damage(UnitClass * pObject, HealthComponent * pHealth, int & damage, int distance, WarheadTypeClass const * warhead, TechnoClass * source = 0, bool forced = false, bool no_crew = false);
+		static ResultType Take_Damage(InfantryClass * pObject, HealthComponent * pHealth, int & damage, int distance, WarheadTypeClass const * warhead, TechnoClass * source = 0, bool forced = false, bool no_crew = false);
+		static ResultType Take_Damage(VeinholeMonsterClass * pObject, HealthComponent * pHealth, int & damage, int distance, WarheadTypeClass const * warhead, TechnoClass * source = 0, bool forced = false, bool no_crew = false);
+		static ResultType Take_Damage(TerrainClass * pObject, HealthComponent * pHealth, int & damage, int distance, WarheadTypeClass const * warhead, TechnoClass * source = 0, bool forced = false, bool no_crew = false);
+		//Overlay
+
+		private:
+
+		static ResultType Dispatch_Take_Damage(ObjectClass * pObject, HealthComponent * str, int & damage, int distance, WarheadTypeClass const * warhead, TechnoClass * source, bool forced, bool no_crew);
+};
+
+enum class ObjectFlags : uint8_t {
+		/*
+		**	Is this object flagged to be displayed during the next rendering process?  This
+		**	flag could be set by many different circumstances. It is automatically cleared
+		**	when the object is rerendered.
+		*/
+		IsToDisplay = 0,
+
+		/*
+		**	The object can be in one of two states -- placed down on the map, or not. If the
+		**	object is placed down on the map, then this flag will be true.
+		*/
+		IsDown,
+
+		/*
+		**	This is a support flag that is only used while building a list of objects to
+		**	be damaged by a proximity affect (explosion). When this flag is set, this object
+		**	will not be added to the list of units to damage. When damage is applied to the
+		**	object, this flag is cleared again. This process ensures that an object is never
+		**	subject to "double jeopardy".
+		*/
+		IsToDamage,
+
+		/*
+		**	An object in the game may be valid yet held in a state of "limbo". Units are in such
+		**	a state if they are being transported or are otherwise "inside" another unit. They can
+		**	also be in limbo if they have been created but are being held until the proper time
+		**	for delivery.
+		*/
+		IsInLimbo,
+
+		/*
+		**	When an object is "selected" it is given a floating bar graph or other graphic imagery
+		**	to display this fact. When the player performs I/O, the actions may have a direct
+		**	bearing on the actions of the currently selected object. For quick checking purposes,
+		**	if this object is the one that is "selected", this flag will be true.
+		*/
+		IsSelected,
+
+		/*
+		**	If an animation is attached to this object, then this flag will be true.
+		*/
+		IsAnimAttached,
+
+		/*
+		 * If this object is on top of a bridge rather than on the ground underneath it, then
+		 * this flag will be true. A cell spanned by a bridge has two levels an object can
+		 * occupy, so zone lookups, pathfinding and cell occupancy all need to know which.
+		 */
+		IsOnBridge,
+
+		/*
+		**	If this object should process falling logic, then this flag will be true. Such
+		**	objects might be ballistic projectiles, grenades, or parachuters.
+		*/
+		IsFalling,
+
+		/*
+		 * If this object is to be destroyed the moment it finishes falling, then this flag
+		 * will be true. It is set when the object loses whatever was holding it up, both so
+		 * that the object cannot simply walk away from the drop and so that its death is
+		 * played as a fall -- a splash when it lands in water rather than ground debris.
+		 */
+		IsToExplode,
+
+		/*
+		 * If this object is still a live part of the game, then this flag will be true. It
+		 * is cleared the moment the object is queued for deletion, which is what lets the
+		 * object lists be walked safely while objects on them are being destroyed.
+		 */
+		IsActive,
+
+		/*
+		 * If this object has been submitted to the logic layer, then this flag will be true.
+		 * Only submitted objects are given their per-frame chance to think, and the flag
+		 * keeps a double submission or a double removal from corrupting the logic list.
+		 */
+		IsSubmittedToLayer,
+
+		Count
+};
 
 /**********************************************************************
 **	Every game object (that can exist on the map) is ultimately derived from this object
@@ -91,6 +203,13 @@ class ObjectClass : public AbstractClass
 		 */
 		Coord Riser;
 
+		
+		/*
+		**	The coordinate location of the unit. For vehicles, this is the center
+		**	point. For buildings, it is the upper left corner.
+		*/
+		Coord Position;
+
 		/*
 		**	Several objects could exist in the same cell list. This is a pointer to the
 		**	next object in the cell list. The objects in this list are not in any
@@ -107,78 +226,7 @@ class ObjectClass : public AbstractClass
 		/*
 		**	This is the current strength of this object.
 		*/
-		int Strength;
-
-		/*
-		**	The object can be in one of two states -- placed down on the map, or not. If the
-		**	object is placed down on the map, then this flag will be true.
-		*/
-		bool IsDown;
-
-		/*
-		**	This is a support flag that is only used while building a list of objects to
-		**	be damaged by a proximity affect (explosion). When this flag is set, this object
-		**	will not be added to the list of units to damage. When damage is applied to the
-		**	object, this flag is cleared again. This process ensures that an object is never
-		**	subject to "double jeopardy".
-		*/
-		bool IsToDamage;
-
-		/*
-		**	Is this object flagged to be displayed during the next rendering process?  This
-		**	flag could be set by many different circumstances. It is automatically cleared
-		**	when the object is rerendered.
-		*/
-		mutable bool IsToDisplay;
-
-		/*
-		**	An object in the game may be valid yet held in a state of "limbo". Units are in such
-		**	a state if they are being transported or are otherwise "inside" another unit. They can
-		**	also be in limbo if they have been created but are being held until the proper time
-		**	for delivery.
-		*/
-		bool IsInLimbo;
-
-		/*
-		**	When an object is "selected" it is given a floating bar graph or other graphic imagery
-		**	to display this fact. When the player performs I/O, the actions may have a direct
-		**	bearing on the actions of the currently selected object. For quick checking purposes,
-		**	if this object is the one that is "selected", this flag will be true.
-		*/
-		bool IsSelected;
-
-		/*
-		**	If an animation is attached to this object, then this flag will be true.
-		*/
-		bool IsAnimAttached;
-
-		/*
-		 * If this object is on top of a bridge rather than on the ground underneath it, then
-		 * this flag will be true. A cell spanned by a bridge has two levels an object can
-		 * occupy, so zone lookups, pathfinding and cell occupancy all need to know which.
-		 */
-		bool IsOnBridge;
-
-		/*
-		**	If this object should process falling logic, then this flag will be true. Such
-		**	objects might be ballistic projectiles, grenades, or parachuters.
-		*/
-		bool IsFalling;
-
-		/*
-		 * If this object is to be destroyed the moment it finishes falling, then this flag
-		 * will be true. It is set when the object loses whatever was holding it up, both so
-		 * that the object cannot simply walk away from the drop and so that its death is
-		 * played as a fall -- a splash when it lands in water rather than ground debris.
-		 */
-		bool IsToExplode;
-
-		/*
-		 * If this object is still a live part of the game, then this flag will be true. It
-		 * is cleared the moment the object is queued for deletion, which is what lets the
-		 * object lists be walked safely while objects on them are being destroyed.
-		 */
-		bool IsActive;
+		//int Strength;
 
 		/*
 		 * This is the display layer this object is currently submitted to, or LAYER_NONE if
@@ -187,18 +235,8 @@ class ObjectClass : public AbstractClass
 		 */
 		LayerType Layer;
 
-		/*
-		 * If this object has been submitted to the logic layer, then this flag will be true.
-		 * Only submitted objects are given their per-frame chance to think, and the flag
-		 * keeps a double submission or a double removal from corrupting the logic list.
-		 */
-		bool IsSubmittedToLayer;
 
-		/*
-		**	The coordinate location of the unit. For vehicles, this is the center
-		**	point. For buildings, it is the upper left corner.
-		*/
-		Coord Position;
+		mutable BitFlags<ObjectFlags> Flags;
 
 		/*-----------------------------------------------------------------------------------
 		**	Constructor & destructors.
@@ -322,7 +360,6 @@ class ObjectClass : public AbstractClass
 		*/
 		virtual bool In_Range(Coord const & coord, int which) const;
 		virtual int Weapon_Range(int =0) const;
-		virtual ResultType Take_Damage(int & damage, int distance, WarheadTypeClass const * warhead, TechnoClass * source=0, bool forced=false, bool=false);
 		virtual void Scatter(Coord const &, bool forced=false, bool nokidding=false);
 		virtual bool Catch_Fire(void);
 		virtual void Fire_Out(void);
@@ -375,7 +412,7 @@ class ObjectClass : public AbstractClass
 
 		void Spring_Tag(TEventType event=TEVENT_ANY, ObjectClass * object=NULL, Cell const & cell=CELL_NONE, bool forced=false, TechnoClass *source=NULL)
 		{
-			if (IsActive && Tag != NULL) {
+			if (Flags.Has(ObjectFlags::IsActive) && Tag != NULL) {
 				Tag->Spring(event, object, cell, forced, source);
 			}
 		}

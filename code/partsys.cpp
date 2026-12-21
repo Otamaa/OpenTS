@@ -492,7 +492,7 @@ void ParticleSystemClass::Smoke_AI(void)
 		}
 	}
 
-	if (!IsMarkedForDeletion && IsActive && (Frame % (int)SpawnFrames) == 0) {
+	if (!IsMarkedForDeletion && Flags.Has(ObjectFlags::IsActive) && (Frame % (int)SpawnFrames) == 0) {
 		FootClass *foot = Source->As_FootClass();
 		if (foot == NULL || foot->CurrentTube < 0) {
 			int xrand = Scen->RandomNumber();
@@ -656,7 +656,7 @@ void ParticleSystemClass::Fire_AI(void)
 	bool reaimed = false;
 	TechnoClass *source = Dynamic_Cast<TechnoClass *>(Source);
 	if (source != NULL) {
-		if (source->IsActive) {
+		if (source->Flags.Has(ObjectFlags::IsActive)) {
 			if (source->TarCom != NULL && source->PrimaryFacing.Is_Rotating()) {
 				Coord cc = source->TarCom->Center_Coord();
 				Coord delta = cc - source->Get_Coord();
@@ -666,7 +666,7 @@ void ParticleSystemClass::Fire_AI(void)
 				reaimed = true;
 			}
 		}
-		if (!source->IsActive) {
+		if (!source->Flags.Has(ObjectFlags::IsActive)) {
 			Delete_Me();
 		}
 	} else {
@@ -771,9 +771,9 @@ void ParticleSystemClass::AI(void)
 	if (Lifetime == 0) {
 		Delete_Me();
 	}
-	if (IsActive && (IsMarkedForDeletion && SystemParticles.Count() == 0)) {
+	if (Flags.Has(ObjectFlags::IsActive) && (IsMarkedForDeletion && SystemParticles.Count() == 0)) {
 		Limbo();
-		IsActive = false;
+		Flags.Set<false>(ObjectFlags::IsActive);
 		ObjectsToDelete.Add(this);
 	}
 }

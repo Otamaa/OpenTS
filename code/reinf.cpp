@@ -407,12 +407,12 @@ static TechnoClass * _Who_Can_Pop_Out_Of(Cell origin)
 		}
 
 		BuildingClass * building = ptr->Cell_Building();
-		if (building && building->Strength > 0) {
+		if (building && g_EntityReg->Get<HealthComponent>(building->EObject)->Strength > 0) {
 			candidate = building;
 		}
 
 		UnitClass * unit = ptr->Cell_Unit();
-		if (unit && unit->Strength && unit->Class->Max_Passengers() > 0) {
+		if (unit && g_EntityReg->Get<HealthComponent>(unit->EObject)->Strength && unit->Class->Max_Passengers() > 0) {
 			return(unit);
 		}
 	}

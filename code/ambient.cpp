@@ -98,7 +98,7 @@ void AmbientSoundTable::AI(void)
 		if (entry.Object == nullptr) {
 			continue;
 		}
-		if (entry.Object->IsInLimbo) {
+		if (entry.Object->Flags.Has(ObjectFlags::IsInLimbo)) {
 			if (entry.Handle.Is_Valid()) {
 				entry.Handle.Stop();
 				entry.Handle.Clear();

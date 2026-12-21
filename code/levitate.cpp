@@ -128,10 +128,9 @@ void LevitateLocomotionClass::Hover_AI(void)
 		final_height = 0;
 	}
 
-	bool was_down = LinkedTo->IsDown;
-	LinkedTo->IsDown = false;
+	bool was_down = LinkedTo->Flags.Exchange<false>(ObjectFlags::IsDown);
 	LinkedTo->Set_Height_AGL(final_height);
-	LinkedTo->IsDown = was_down;
+	LinkedTo->Flags.SetWith(ObjectFlags::IsDown , was_down);
 
 	if (target_height < Rule->HoverHeight) {
 		if (BASECLASS::Is_Powered()) {
@@ -417,7 +416,7 @@ bool LevitateLocomotionClass::Validate_TarCom(void)
 	if (LinkedTo->TarCom != NULL) {
 		if (!LinkedTo->TarCom->Is_Techno()) return(false);
 		TechnoClass * techno = dynamic_cast<TechnoClass *>(LinkedTo->TarCom);
-		if (techno != NULL && techno->IsActive && techno->IsDown) {
+		if (techno != NULL && techno->Flags.Has(ObjectFlags::IsActive) && techno->Flags.Has(ObjectFlags::IsDown)) {
 			return(true);
 		}
 		LinkedTo->Assign_Target(NULL);
@@ -435,7 +434,7 @@ bool LevitateLocomotionClass::Validate_NavCom(void)
 	if (LinkedTo->NavCom != NULL) {
 		if (!LinkedTo->NavCom->Is_Techno()) return(true);
 		TechnoClass * techno = dynamic_cast<TechnoClass *>(LinkedTo->NavCom);
-		if (techno != NULL && techno->IsActive && techno->IsDown) {
+		if (techno != NULL && techno->Flags.Has(ObjectFlags::IsActive) && techno->Flags.Has(ObjectFlags::IsDown)) {
 			return(true);
 		}
 		LinkedTo->NavCom = NULL;
@@ -657,7 +656,7 @@ void LevitateLocomotionClass::Move_AI(void)
 		}
 
 		if (move) {
-			bool was_down = LinkedTo->IsDown;
+			bool was_down = LinkedTo->Flags.Has(ObjectFlags::IsDown);
 			if (was_down) {
 				LinkedTo->Mark(MARK_UP);
 			}
@@ -718,15 +717,14 @@ bool LevitateLocomotionClass::Is_Not_On_Cell(Coord const & coord)
 
 /// <summary>
 /// Moves the unit to the given coordinate without toggling its display/occupation state
-/// (preserves the IsDown flag across the move).
+/// (preserves the Flags.Has(ObjectFlags::IsDown) flag across the move).
 /// </summary>
 /// <param name="coord">New world coordinate.</param>
 void LevitateLocomotionClass::Set_Coord(Coord const & coord)
 {
-	bool was_down = LinkedTo->IsDown;
-	LinkedTo->IsDown = false;
+	bool was_down = LinkedTo->Flags.Exchange<false>(ObjectFlags::IsDown);
 	LinkedTo->PositionCoord = coord;
-	LinkedTo->IsDown = was_down;
+	LinkedTo->Flags.SetWith(ObjectFlags::IsDown ,was_down);
 }
 
 
@@ -767,7 +765,7 @@ bool LevitateLocomotionClass::Can_Move_Here(Coord const & coord)
 					occupier = NULL;
 				}
 				while (all_foot && occupier != NULL) {
-					if (occupier->IsActive && occupier->IsDown) {
+					if (occupier->Flags.Has(ObjectFlags::IsActive) && occupier->Flags.Has(ObjectFlags::IsDown)) {
 						all_foot = occupier->Is_Foot();
 					}
 					occupier = occupier->Next;
@@ -790,11 +788,11 @@ bool LevitateLocomotionClass::Can_Move_Here(Coord const & coord)
 void LevitateLocomotionClass::Update_Bridge_State(Coord const & coord)
 {
 	CellClass * cellptr = &Map[coord];
-	if (!LinkedTo->IsOnBridge && cellptr->IsUnderBridge && LinkedTo->HeightAGL >= BRIDGE_LEPTON_HEIGHT) {
-		LinkedTo->IsOnBridge = true;
+	if (!LinkedTo->Flags.Has(ObjectFlags::IsOnBridge) && cellptr->IsUnderBridge && LinkedTo->HeightAGL >= BRIDGE_LEPTON_HEIGHT) {
+		LinkedTo->Flags.Set<true>(ObjectFlags::IsOnBridge);
 	}
-	if (LinkedTo->IsOnBridge == true && !cellptr->IsUnderBridge) {
-		LinkedTo->IsOnBridge = false;
+	if (LinkedTo->Flags.Has(ObjectFlags::IsOnBridge) && !cellptr->IsUnderBridge) {
+		LinkedTo->Flags.Set<false>(ObjectFlags::IsOnBridge);
 	}
 }
 
@@ -832,7 +830,7 @@ bool LevitateLocomotionClass::Process(void)
 
 	Move_AI();
 	if (Is_Moving_Now() && (Frame % 10) == 0) {
-		if (!LinkedTo->IsOnBridge && !LinkedTo->TClass->IsUnderwater && LinkedTo->Get_Cell_Ptr()->Land_Type() == LAND_WATER && Rule->Wake != NULL) {
+		if (!LinkedTo->Flags.Has(ObjectFlags::IsOnBridge) && !LinkedTo->TClass->IsUnderwater && LinkedTo->Get_Cell_Ptr()->Land_Type() == LAND_WATER && Rule->Wake != NULL) {
 			new AnimClass(Rule->Wake, LinkedTo->PositionCoord);
 		}
 

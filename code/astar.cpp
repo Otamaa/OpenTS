@@ -190,7 +190,7 @@ double AStarClass::Get_Movement_Cost(CellClass **from, CellClass **to, bool brid
 				}
 
 				cellptr = &Map[::Adjacent_Cell(occupier->Get_Cell(), facing)];
-				on_bridge = cellptr->IsUnderBridge && (occupier->IsOnBridge || occupier->Get_Cell_Ptr()->Height - cellptr->Height > 2);
+				on_bridge = cellptr->IsUnderBridge && (occupier->Flags.Has(ObjectFlags::IsOnBridge) || occupier->Get_Cell_Ptr()->Height - cellptr->Height > 2);
 				next_occupier = (FootClass *)cellptr->Cell_Occupier(on_bridge);
 				occupier = (FootClass *)next_occupier;
 				depth++;
@@ -294,7 +294,7 @@ PathStruct * AStarClass::Find_Path_Regular(Cell const & from, Cell const & to, F
 
 	DestCellHeight = (foot->RTTI == RTTI_AIRCRAFT || !to_ptr->IsUnderBridge) ? to_ptr->Height : to_ptr->Height + BRIDGE_CELL_HEIGHT;
 
-	if (foot->RTTI == RTTI_AIRCRAFT || !foot->IsOnBridge) {
+	if (foot->RTTI == RTTI_AIRCRAFT || !foot->Flags.Has(ObjectFlags::IsOnBridge)) {
 		CurrentCellHeight = from_ptr->Height;
 	} else {
 		CurrentCellHeight = from_ptr->Height + BRIDGE_CELL_HEIGHT;
@@ -877,7 +877,7 @@ void AStarClass::Apply_Path_Collision_Avoidance(FootClass * foot)
 
 		FootClass * blocker;
 		bool on_bridge;
-		if (next_cell_ptr->IsUnderBridge && (abs(current_cell_ptr->Height - next_cell_ptr->Height) > 3 || foot->IsOnBridge)) {
+		if (next_cell_ptr->IsUnderBridge && (abs(current_cell_ptr->Height - next_cell_ptr->Height) > 3 || foot->Flags.Has(ObjectFlags::IsOnBridge))) {
 			blocker = (FootClass *)next_cell_ptr->Cell_Bridge_Occupier();
 			on_bridge = true;
 		} else {
@@ -1767,10 +1767,10 @@ PathStruct * AStarClass::Find_Path(Cell const & from, Cell const & to, FootClass
 	CellClass * from_ptr = &Map[from];
 	CellClass * to_ptr = &Map[to];
 
-	int from_zone = Map.Get_Cell_Zone(from, mzone != MZONE_NONE ? mzone : foot->TClass->MZone, foot->IsOnBridge);
+	int from_zone = Map.Get_Cell_Zone(from, mzone != MZONE_NONE ? mzone : foot->TClass->MZone, foot->Flags.Has(ObjectFlags::IsOnBridge));
 	int to_zone = Map.Get_Cell_Zone(to,  mzone != MZONE_NONE ? mzone : foot->TClass->MZone, Map[to].IsUnderBridge);
 
-	Cell hs_from = Map.Get_Bridge_Zone_Connection_Cell(from_ptr, foot->IsOnBridge);
+	Cell hs_from = Map.Get_Bridge_Zone_Connection_Cell(from_ptr, foot->Flags.Has(ObjectFlags::IsOnBridge));
 	Cell hs_to = Map.Get_Bridge_Zone_Connection_Cell(to_ptr, to_ptr->IsUnderBridge);
 
 	MZoneType move_zone = mzone != MZONE_NONE ? mzone : foot->TClass->MZone;

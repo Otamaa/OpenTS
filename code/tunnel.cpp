@@ -151,7 +151,7 @@ void TunnelLocomotionClass::Stop_Moving(void)
 				}
 
 				if (nearby == CELL_NONE) {
-					LinkedTo->Take_Damage(LinkedTo->Strength, 0, Rule->C4Warhead, NULL, true, true);
+					HealthComponent::Kill_Selector(LinkedTo);
 					DestinationCoord = COORD_NONE;
 				} else {
 					DestinationCoord = nearby;
@@ -232,7 +232,7 @@ bool TunnelLocomotionClass::Process(void)
 				break;
 		}
 
-		if (LinkedTo->IsSelected) {
+		if (LinkedTo->Flags.Has(ObjectFlags::IsSelected)) {
 			if (!LinkedTo->House->Is_Player_Control()) {
 				if (Map.Is_Shrouded(LinkedTo->PositionCoord) || (Scen->Special.IsFogOfWar && Map.Is_Fogged(LinkedTo->PositionCoord))) {
 					LinkedTo->Unselect();
@@ -375,7 +375,7 @@ void TunnelLocomotionClass::Process_Tunneling(void)
 			}
 
 			if (cell == CELL_NONE) {
-				LinkedTo->Take_Damage(LinkedTo->Strength, 0, Rule->C4Warhead, NULL, true, true);
+				HealthComponent::Kill_Selector(LinkedTo);
 				return;
 			}
 
@@ -444,7 +444,7 @@ void TunnelLocomotionClass::Process_Emerging(void)
 {
 	if (DigTimer.Progress() >= 1.0) {
 		LinkedTo->Per_Cell_Process(PCP_END);
-		if (LinkedTo != NULL && LinkedTo->IsActive && !LinkedTo->IsInLimbo && !LinkedTo->IsFalling) {
+		if (LinkedTo != NULL && LinkedTo->Flags.Has(ObjectFlags::IsActive) && !LinkedTo->Flags.Has(ObjectFlags::IsInLimbo) && !LinkedTo->Flags.Has(ObjectFlags::IsFalling)) {
 			Stop_Moving();
 			State = STATE_IDLE;
 			LinkedTo->NavCom = NULL;

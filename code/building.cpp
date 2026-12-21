@@ -261,7 +261,6 @@ BuildingClass::BuildingClass(BuildingTypeClass const * type, HouseClass * house)
 	WhoLastHurtMe(HOUSE_FIRST),
 	WhomToRepay(NULL),
 	AnimToTrack(NULL),
-	LastStrength(0),
 	IsOn(true),
 	IsNominal(false),
 	LastSuperWeaponIndex(-1),
@@ -290,6 +289,7 @@ BuildingClass::BuildingClass(BuildingTypeClass const * type, HouseClass * house)
 	PrimaryCategories(0),
 	IsUndeploying(false)
 {
+	EObject = g_EntityReg->Create(AbstractIndex::Building, true);
 	Create_ID();
 
 	for (int i = 0; i < BUILDING_UPGRADE_MAX; i++) {
@@ -356,7 +356,9 @@ BuildingClass::~BuildingClass(void)
 	House->Update_Present_Super_Weapons();
 
 	if (GameActive) {
-		if (Strength != LastStrength) {
+		auto str = g_EntityReg->Get<HealthComponent>(EObject);
+
+		if (str->Strength != str->LastStrength) {
 			House->RecalcPower = true;
 		}
 		if (GameActive && Class) {
@@ -382,7 +384,8 @@ BuildingClass::~BuildingClass(void)
 	}
 
 	Class = NULL;
-	IsActive = false;
+	Flags.Set<false>(ObjectFlags::IsActive);
+	g_EntityReg->Destroy(EObject);
 }
 
 
@@ -440,8 +443,9 @@ RadioMessageType BuildingClass::Receive_Message(RadioClass * from, RadioMessageT
 				if (Class->IsArmory && infantry->Veterancy.Is_Elite()) {
 					return(RADIO_NEGATIVE);
 				}
+				auto str = g_EntityReg->Get<HealthComponent>(infantry->EObject);
 
-				if (Class->IsHospital && infantry->Strength == infantry->Class->MaxStrength) {
+				if (Class->IsHospital && str->Strength == infantry->Class->MaxStrength) {
 					return(RADIO_NEGATIVE);
 				}
 
@@ -621,7 +625,7 @@ RadioMessageType BuildingClass::Receive_Message(RadioClass * from, RadioMessageT
 		**	state of the building.
 		*/
 		case RADIO_ARE_REFINERY:
-			if (Cargo.Is_Something_Attached() || In_Radio_Contact() || IsInLimbo || House != from->Owner_HouseClass() || (!Class->IsRefinery && !Class->IsCanUnitRepair && !Class->IsWeeder)) {
+			if (Cargo.Is_Something_Attached() || In_Radio_Contact() || Flags.Has(ObjectFlags::IsInLimbo) || House != from->Owner_HouseClass() || (!Class->IsRefinery && !Class->IsCanUnitRepair && !Class->IsWeeder)) {
 				return(RADIO_NEGATIVE);
 			}
 			return(RADIO_ROGER);
@@ -745,8 +749,8 @@ void BuildingClass::Debug_Dump(MonoClass * mono) const
 /// <returns>bool; Was anything drawn?</returns>
 bool BuildingClass::Render(Rect & rect, bool forced, bool extras_only) const
 {
-	if (Debug_Map || !MainWindow || ((forced || IsToDisplay) && IsDown && !IsInLimbo)) {
-		IsToDisplay = false;
+	if (Debug_Map || !MainWindow || ((forced || Flags.Has(ObjectFlags::IsToDisplay)) && Flags.Has(ObjectFlags::IsDown) && !Flags.Has(ObjectFlags::IsInLimbo))) {
+		Flags.Set<false>(ObjectFlags::IsToDisplay);
 		rect = Intersect(rect, TacticalRect);
 
 		if (rect.Is_Overlapping(((BuildingClass *)this)->Get_Render_Rect() + TacticalRect.TopLeft)) {
@@ -979,7 +983,7 @@ void BuildingClass::Draw_Extras(Point2D & xy, Rect & rect)
 		&& (Door.Is_Door_Opening() || Door.Is_Door_Open() || Door.Is_Door_Closed() || Door.Is_Door_Closing())
 		&& IsTethered) {
 
-		if (In_Radio_Contact() && !Contact_With_Whom()->IsInLimbo && Contact_With_Whom()->RTTI != RTTI_BUILDING) {
+		if (In_Radio_Contact() && !Contact_With_Whom()->Flags.Has(ObjectFlags::IsInLimbo) && Contact_With_Whom()->RTTI != RTTI_BUILDING) {
 			TechnoClass * techno = Contact_With_Whom();
 
 			Coord coord = techno->Destination_Coord();
@@ -1022,7 +1026,7 @@ void BuildingClass::Draw_Extras(Point2D & xy, Rect & rect)
 			Techno_Draw_Object(Class->DoorAnim, shapenum, xy, rect, DIR_N, 256, zadjust, ZGRAD_GROUND, false, Map[cell].Brightness);
 
 			if (Door.Is_Door_Closing() && shapenum == 0) {
-				IsToDisplay = true;
+				Flags.Set<true>(ObjectFlags::IsToDisplay);
 			}
 		}
 	}
@@ -1209,7 +1213,7 @@ void BuildingClass::Draw_Overlays(Point2D const & point, Rect const & cliprect) 
 		}
 	}
 
-	if (IsSelected && (House->Shares_View_With(PlayerPtr) || SpiedBy[PlayerPtr])) {
+	if (Flags.Has(ObjectFlags::IsSelected) && (House->Shares_View_With(PlayerPtr) || SpiedBy[PlayerPtr])) {
 		Draw_Text_Overlay(point + Point2D(-10, 10), point, cliprect);
 	}
 
@@ -1217,7 +1221,7 @@ void BuildingClass::Draw_Overlays(Point2D const & point, Rect const & cliprect) 
 	**	If this is a factory that we're spying on, or the player has the whole map, show what
 	**	it's producing
 	*/
-	if ((SpiedBy[PlayerPtr] || Session.ObiWan) && IsSelected) {
+	if ((SpiedBy[PlayerPtr] || Session.ObiWan) && Flags.Has(ObjectFlags::IsSelected)) {
 
 		std::vector<TechnoClass *> const products = House->Production.Products(*this);
 
@@ -1680,7 +1684,7 @@ void BuildingClass::AI(void)
 	/*
 	**	Bail if the object died in the AI routine.
 	*/
-	if (!IsActive) {
+	if (!Flags.Has(ObjectFlags::IsActive)) {
 		return;
 	}
 
@@ -1734,10 +1738,12 @@ void BuildingClass::AI(void)
 	**	If the building's strength has changed, then update the power
 	**	accordingly.
 	*/
-	if (Strength != LastStrength) {
+	auto str = g_EntityReg->Get<HealthComponent>(EObject);
+
+	if (str->Strength != str->LastStrength) {
 		House->RecalcPower = true;
 		House->RecalcRadar = true;
-		LastStrength = Strength;
+		str->LastStrength = str->Strength;
 		Adjust_House_Power(House);
 	}
 
@@ -1746,7 +1752,7 @@ void BuildingClass::AI(void)
 	**	When this timer reaches zero, the building is removed from the map. All the explosions
 	**	are presumed to be in progress at this time.
 	*/
-	if (Strength == 0) {
+	if (str->Strength == 0) {
 		if (CountDown == 0) {
 			Limbo();
 			Drop_Debris(WhomToRepay);
@@ -1780,9 +1786,8 @@ void BuildingClass::AI(void)
 	*/
 	if (IsGoingToBlow && CountDown == 0) {
 		TechnoClass *saboteur = (TechnoClass *)(WhomToRepay);
-		int damage = Strength;
-		Take_Damage(damage, 0, Rule->C4Warhead, saboteur, true);
-		if (!IsActive) {
+		HealthComponent::Kill_Selector(this, saboteur);
+		if (!Flags.Has(ObjectFlags::IsActive)) {
 			return;
 		}
 		Mark(MARK_CHANGE);
@@ -1970,7 +1975,7 @@ bool BuildingClass::Unlimbo(Coord const & coord, Dir256 dir)
 	*/
 	if (BASECLASS::Unlimbo(coord, dir)) {
 
-		if (!IsActive) {
+		if (!Flags.Has(ObjectFlags::IsActive)) {
 			return(true);
 		}
 
@@ -2025,7 +2030,8 @@ bool BuildingClass::Unlimbo(Coord const & coord, Dir256 dir)
 		**	Possibly the sidebar will be affected by this addition.
 		*/
 		House->IsRecalcNeeded = true;
-		LastStrength = 0;
+		auto str = g_EntityReg->Get<HealthComponent>(EObject);
+		str->LastStrength = 0;
 
 		bool revealed = false;
 		for (int index = 0; index < Houses.Count(); index++) {
@@ -2043,7 +2049,7 @@ bool BuildingClass::Unlimbo(Coord const & coord, Dir256 dir)
 		}
 
 		if (Class->IsLaserFencePost && !ScenarioInit) {
-			if (IsActive && !IsInLimbo) {
+			if (Flags.Has(ObjectFlags::IsActive) && !Flags.Has(ObjectFlags::IsInLimbo)) {
 				Connect_Laser_Fence(FACING_N);
 				Connect_Laser_Fence(FACING_E);
 				Connect_Laser_Fence(FACING_S);
@@ -2226,7 +2232,8 @@ void BuildingClass::Do_Destruction(TechnoClass *last_contact, TechnoClass *sourc
 		CountDown = 8;
 	}
 
-	Strength = 0;
+	auto str = g_EntityReg->Get<HealthComponent>(EObject);
+	str->Strength = 0;
 
 	/*
 	**	A force destruction will not generate survivors.
@@ -2239,88 +2246,57 @@ void BuildingClass::Do_Destruction(TechnoClass *last_contact, TechnoClass *sourc
 }
 
 
-/***********************************************************************************************
- * BuildingClass::Take_Damage -- Inflicts damage points upon a building.                       *
- *                                                                                             *
- *    This routine will inflict damage points upon the specified building.                     *
- *    It will handle the damage animation and building destruction. Use                        *
- *    this routine whenever a building is attacked.                                            *
- *                                                                                             *
- * INPUT:   damage   -- Amount of damage to inflict.                                           *
- *                                                                                             *
- *          distance -- The distance from the damage center point to the object's center point.*
- *                                                                                             *
- *          warhead  -- The kind of damage to inflict.                                         *
- *                                                                                             *
- *          source   -- The source of the damage. This is used to change targeting.            *
- *                                                                                             *
- *          forced   -- Is the damage forced upon the object regardless of whether it          *
- *                      is normally immune?                                                    *
- *                                                                                             *
- * OUTPUT:  true/false; Was the building destroyed?                                            *
- *                                                                                             *
- * WARNINGS:   none                                                                            *
- *                                                                                             *
- * HISTORY:                                                                                    *
- *   07/21/1991     : Created.                                                                 *
- *   04/15/1994 JLB : Converted to member function.                                            *
- *   04/16/1994 JLB : Added warhead modifier to damage.                                        *
- *   06/03/1994 JLB : Added source of damage as target value.                                  *
- *   06/20/1994 JLB : Source is a base class pointer.                                          *
- *   11/22/1994 JLB : Shares base damage handler for techno objects.                           *
- *   07/15/1995 JLB : Power ratio gets adjusted.                                               *
- *=============================================================================================*/
-ResultType BuildingClass::Take_Damage(int & damage, int distance, WarheadTypeClass const * warhead, TechnoClass * source, bool forced, bool no_crew)
+ResultType HealthComponent::Take_Damage(BuildingClass * pObject, HealthComponent * pHealth, int & damage, int distance, WarheadTypeClass const * warhead, TechnoClass * source, bool forced, bool no_crew)
 {
 	ResultType res = RESULT_NONE;
 	int i;
 
-	if (!Should_Take_Damage(source, warhead)) {
+	if (!pObject->Should_Take_Damage(source, warhead)) {
 		return(RESULT_NONE);
 	}
 
-	if (this != source /*&& !Class->IsInsignificant*/) {
+	if (pObject != source /*&& !Class->IsInsignificant*/) {
 
-		float healthratio = HealthRatio;
-		int shapenum = Shape_Number();
+		float healthratio = pObject->HealthRatio;
+		int shapenum = pObject->Shape_Number();
 
-		if (source && !Considered_Vehicle()) {
-			House->LATime = Frame;
-			House->LAEnemy = source->Owner_HouseClass()->HeapID;
-			Base_Is_Attacked(source);
+		if (source && !pObject->Considered_Vehicle()) {
+			pObject->House->LATime = Frame;
+			pObject->House->LAEnemy = source->Owner_HouseClass()->HeapID;
+			pObject->Base_Is_Attacked(source);
 		}
 
-		Cell const * offset = Occupy_List();
+		Cell const * offset = pObject->Occupy_List();
 
 		/*
 		**	Memorize who they used to be in radio contact with.
 		*/
-		TechnoClass *tech = Contact_With_Whom();
+		TechnoClass * tech = pObject->Contact_With_Whom();
 
-		if (Class->IsLaserFence && !forced) {
+		if (pObject->Class->IsLaserFence && !forced) {
 			return(RESULT_NONE);
 		}
 
-		if (Class->IsBridgeRepairHut && Class->IsImmune) {
+		if (pObject->Class->IsBridgeRepairHut && pObject->Class->IsImmune) {
 			return(RESULT_NONE);
 		}
 
-		if (Class->IsFirestormWall && House->FirestormDefenseActivated) {
-			for (i = 0; i < House->SuperWeapon.Count(); i++) {
-				if (House->SuperWeapon[i]->Class->Type == SUPER_FIRESTORM) {
-					double delay = House->SuperWeapon[i]->Control - (double)damage * Rule->DamageToFirestormDamageCoefficient;
-					House->SuperWeapon[i]->Control = std::max<double>(0.0, delay);
+		if (pObject->Class->IsFirestormWall && pObject->House->FirestormDefenseActivated) {
+			for (i = 0; i < pObject->House->SuperWeapon.Count(); i++) {
+				if (pObject->House->SuperWeapon[i]->Class->Type == SUPER_FIRESTORM) {
+					double delay = pObject->House->SuperWeapon[i]->Control - (double)damage * Rule->DamageToFirestormDamageCoefficient;
+					pObject->House->SuperWeapon[i]->Control = std::max<double>(0.0, delay);
 					return(RESULT_NONE);
 				}
 			}
 		}
 
-		if (Strength != 0) {
+		if (pHealth->Strength != 0) {
 			/*
 			**	Perform the low level damage assessment.
 			*/
-			res = BASECLASS::Take_Damage(damage, distance, warhead, source, forced, no_crew);
-			if (!IsActive) {
+			res = HealthComponent::Take_Damage((TechnoClass*)pObject, pHealth, damage, distance, warhead, source, forced, no_crew);
+			if (!pObject->Flags.Has(ObjectFlags::IsActive)) {
 				return(res);
 			}
 			switch (res) {
@@ -2336,23 +2312,22 @@ ResultType BuildingClass::Take_Damage(int & damage, int distance, WarheadTypeCla
 					 * Otherwise it is told to get out of the way.
 					 */
 					if (tech != NULL) {
-						if (::Distance(Center_Coord(), tech->Center_Coord()) < CELL_LEPTON) {
-							int strength = tech->Strength;
-							tech->Take_Damage(strength, 0, Rule->C4Warhead, NULL, true, true);
+						if (::Distance(pObject->Center_Coord(), tech->Center_Coord()) < CELL_LEPTON) {
+							HealthComponent::Kill_Selector(tech);
 						} else {
-							Transmit_Message(RADIO_RUN_AWAY, tech);
+							pObject->Transmit_Message(RADIO_RUN_AWAY, tech);
 							tech->NearbyObject = NULL;
 						}
 					}
 
-					if (LightSource != NULL) {
-						LightSource->Disable(false);
+					if (pObject->LightSource != NULL) {
+						pObject->LightSource->Disable(false);
 					}
 
-					Do_Destruction(tech, source, forced, offset);
+					pObject->Do_Destruction(tech, source, forced, offset);
 
-					if (CountDown > 0) {
-						Delete_Me();
+					if (pObject->CountDown > 0) {
+						pObject->Delete_Me();
 					}
 
 					break;
@@ -2364,9 +2339,9 @@ ResultType BuildingClass::Take_Damage(int & damage, int distance, WarheadTypeCla
 					// Fall into next case.
 
 				case RESULT_MAJOR:
-					Sound_Effect(Rule->BlowupSound, PositionCoord);
+					Sound_Effect(Rule->BlowupSound, pObject->PositionCoord);
 					while (*offset != REFRESH_EOL) {
-						Cell cell = Cell(*offset++) + PositionCell;
+						Cell cell = Cell(*offset++) + pObject->PositionCell;
 						AnimClass * anim = NULL;
 
 						Coord coord(cell);
@@ -2376,7 +2351,7 @@ ResultType BuildingClass::Take_Damage(int & damage, int distance, WarheadTypeCla
 						**	damage level has occurred.
 						*/
 						if (warhead->IsSparky) {
-							switch (Random_Pick(0, 5+Class->Width()+Class->Height())) {
+							switch (Random_Pick(0, 5 + pObject->Class->Width() + pObject->Class->Height())) {
 								case 0:
 									break;
 
@@ -2416,7 +2391,7 @@ ResultType BuildingClass::Take_Damage(int & damage, int distance, WarheadTypeCla
 						**	If the animation was created, then attach it to the building.
 						*/
 						if (anim) {
-							anim->Attach_To(this);
+							anim->Attach_To(pObject);
 						}
 					}
 					break;
@@ -2429,7 +2404,7 @@ ResultType BuildingClass::Take_Damage(int & damage, int distance, WarheadTypeCla
 			}
 		}
 
-		if (!IsActive) {
+		if (!pObject->Flags.Has(ObjectFlags::IsActive)) {
 			return(RESULT_DESTROYED);
 		}
 
@@ -2439,47 +2414,45 @@ ResultType BuildingClass::Take_Damage(int & damage, int distance, WarheadTypeCla
 			**	If any damage occurred, then inform the house of this fact. If it is the player's
 			**	house, it might announce this fact.
 			*/
-			if (!Class->IsInsignificant && !Considered_Vehicle()) {
-				House->Attacked(this);
+			if (!pObject->Class->IsInsignificant && !pObject->Considered_Vehicle()) {
+				pObject->House->Attacked(pObject);
 			}
 
 			/*
 			**	Save the type of the house that's doing the damage, so if the building burns
 			**	to death credit can still be given for the kill
 			*/
-			WhoLastHurtMe = source->Owner_HouseClass()->HeapID;
+			pObject->WhoLastHurtMe = source->Owner_HouseClass()->HeapID;
 
 			/*
 			**	When certain buildings are hit, they "snap out of it" and
 			**	return fire if they are able and allowed.
 			*/
-			if (CurrentMission != MISSION_DECONSTRUCTION &&
-				!House->Is_Ally(source) &&
-				PrimaryWeapon != NULL &&
-				!PrimaryWeapon->Bullet->IsAntiAircraft &&
-				(TarCom == NULL || !In_Range(TarCom))) {
+			if (pObject->CurrentMission != MISSION_DECONSTRUCTION && !pObject->House->Is_Ally(source)
+				&& pObject->PrimaryWeapon != NULL && !pObject->PrimaryWeapon->Bullet->IsAntiAircraft
+				&& (pObject->TarCom == NULL || !pObject->In_Range(pObject->TarCom))) {
 
-				if (Has_Weapon_That_May_Hit(source) && (!House->Is_Human_Player() || Rule->IsSmartDefense)) {
-					Assign_Target(source);
+				if (pObject->Has_Weapon_That_May_Hit(source) && (!pObject->House->Is_Human_Player() || Rule->IsSmartDefense)) {
+					pObject->Assign_Target(source);
 				} else {
 
 					/*
 					**	Generate a random rotation effect since there is nothing else that this
 					**	building can do.
 					*/
-					if (!PrimaryFacing.Is_Rotating()) {
-						PrimaryFacing.Set_Desired(Random_Dir(DIR_N, DIR_MAX));
+					if (!pObject->PrimaryFacing.Is_Rotating()) {
+						pObject->PrimaryFacing.Set_Desired(Random_Dir(DIR_N, DIR_MAX));
 					}
 				}
 			}
 		}
 
 		if (res != RESULT_NONE) {
-			Set_Anim_Damage_State(HealthRatio <= Rule->ConditionYellow);
+			pObject->Set_Anim_Damage_State(pObject->HealthRatio <= Rule->ConditionYellow);
 		}
 
-		if (shapenum != Shape_Number()) {
-			IsToDisplay = true;
+		if (shapenum != pObject->Shape_Number()) {
+			pObject->Flags.Set<true>(ObjectFlags::IsToDisplay);
 		}
 	}
 
@@ -2501,7 +2474,8 @@ void BuildingClass::Init(void)
 		House->Tracking_Add(this);
 	}
 	if (Class != NULL) {
-		Strength = Class->MaxStrength;
+		g_EntityReg->Add<HealthComponent>(EObject, Class->MaxStrength);
+
 		Ammo = Class->MaxAmmo;
 		PrimaryFacing.Set_ROT(Class->ROT);
 
@@ -2579,7 +2553,8 @@ void BuildingClass::Drop_Debris(AbstractClass * source)
 					if (newcoord != COORD_NONE && i->Unlimbo(newcoord, DIR_N)) {
 						DebugString("Survivor unlimbo OK\n");
 						count--;
-						i->Strength = Random_Pick(5, (int)i->Class->MaxStrength);
+						auto str = g_EntityReg->Get<HealthComponent>(i->EObject);
+						str->Strength = Random_Pick(5, (int)i->Class->MaxStrength);
 						i->Scatter(COORD_NONE, true);
 						if (source != NULL && !House->Is_Ally(source)) {
 							i->Assign_Mission(MISSION_ATTACK);
@@ -3599,7 +3574,7 @@ ExitResultType BuildingClass::Place_Computer_Building(TechnoClass * base)
  *=============================================================================================*/
 void BuildingClass::Update_Buildables(void)
 {
-	if (House == PlayerPtr && !IsInLimbo && DiscoveredBy[PlayerPtr] && IsOn) {
+	if (House == PlayerPtr && !Flags.Has(ObjectFlags::IsInLimbo) && DiscoveredBy[PlayerPtr] && IsOn) {
 
 		// This must match the test the sidebar sweep removes cameos by, or the two would add and
 		// remove a cameo in turn. Can_Build's -1 means a type at its build limit, which stays.
@@ -3678,7 +3653,7 @@ bool BuildingClass::Limbo(void)
 	Cell cell = coord;
 	int i;
 
-	if (!IsInLimbo) {
+	if (!Flags.Has(ObjectFlags::IsInLimbo)) {
 
 		if (Class->IsLaserFencePost) {
 			Update_Laser_Fence_Connections(false);
@@ -4132,7 +4107,9 @@ void BuildingClass::Repair(int control)
 	*/
 	VocType soundid = VOC_NONE;
 	if (IsRepairing) {
-		if (Strength == Class->MaxStrength) {
+		auto str = g_EntityReg->Get<HealthComponent>(EObject);
+
+		if (str->Strength == Class->MaxStrength) {
 			soundid = Rule->ScoldSound;
 		} else {
 			soundid = Rule->GenericClick;
@@ -4558,7 +4535,7 @@ bool BuildingClass::Toggle_Primary(void)
 		for (int index = 0; index < Buildings.Count(); index++) {
 			BuildingClass * building = Buildings[index];
 
-			if (building != this && !building->IsInLimbo && building->House == House && building->Class->ToBuild == Class->ToBuild) {
+			if (building != this && !building->Flags.Has(ObjectFlags::IsInLimbo) && building->House == House && building->Class->ToBuild == Class->ToBuild) {
 				building->PrimaryCategories &= std::uint16_t(~served);
 				building->IsLeader = (building->PrimaryCategories != 0);
 			}
@@ -4629,7 +4606,7 @@ bool BuildingClass::Captured(HouseClass * newowner)
 			Map.Flag_To_Redraw(GS_REDRAW_DIRTY);
 		}
 
-		IsToDisplay = true;
+		Flags.Set<true>(ObjectFlags::IsToDisplay);
 
 		/*
 		**	Add this building to the list of buildings captured this game. For internet stats purposes.
@@ -4823,7 +4800,7 @@ int BuildingClass::Sort_Y(void) const
 MoveType BuildingClass::Can_Enter_Cell(CellClass const * cell, FacingType dir, int cell_height, CellClass const *, bool) const
 {
 	Cell c = cell->CellID;
-	if (Class->UndeploysInto && IsDown) {
+	if (Class->UndeploysInto && Flags.Has(ObjectFlags::IsDown)) {
 		return(Map[c].Is_Clear_To_Build(Class->Speed, (BuildingTypeClass *)Class, House) ? MOVE_OK : MOVE_NO);
 	}
 
@@ -5094,12 +5071,12 @@ int BuildingClass::Do_MISSION_CONSTRUCTION(void)
 			if (Class->AuxSound1 != VOC_NONE /*&& House->IsPlayerControl*/) {
 				Sound_Effect(Class->AuxSound1, PositionCoord);
 			}
-			IsToDisplay = true;
+			Flags.Set<true>(ObjectFlags::IsToDisplay);
 			Status = DURING;
 			break;
 
 		case DURING:
-			IsToDisplay = true;
+			Flags.Set<true>(ObjectFlags::IsToDisplay);
 			if (IsReadyToCommence) {
 
 				/*
@@ -5166,7 +5143,7 @@ int BuildingClass::Do_MISSION_DECONSTRUCTION(void)
 	*/
 	Repair(0);
 
-	bool selected = IsSelected;
+	bool selected = Flags.Has(ObjectFlags::IsSelected);
 
 	enum {
 		INITIAL,
@@ -5363,7 +5340,7 @@ int BuildingClass::Do_MISSION_DECONSTRUCTION(void)
 						 */
 						for (i = 0; i < Technos.Count(); i++) {
 							TechnoClass * tptr = Technos[i];
-							if (tptr->TarCom != NULL && tptr->TarCom->RTTI == RTTI_BUILDING && tptr->TarCom == this && tptr->IsActive && tptr != this && tptr != unit) {
+							if (tptr->TarCom != NULL && tptr->TarCom->RTTI == RTTI_BUILDING && tptr->TarCom == this && tptr->Flags.Has(ObjectFlags::IsActive) && tptr != this && tptr != unit) {
 								if (tptr->RTTI == RTTI_INFANTRY && ((InfantryTypeClass *)tptr->TClass)->IsEngineer) {
 									tptr->Assign_Target(NULL);
 								} else {
@@ -5375,8 +5352,10 @@ int BuildingClass::Do_MISSION_DECONSTRUCTION(void)
 						Limbo();
 						Dir256 dir = Class->Deploy_Facing();
 						if (unit->Unlimbo(place, dir)) {
-							unit->Strength = (int)(unit->Class_Of()->MaxStrength * ratio);
-							unit->Strength = std::max(unit->Strength, 1);
+							auto str = g_EntityReg->Get<HealthComponent>(unit->EObject);
+
+							str->Strength = (int)(unit->Class_Of()->MaxStrength * ratio);
+							str->Strength = std::max(str->Strength, 1);
 							unit->ActLike = ActLike;
 							unit->Group = Group;
 							ControlGroups.Transfer(this, unit);
@@ -6294,7 +6273,7 @@ int BuildingClass::Do_MISSION_MISSILE(void)
 						if (valid && bullet->Unlimbo(ucoord, velocity)) {
 							if (Get_Class_Weapon_Data(0)->BarrelLength > 0) {
 								bullet->AI();
-								if (bullet->IsActive) {
+								if (bullet->Flags.Has(ObjectFlags::IsActive)) {
 									bullet->AI();
 								}
 							}
@@ -6540,7 +6519,7 @@ int BuildingClass::Do_MISSION_UNLOAD(void)
 				}
 				Door.Open_Door(Class->DeployTime);
 				Status = CLEAR_BIB;
-				IsToDisplay = true;
+				Flags.Set<true>(ObjectFlags::IsToDisplay);
 				Begin_Anim(BANIM_PRODUCTION, false);
 				break;
 
@@ -6581,8 +6560,7 @@ int BuildingClass::Do_MISSION_UNLOAD(void)
 								unit->Locomotion = std::move(walk);
 								unit->Locomotion->Force_Track(DriveLocomotionClass::OUT_OF_WEAPON_FACTORY, coord);
 							} else {
-								int damage = unit->Strength;
-								unit->Take_Damage(damage, 0, Rule->C4Warhead, NULL, true);
+								HealthComponent::Kill_Selector(unit,nullptr , false);
 							}
 						} else if (clsid != ClassID_DriveLocomotion) {
 							unit->Assign_Destination(&Map[Get_Cell() + Cell(3, 1)]);
@@ -6618,7 +6596,7 @@ int BuildingClass::Do_MISSION_UNLOAD(void)
 			case CLOSE:
 				if (Door.Is_Door_Closed()) {
 					Enter_Idle_Mode();
-					IsToDisplay = true;
+					Flags.Set<true>(ObjectFlags::IsToDisplay);
 				}
 				break;
 
@@ -6735,13 +6713,13 @@ int BuildingClass::Do_MISSION_OPEN(void)
 				if (Door.Is_Door_Closed()) {
 					Enter_Idle_Mode();
 					Status = CLOSED;
-					IsToDisplay = true;
+					Flags.Set<true>(ObjectFlags::IsToDisplay);
 				}
 				if (!Door.Is_Ready_To_Open()) {
 					int stage = int(Door.Percent_Complete() * Class->GateStages);
 					if (stage != GateFrame) {
 						GateFrame = stage;
-						IsToDisplay = true;
+						Flags.Set<true>(ObjectFlags::IsToDisplay);
 					}
 				}
 				return(0);
@@ -6847,7 +6825,7 @@ void BuildingClass::Detach(AbstractClass const * target, bool all)
 	if (LightSource == target) {
 		LightSource = NULL;
 	}
-	if (((AbstractClass *)target)->What_Am_I() == RTTI_ANIM && IsActive) {
+	if (((AbstractClass *)target)->What_Am_I() == RTTI_ANIM && Flags.Has(ObjectFlags::IsActive)) {
 		Detach_Anim((AnimClass *)target);
 	}
 	if (Class == target) {
@@ -6932,12 +6910,11 @@ void BuildingClass::Detach_All(bool all)
 				*/
 				if (factory) {
 					TechnoClass * object = factory->Get_Object();
-					bool limbo = IsInLimbo;
-					IsInLimbo = true;
+					bool limbo = Flags.Exchange<true>(ObjectFlags::IsInLimbo);
 					if (object && !object->TClass->Who_Can_Build_Me(true, false, false, House)) {
 						House->Abandon_Production(queue, -1);
 					}
-					IsInLimbo = limbo;
+					Flags.SetWith(ObjectFlags::IsInLimbo,limbo);
 				}
 			}
 		}
@@ -7190,7 +7167,7 @@ void BuildingClass::Update_Radar_Spied(void)
 	House->RadarSpied.Clear();
 	for (int index = 0; index < Buildings.Count(); index++) {
 		BuildingClass * obj = Buildings[index];
-		if (obj && !obj->IsInLimbo && obj->House == House) {
+		if (obj && !obj->Flags.Has(ObjectFlags::IsInLimbo) && obj->House == House) {
 			if (obj->Class->IsRadar) {
 				House->RadarSpied |= obj->SpiedBy;
 			}
@@ -7354,8 +7331,10 @@ void BuildingClass::Read_INI(CCINIClass const & ini)
 
 				strength = std::min(strength, 256);
 				strength = b->Class->MaxStrength * (strength / 256.0);
-				b->Strength = strength;
-				if (b->Strength > b->Class->MaxStrength-3) b->Strength = b->Class->MaxStrength;
+				auto str = g_EntityReg->Get<HealthComponent>(b->EObject);
+
+				str->Strength = strength;
+				if (str->Strength > b->Class->MaxStrength - 3) str->Strength = b->Class->MaxStrength;
 
 				if (b->Unlimbo(cell, facing)) {
 
@@ -7417,7 +7396,7 @@ void BuildingClass::Write_All(CCINIClass & ini)
 	*/
 	for (int index = 0; index < Buildings.Count(); index++) {
 		BuildingClass * building = Buildings[index];
-		if (!building->IsInLimbo && !building->Class->IsLaserFence) {
+		if (!building->Flags.Has(ObjectFlags::IsInLimbo) && !building->Class->IsLaserFence) {
 			building->Write_INI(ini);
 		}
 	}
@@ -7651,10 +7630,12 @@ void BuildingClass::Repair_AI(void)
 		*/
 		if (House->Available_Money() >= cost) {
 			House->Spend_Money(cost);
-			Strength += step;
+			auto str = g_EntityReg->Get<HealthComponent>(EObject);
 
-			if (Strength >= Class->MaxStrength) {
-				Strength = Class->MaxStrength;
+			str->Strength += step;
+
+			if (str->Strength >= Class->MaxStrength) {
+				str->Strength = Class->MaxStrength;
 				IsRepairing = false;
 			}
 
@@ -7683,7 +7664,7 @@ void BuildingClass::Repair_AI(void)
 			}
 
 			if (Shape_Number() != shapenum) {
-				IsToDisplay = true;
+				Flags.Set<true>(ObjectFlags::IsToDisplay);
 			}
 		} else {
 			IsRepairing = false;
@@ -7851,7 +7832,7 @@ void BuildingClass::Animation_AI(void)
 			if (Fetch_Stage() >= ctrl->Start+ctrl->Count) {
 				toloop = true;
 			}
-			IsToDisplay = true;
+			Flags.Set<true>(ObjectFlags::IsToDisplay);
 		} else {
 			if (BState == BSTATE_NONE || Fetch_Rate() == 0) {
 				IsReadyToCommence = true;
@@ -7945,8 +7926,10 @@ void const * BuildingClass::Get_Image_Data(void) const
 /// <returns>bool; Was the upgrade accepted?</returns>
 bool BuildingClass::Add_Upgrade(void)
 {
-	if (Strength != Class->MaxStrength) {
-		Strength = Class->MaxStrength;
+	auto str = g_EntityReg->Get<HealthComponent>(EObject);
+
+	if (str->Strength != Class->MaxStrength) {
+		str->Strength = Class->MaxStrength;
 		Set_Anim_Damage_State(false);
 		if (HealthRatio > Rule->ConditionYellow) {
 			if (ParticleSystems[ATTACHED_PARTICLE_DAMAGE]) {
@@ -7958,7 +7941,7 @@ bool BuildingClass::Add_Upgrade(void)
 				Begin_Anim(i, false);
 			}
 		}
-		IsToDisplay = true;
+		Flags.Set<true>(ObjectFlags::IsToDisplay);
 	}
 
 	if (Class == Rule->WallTower) {
@@ -8115,7 +8098,7 @@ void BuildingClass::Create_Anim(char const * name, BAnimType anim, bool damaged,
 /// <param name="anim">The animation that is going away.</param>
 void BuildingClass::Detach_Anim(AnimClass * anim)
 {
-	if (IsActive) {
+	if (Flags.Has(ObjectFlags::IsActive)) {
 		for (int i = 0; i < BANIM_COUNT; i++) {
 			if (Anims[i] == anim) {
 				Anims[i] = NULL;
@@ -8257,7 +8240,7 @@ void BuildingClass::Turn_On(void)
 {
 	if (!IsOn && StunDuration == 0) {
 		IsOn = true;
-		IsToDisplay = true;
+		Flags.Set<true>(ObjectFlags::IsToDisplay);
 		House->RecalcPower = true;
 		House->RecalcRadar = true;
 		House->IsRecalcNeeded = true;
@@ -8284,7 +8267,7 @@ void BuildingClass::Turn_Off(void)
 {
 	if (IsOn && (Class->Drain > 0 || Class->IsPowered)) {
 		IsOn = 0;
-		IsToDisplay = 1;
+		Flags.Set<true>(ObjectFlags::IsToDisplay);
 		House->RecalcPower = 1;
 		House->RecalcRadar = 1;
 		House->IsRecalcNeeded = 1;
@@ -8414,7 +8397,9 @@ bool BuildingClass::Is_Gate_Open(void) const
 /// </summary>
 bool BuildingClass::Can_Repair(void) const
 {
-	if (Strength == 0) {
+	auto str = g_EntityReg->Get<HealthComponent>(EObject);
+
+	if (str->Strength == 0) {
 		return(false);
 	}
 
@@ -8532,7 +8517,7 @@ bool BuildingClass::Is_Turret_Equipped(void) const
 void BuildingClass::Init_Laser_Fence(void)
 {
 	if (!ScenarioInit && Class->IsLaserFencePost) {
-		if (IsActive && !IsInLimbo) {
+		if (Flags.Has(ObjectFlags::IsActive) && !Flags.Has(ObjectFlags::IsInLimbo)) {
 			Connect_Laser_Fence(FACING_N);
 			Connect_Laser_Fence(FACING_E);
 			Connect_Laser_Fence(FACING_S);
@@ -8735,9 +8720,7 @@ void BuildingClass::Disconnect_Laser_Fence(FacingType dir, bool explode)
 				if ((building->PrimaryFacing.Current().As_Axis()) != (int)face) return;
 
 				if (explode) {
-					Coord coord = building->Center_Coord();
-					Combat_Lighting(coord, building->Strength, Rule->C4Warhead, false);
-					building->Take_Damage(building->Strength, 0, Rule->C4Warhead, NULL, true, true);
+					HealthComponent::Kill_Selector<true>(building, nullptr);
 				} else {
 					building->Delete_Me();
 				}
@@ -8816,7 +8799,7 @@ void BuildingClass::Init_Laser_Fence_Frame(void)
 /// <param name="force">Should the fence be updated even when it already looks correct?</param>
 void BuildingClass::Toggle_Laser_Fence_Post(bool force)
 {
-	if (Class->IsLaserFencePost && IsActive && !IsInLimbo) {
+	if (Class->IsLaserFencePost && Flags.Has(ObjectFlags::IsActive) && !Flags.Has(ObjectFlags::IsInLimbo)) {
 
 		int range = Class->ThreatRange >> 8;
 		range = std::max(range, 1);
@@ -8923,7 +8906,7 @@ void BuildingClass::Toggle_Laser_Fence_Post(bool force)
 				} else {
 					building->LaserFenceFrame = mid_frame;
 				}
-				building->IsToDisplay = true;
+				building->Flags.Set<true>(ObjectFlags::IsToDisplay);
 
 				/*
 				 * An energizing fence segment destroys any unit, aircraft, or
@@ -8932,11 +8915,11 @@ void BuildingClass::Toggle_Laser_Fence_Post(bool force)
 				if (post_on) {
 					ObjectClass * occupier = Map[working_cell].Cell_Occupier();
 					while (occupier != NULL) {
-						RTTIType rtti = occupier->RTTI;
-						if (rtti > RTTI_NONE && (rtti <= RTTI_AIRCRAFT || rtti == RTTI_INFANTRY)) {
+						if (auto str = g_EntityReg->Get<HealthComponent>(occupier->EObject)) {
 							ObjectClass * next = occupier->Next;
-							if (occupier->Strength > 0) {
-								occupier->Take_Damage(occupier->Strength, 0, Rule->C4Warhead, building, true, true);
+						;
+							if (str->Strength > 0) {
+							HealthComponent::Take_Damage_Selector(occupier, str->Strength, 0, Rule->C4Warhead, building, true, true);
 							}
 							occupier = next;
 						} else {
@@ -8960,7 +8943,7 @@ void BuildingClass::Toggle_Laser_Fence_Post(bool force)
 				} else {
 					last->LaserFenceFrame = last_frame;
 				}
-				last->IsToDisplay = true;
+				last->Flags.Set<true>(ObjectFlags::IsToDisplay);
 			}
 		}
 	}
@@ -9120,7 +9103,6 @@ void BuildingClass::Serialize(SaveStreamClass & stream)
 	stream.Serialize(QueueBState);
 	stream.Serialize(WhoLastHurtMe);
 	stream.Serialize(WhomToRepay);
-	stream.Serialize(LastStrength);
 	stream.Serialize(AnimToTrack);
 	stream.Serialize(Anims);
 	stream.Serialize(Upgrades);
@@ -9212,7 +9194,7 @@ void BuildingClass::Compute_CRC(CRCEngine & crc) const
 	if (WhomToRepay != NULL) {
 		crc(WhomToRepay->Fetch_ID());
 	}
-	crc(LastStrength);
+
 	if (AnimToTrack != NULL) {
 		crc(AnimToTrack->Fetch_ID());
 	}
@@ -9315,7 +9297,7 @@ void Adjust_House_Power(HouseClass * house)
 
 	for (int i = 0; i < Buildings.Count(); i++) {
 		BuildingClass * bptr = Buildings[i];
-		if (bptr->House == house && bptr->IsActive && !bptr->IsInLimbo) {
+		if (bptr->House == house && bptr->Flags.Has(ObjectFlags::IsActive) && !bptr->Flags.Has(ObjectFlags::IsInLimbo)) {
 			bptr->Update_Sensor_Array();
 			if (bptr->Class->IsLaserFencePost) {
 				bptr->Toggle_Laser_Fence_Post(false);
@@ -9375,7 +9357,7 @@ void BuildingClass::Enable_Cloak_Generator(void)
 		if (CurrentCloakRadius == Class->CloakRadiusInCells) {
 			CurrentCloakRadius = 0;
 		}
-		IsToDisplay = true;
+		Flags.Set<true>(ObjectFlags::IsToDisplay);
 	}
 }
 
@@ -9392,7 +9374,7 @@ void BuildingClass::Disable_Cloak_Generator(void)
 		if (CurrentCloakRadius == 0) {
 			CurrentCloakRadius = Class->CloakRadiusInCells;
 		}
-		IsToDisplay = true;
+		Flags.Set<true>(ObjectFlags::IsToDisplay);
 	}
 }
 
@@ -9432,7 +9414,7 @@ void BuildingClass::Cloaking_AI(bool fast)
 		if (TranslucencyLevel < 15) {
 			TranslucencyLevel++;
 			if (TranslucencyLevel == 1 || TranslucencyLevel == 6 || TranslucencyLevel == 11) {
-				IsToDisplay = true;
+				Flags.Set<true>(ObjectFlags::IsToDisplay);
 			}
 			Set_Anim_Translucency(TranslucencyLevel);
 			if (TranslucencyLevel == 15) {
@@ -9450,7 +9432,7 @@ void BuildingClass::Cloaking_AI(bool fast)
 				TranslucencyLevel--;
 			}
 			if (TranslucencyLevel == 0 || TranslucencyLevel == 5 || TranslucencyLevel == 10) {
-				IsToDisplay = true;
+				Flags.Set<true>(ObjectFlags::IsToDisplay);
 			}
 			Set_Anim_Translucency(TranslucencyLevel);
 			if (TranslucencyLevel == 0) {
@@ -9483,7 +9465,7 @@ void BuildingClass::Cloaking_AI(bool fast)
 				CloakGeneratorState = CLOAK_SETTLED;
 				for (int i = 0; i < Buildings.Count(); i++) {
 					BuildingClass * building = Buildings[i];
-					if (building->IsActive && building->Class->IsSensorArray && building->IsSensing) {
+					if (building->Flags.Has(ObjectFlags::IsActive) && building->Class->IsSensorArray && building->IsSensing) {
 						building->Refresh_Sensors();
 					}
 				}
@@ -9569,7 +9551,10 @@ bool BuildingClass::Is_Powered_On(void) const
 	if (StunDuration > 0) {
 		return(false);
 	}
-	if (Strength == 0) {
+
+	auto str = g_EntityReg->Get<HealthComponent>(EObject);
+
+	if (str->Strength == 0) {
 		return(false);
 	}
 	if (Class->IsPowered && Class->Drain > 0) {
@@ -9627,7 +9612,7 @@ int BuildingClass::Get_Firestorm_Wall_Frame(void)
 	for (int i = FACING_N; i < FACING_COUNT; i += FACING_90) {
 		BuildingClass * building = cellptr->Adjacent_Cell((FacingType)i).Cell_Building();
 		if (building != NULL && building->Class->IsFirestormWall) {
-			if (!building->IsInLimbo && building->IsActive) {
+			if (!building->Flags.Has(ObjectFlags::IsInLimbo) && building->Flags.Has(ObjectFlags::IsActive)) {
 				frame |= 1 << (i >> 1);
 			}
 		}
@@ -9661,7 +9646,7 @@ void BuildingClass::Update_FS_Wall_State(void)
 	CellClass * cellptr = &Map[Get_Coord()];
 	if (frame != (unsigned)FirestormWallFrame) {
 		FirestormWallFrame = frame;
-		IsToDisplay = true;
+		Flags.Set<true>(ObjectFlags::IsToDisplay);
 		cellptr->Recalc_Attributes();
 	}
 
@@ -9707,8 +9692,7 @@ void BuildingClass::Update_FS_Wall_State(void)
 					while (occupier != NULL) {
 						ObjectClass * next = occupier->Next;
 						if (occupier->Is_Foot() && ((FootClass *)occupier)->Locomotion->Is_Moving_Here(coord) && !occupier->TClass->IsIgnoresFirestorm) {
-							int damage = occupier->Strength;
-							occupier->Take_Damage(damage, 0, Rule->C4Warhead, NULL, true, true);
+							HealthComponent::Kill_Selector(occupier);
 						}
 						occupier = next;
 					}
@@ -9728,9 +9712,11 @@ void BuildingClass::Update_FS_Wall_State(void)
 /// <returns>bool; Was the object caught by the firestorm?</returns>
 bool BuildingClass::Crossing_Firestorm(ObjectClass * object, bool do_damage)
 {
-	if (object && object->Strength > 0) {
+	auto str = g_EntityReg->Get<HealthComponent>(object->EObject);
+
+	if (str && str->Strength > 0) {
 		if (do_damage) {
-			object->Take_Damage(object->Strength, 0, Rule->FirestormWarhead, NULL, true, true);
+			HealthComponent::Take_Damage_Selector(object,str->Strength, 0, Rule->FirestormWarhead, NULL, true, true);
 		}
 		if (object->HeightAGL > 100) {
 			new AnimClass(Rule->FirestormAirAnim, object->PositionCoord, 0, 1, ShapeFlags_Type(SHAPE_WIN_REL|SHAPE_CENTER), -10);
@@ -10176,7 +10162,7 @@ void BuildingClass::Draw_Radial_Indicator(void) const
 void BuildingClass::Clicked_As_Target(int count)
 {
 	if (count) {
-		IsToDisplay = true;
+		Flags.Set<true>(ObjectFlags::IsToDisplay);
 	}
 
 	BASECLASS::Clicked_As_Target(count);
@@ -10385,7 +10371,7 @@ void BuildingClass::Scatter_Incoming_Infantry(void) const
 	for (int i = 0; i < Infantry.Count(); i++) {
 		InfantryClass * infantry = Infantry[i];
 		BuildingClass * building = Map[infantry->Destination_Coord()].Cell_Building();
-		if (infantry->IsActive && building != NULL && building == this) {
+		if (infantry->Flags.Has(ObjectFlags::IsActive) && building != NULL && building == this) {
 			if (infantry->NavCom == NULL || infantry->NavCom == building) {
 				infantry->Scatter(COORD_NONE, true, true);
 			}

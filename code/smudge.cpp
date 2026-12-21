@@ -143,7 +143,7 @@ bool SmudgeClass::Mark(MarkType mark)
 			**	needed once the map has been updated with the proper smudge data. Fake this object
 			**	as if it were never placed down!
 			*/
-			IsDown = false;
+			Flags.Set<false>(ObjectFlags::IsDown);
 			Delete_Me();
 			return(true);
 		}

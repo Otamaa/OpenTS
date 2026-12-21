@@ -8783,7 +8783,9 @@ void MapGeneratorClass::Generate_Urban_Buildings(const DynamicVectorClass<Cell> 
 						} else if (Random_Fraction() < condition_yellow_chance) {
 							health_ratio = Rule->ConditionYellow;
 						}
-						building->Strength = building->Class->MaxStrength * health_ratio;
+
+						g_EntityReg->Get<HealthComponent>(building->EObject)->Strength =
+							building->Class->MaxStrength * health_ratio;
 
 						building->Mark(MARK_CHANGE);
 
@@ -8876,7 +8878,7 @@ void MapGeneratorClass::Generate_Urban_Units(const DynamicVectorClass<Cell> & ce
 						} else if (Random_Fraction() < condition_yellow_chance) {
 							health_ratio = Rule->ConditionYellow;
 						}
-						foot->Strength = foot->TClass->MaxStrength * health_ratio;
+						g_EntityReg->Get<HealthComponent>(foot->EObject)->Strength = foot->TClass->MaxStrength * health_ratio;
 
 						foot->Mark(MARK_CHANGE);
 						was_placed = true;
@@ -9665,7 +9667,7 @@ void MapGeneratorClass::Generate_Rural_Units(const Cell & cell)
 					} else if (Random_Fraction() < condition_yellow_chance) {
 						health_ratio = Rule->ConditionYellow;
 					}
-					foot->Strength = foot->TClass->MaxStrength * health_ratio;
+					g_EntityReg->Get<HealthComponent>(foot->EObject)->Strength = foot->TClass->MaxStrength * health_ratio;
 
 					foot->Mark(MARK_CHANGE);
 					was_placed = true;

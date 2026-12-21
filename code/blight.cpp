@@ -94,7 +94,7 @@ void BuildingLightClass::Draw_It(Point2D const & point, Rect const & cliprect) c
 	if (!Behavior || Owner == NULL || Owner->RTTI != RTTI_BUILDING) return;
 
 	BuildingClass * building = (BuildingClass *)Owner;
-	if (building == NULL || !building->IsActive || !building->Is_Powered_On() || building->IsFogged) return;
+	if (building == NULL || !building->Flags.Has(ObjectFlags::IsActive) || !building->Is_Powered_On() || building->IsFogged) return;
 
 	if (Scen->Special.IsFogOfWar && Map.Is_Fogged(Get_Coord())) return;
 
@@ -172,7 +172,7 @@ void BuildingLightClass::Draw_It(Point2D const & point, Rect const & cliprect) c
 /// </summary>
 void BuildingLightClass::AI(void)
 {
-	if (Owner == NULL || !Owner->IsActive) {
+	if (Owner == NULL || !Owner->Flags.Has(ObjectFlags::IsActive)) {
 		Delete_Me();
 		return;
 	}
@@ -184,7 +184,7 @@ void BuildingLightClass::AI(void)
 			break;
 
 		case LIGHT_BEHAVIOR_FOLLOW:
-			if (Target != NULL && Target->IsActive && Target->Distance_To(Owner) < Rule->SpotlightMovementRadius) {
+			if (Target != NULL && Target->Flags.Has(ObjectFlags::IsActive) && Target->Distance_To(Owner) < Rule->SpotlightMovementRadius) {
 				coord = Lerp(PositionCoord, Target->PositionCoord, 0.25);
 			} else {
 				Set_Behavior_Type(LIGHT_BEHAVIOR_SWEEP);
@@ -249,7 +249,7 @@ void BuildingLightClass::AI(void)
 	BuildingClass * owner_building = (Owner->RTTI == RTTI_BUILDING) ? (BuildingClass *)Owner : NULL;
 
 	if (Behavior == LIGHT_BEHAVIOR_SWEEP) {
-		if (owner_building != NULL && owner_building->IsActive && owner_building->Is_Powered_On() && owner_building->Tag != NULL) {
+		if (owner_building != NULL && owner_building->Flags.Has(ObjectFlags::IsActive) && owner_building->Is_Powered_On() && owner_building->Tag != NULL) {
 			bool found = false;
 			Cell cell = PositionCell;
 			int detection = Detection_Radius() + 30;

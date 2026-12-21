@@ -155,7 +155,7 @@ AnimClass::AnimClass(AnimTypeClass const * type, Coord const & coord, int timede
 	Create_ID();
 	Sync_Record_Anim(*this, coord, (unsigned)(uintptr_t)_ReturnAddress());
 	Anims.Add(this);
-	IsActive = true;
+	Flags.Set<true>(ObjectFlags::IsActive);
 
 	YSortAdjust = Class->YSortAdjust;
 
@@ -244,7 +244,7 @@ AnimClass::AnimClass(void) :
 	IsToDeleteOnOverpass(false)
 {
 	Anims.Add(this);
-	IsActive = true;
+	Flags.Set<true>(ObjectFlags::IsActive);
 }
 
 
@@ -292,7 +292,7 @@ AnimClass::~AnimClass(void)
 			*/
 			if (index == Anims.Count()) {
 				to->Fire_Out();
-				to->IsAnimAttached = false;
+				to->Flags.Set<false>(ObjectFlags::IsAnimAttached);
 			}
 			xObject = NULL;
 		}
@@ -472,7 +472,7 @@ void AnimClass::Draw_It(Point2D const & point, Rect const & cliprect) const
 	context.HeightAGL = HeightAGL;
 	context.IsBouncing = IsBouncing;
 	context.IsAttachedToCell = IsAttachedToCell;
-	context.IsFalling = IsFalling;
+	context.IsFalling = Flags.Has(ObjectFlags::IsFalling);
 	Draw.Draw(context, point, cliprect);
 }
 
@@ -685,7 +685,7 @@ BounceResultType AnimClass::Bounce_AI(void)
 				int rad = abs(cdiff.X) + abs(cdiff.Y);
 				if (rad <= Class->DamageRadius) {
 					int damage = (int)Class->Damage;
-					optr->Take_Damage(damage, TacticalMap->Z_Lepton_To_Pixel(rad), Class->Warhead);
+					HealthComponent::Take_Damage_Selector(optr,damage, TacticalMap->Z_Lepton_To_Pixel(rad), Class->Warhead);
 				}
 				optr = optr->Next;
 			}
@@ -797,7 +797,7 @@ void AnimClass::AI(void)
 		}
 	}
 
-	if (IsActive && !IsToDelete) {
+	if (Flags.Has(ObjectFlags::IsActive) && !IsToDelete) {
 		if (Class->TrailerAnim != NULL && (Class->TrailerSeperation == 1 || (Frame % Class->TrailerSeperation == 0))) {
 			new AnimClass(Class->TrailerAnim, Center_Coord(), 1);
 		}
@@ -833,7 +833,7 @@ void AnimClass::AI(void)
 		if (Stage.Wait()) {
 			Start();
 		}
-	} else if (IsActive) {
+	} else if (Flags.Has(ObjectFlags::IsActive)) {
 		if (Class->IsVeins) {
 			Vein_Attack_AI();
 		}
@@ -881,7 +881,7 @@ void AnimClass::AI(void)
 					} else {
 						Explosion_Damage(Center_Coord(), damage, NULL, Rule->FlameDamage2);
 					}
-					if (!IsActive) {
+					if (!Flags.Has(ObjectFlags::IsActive)) {
 						return;
 					}
 				}
@@ -961,7 +961,7 @@ void AnimClass::Attach_To(ObjectClass * obj)
 	if (xObject != NULL) {
 		ObjectClass * to = xObject;
 
-		bool down = IsDown;
+		bool down = Flags.Has(ObjectFlags::IsDown);
 		if (down) {
 			Map.Remove(this);
 		}
@@ -981,7 +981,7 @@ void AnimClass::Attach_To(ObjectClass * obj)
 		*/
 		if (index == Anims.Count()) {
 			to->Fire_Out();
-			to->IsAnimAttached = false;
+			to->Flags.Set<false>(ObjectFlags::IsAnimAttached);
 		}
 
 		Coord center = Center_Coord();
@@ -999,7 +999,7 @@ void AnimClass::Attach_To(ObjectClass * obj)
 
 	Coord center = Center_Coord();
 	Map.Remove(this);
-	obj->IsAnimAttached = true;
+	obj->Flags.Set<true>(ObjectFlags::IsAnimAttached);
 	xObject = obj;
 	PositionCoord = center - obj->Center_Coord();
 	Map.Submit(this);
@@ -1417,8 +1417,8 @@ void AnimClass::Vein_Attack_AI(void)
 			ObjectClass * next = optr->Next;
 			int damage = Rule->VeinDamage;
 			TechnoClass * tech = Dynamic_Cast<TechnoClass *>(optr);
-			if (tech != NULL && !tech->TClass->IsImmuneToVeins && !tech->Has_Ability(ABILITY_VEIN_PROOF) && tech->Strength > 0 && tech->IsActive && tech->HeightAGL <= 5) {
-				tech->Take_Damage(damage, 0, Rule->VeinholeWarhead);
+			if (tech != NULL && !tech->TClass->IsImmuneToVeins && !tech->Has_Ability(ABILITY_VEIN_PROOF) && g_EntityReg->Get<HealthComponent>(tech->EObject)->Strength > 0 && tech->Flags.Has(ObjectFlags::IsActive) && tech->HeightAGL <= 5) {
+				HealthComponent::Take_Damage_Selector(tech, damage, 0, Rule->VeinholeWarhead);
 			}
 			optr = next;
 		}
@@ -1478,7 +1478,7 @@ void AnimClass::Flaming_Guy_AI(void)
 		Coord target = FlamingGuyCoords;
 		target.Z = 0;
 		if (coord.Distance_To(target) <= _max_distance) {
-			if (!IsFalling) {
+			if (!Flags.Has(ObjectFlags::IsFalling)) {
 				Coord nextcoord = Next_Flaming_Guy_Coord();
 				bool sink = Map[FlamingGuyCoords].Land_Type() == LAND_WATER && HeightAGL <= LEVEL_LEPTON_H;
 				if (nextcoord != COORD_NONE && FlamingGuyRetries < _max_tries && !sink) {
@@ -1512,16 +1512,16 @@ void AnimClass::Flaming_Guy_AI(void)
 			PositionCoord = newcoord;
 		}
 
-		if (!IsFalling) {
+		if (!Flags.Has(ObjectFlags::IsFalling)) {
 			Cell position = PositionCoord.As_Cell();
 			if (PositionCoord.Z >= Map.Get_Height_GL(PositionCoord) + BRIDGE_LEPTON_HEIGHT) {
 				if (!Map[Get_Coord()].IsUnderBridge && !Map[Adjacent_Cell(position, FACING_W)].IsUnderBridge && !Map[Adjacent_Cell(position, FACING_N)].IsUnderBridge) {
-					IsFalling = true;
+					Flags.Set<true>(ObjectFlags::IsFalling);
 				}
 			}
 		}
 	} else {
-		if (!IsFalling) {
+		if (!Flags.Has(ObjectFlags::IsFalling)) {
 			if (!IsFlamingGuyEnd) {
 				Coord nextcoord = Next_Flaming_Guy_Coord();
 				if (nextcoord != COORD_NONE) {

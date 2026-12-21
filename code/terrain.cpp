@@ -111,36 +111,15 @@ TerrainClass::~TerrainClass(void)
 	Terrains.Delete(this);
 
 	if (GameActive && Class) {
-		IsActive = true;
+		Flags.Set<true>(ObjectFlags::IsActive);
 		TerrainClass::Limbo();
 	}
 
 	TargetTracker.Remove_Index(Fetch_ID());
+	g_EntityReg->Destroy(EObject);
 }
 
-
-/***********************************************************************************************
- * TerrainClass::Take_Damage -- Damages the terrain object as specified.                       *
- *                                                                                             *
- *    This routine is called when damage is to be inflicted upon the terrain object. It is     *
- *    through this routine that terrain objects are attacked and thereby destroyed. Not all    *
- *    terrain objects can be damaged by this routine however.                                  *
- *                                                                                             *
- * INPUT:   damage      -- The damage points to inflict (raw).                                 *
- *                                                                                             *
- *          warhead     -- The warhead type the indicates the kind of damage. This is used to  *
- *                         determine if the terrain object is damaged and if so, by how much.  *
- *                                                                                             *
- * OUTPUT:  bool; Was the terrain object destroyed by this damage?                             *
- *                                                                                             *
- * WARNINGS:   none                                                                            *
- *                                                                                             *
- * HISTORY:                                                                                    *
- *   09/24/1994 JLB : Created.                                                                 *
- *   11/22/1994 JLB : Shares base damage handler for techno objects.                           *
- *   12/11/1994 JLB : Shortens attached burning animations.                                    *
- *=============================================================================================*/
-ResultType TerrainClass::Take_Damage(int & damage, int distance, WarheadTypeClass const * warhead, TechnoClass * source, bool forced, bool no_crew)
+ResultType HealthComponent::Take_Damage(TerrainClass * pObject, HealthComponent * pHealth, int & damage, int distance, WarheadTypeClass const * warhead, TechnoClass * source, bool forced, bool no_crew)
 {
 	ResultType res = RESULT_NONE;
 
@@ -149,16 +128,16 @@ ResultType TerrainClass::Take_Damage(int & damage, int distance, WarheadTypeClas
 	/*
 	**	Small arms can never destroy a terrain element.
 	*/
-	if (warhead->IsWoodDestroyer && !Class->IsImmune) {
+	if (warhead->IsWoodDestroyer && !pObject->Class->IsImmune) {
 
-		res = BASECLASS::Take_Damage(damage, distance, warhead, source, forced, no_crew);
+		res = HealthComponent::Take_Damage((ObjectClass *)pObject, pHealth, damage, distance, warhead, source, forced, no_crew);
 
 		if (res == RESULT_ALREADY_DESTROYED) {
 			return(res);
 		}
 
-		if (!IsOnFire && damage > 0 && warhead->IsSparky) {
-			Catch_Fire();
+		if (!pObject->IsOnFire && damage > 0 && warhead->IsSparky) {
+			pObject->Catch_Fire();
 		}
 
 		/*
@@ -167,33 +146,33 @@ ResultType TerrainClass::Take_Damage(int & damage, int distance, WarheadTypeClas
 		*/
 		if (res == RESULT_DESTROYED) {
 
-			if (Class->IsTiberiumSpawn) {
+			if (pObject->Class->IsTiberiumSpawn) {
 
 				static int const _damage = 100;
 
-				new AnimClass(Combat_Anim(_damage, Rule->C4Warhead, Map[Get_Coord()].Land_Type(), Get_Coord()), Get_Coord(), 0, 1, ShapeFlags_Type(SHAPE_CENTER|SHAPE_WIN_REL|SHAPE_ZGRAD), Get_Explosion_Z(Get_Coord()));
-				Explosion_Damage(Get_Coord(), _damage, NULL, Rule->C4Warhead, true);
-				Chain_Reaction_Damage(Get_Cell());
-			} else if (IsOnFire) {
+				new AnimClass(Combat_Anim(_damage, Rule->C4Warhead, Map[pObject->Get_Coord()].Land_Type(), pObject->Get_Coord()), pObject->Get_Coord(), 0, 1, ShapeFlags_Type(SHAPE_CENTER | SHAPE_WIN_REL | SHAPE_ZGRAD), Get_Explosion_Z(pObject->Get_Coord()));
+				Explosion_Damage(pObject->Get_Coord(), _damage, NULL, Rule->C4Warhead, true);
+				Chain_Reaction_Damage(pObject->Get_Cell());
+			} else if (pObject->IsOnFire) {
 
 				/*
 				**	Attached flame animation should be shortened as much as possible so that
 				**	crumbling can begin soon.
 				*/
-				Shorten_Attached_Anims(this);
+				Shorten_Attached_Anims(pObject);
 			} else {
-				Start_To_Crumble();
+				pObject->Start_To_Crumble();
 			}
 
-			TacticalMap->Register_Dirty_Area(Get_Render_Rect(), false);
+			TacticalMap->Register_Dirty_Area(pObject->Get_Render_Rect(), false);
 
 			/*
 			**	Remove this terrain object from the targeting computers of all other
 			**	game objects. No use beating a dead horse.
 			*/
 
-			Detach_All();
-			Delete_Me();
+			pObject->Detach_All();
+			pObject->Delete_Me();
 		}
 	}
 	return(res);
@@ -225,8 +204,10 @@ TerrainClass::TerrainClass(TerrainTypeClass const * type, Cell const & cell) :
 	IsCrumbling(false),
 	RenderPixelPos(0,0)
 {
+	EObject = g_EntityReg->Create(AbstractIndex::Terrain, true);
 	Create_ID();
-	Strength = Class->MaxStrength;
+	g_EntityReg->Add<HealthComponent>(EObject, Class->MaxStrength);
+
 	if (cell != CELL_NONE) {
 		if (!Unlimbo(Coord(cell))) {
 			Delete_Me();
@@ -406,7 +387,7 @@ void TerrainClass::Draw_It(Point2D const & point, Rect const & cliprect) const
 		} else if (IsCrumbling) {
 			shapenum = Fetch_Stage() + IsCrumbling;
 		} else {
-			if (Strength < 2) {
+			if (g_EntityReg->Get<HealthComponent>(EObject)->Strength < 2) {
 				shapenum++;
 			}
 		}
@@ -595,7 +576,7 @@ void TerrainClass::Fire_Out(void)
 {
 	if (IsOnFire) {
 		IsOnFire = false;
-		if (!IsCrumbling && !Strength) {
+		if (!IsCrumbling && !g_EntityReg->Get<HealthComponent>(EObject)->Strength) {
 			Detach_All();
 			Mark(MARK_CHANGE);
 			Start_To_Crumble();
@@ -737,7 +718,7 @@ void TerrainClass::Start_To_Crumble(void)
  *=============================================================================================*/
 bool TerrainClass::Limbo(void)
 {
-	if (!IsInLimbo) {
+	if (!Flags.Has(ObjectFlags::IsInLimbo)) {
 		Cell cell = Get_Cell();
 		FacingType facing = FACING_FIRST;
 		while (facing < FACING_COUNT) {
@@ -833,7 +814,7 @@ void TerrainClass::Write_INI(CCINIClass & ini)
 		TerrainClass * terrain;
 
 		terrain = Terrains[index];
-		if (terrain != NULL && !terrain->IsInLimbo && terrain->IsActive) {
+		if (terrain != NULL && !terrain->Flags.Has(ObjectFlags::IsInLimbo) && terrain->Flags.Has(ObjectFlags::IsActive)) {
 			char	uname[10];
 			Cell cell = terrain->Get_Cell();
 			sprintf(uname, "%d", cell.X + cell.Y * 1000);
@@ -858,8 +839,8 @@ bool TerrainClass::Render(Rect & cliprect, bool forced, bool extras_only) const
 {
 	assert(this != NULL);
 
-	if (Debug_Map || !MainWindow || ((forced || IsToDisplay) && IsDown && !IsInLimbo)) {
-		IsToDisplay = false;
+	if (Debug_Map || !MainWindow || ((forced || Flags.Has(ObjectFlags::IsToDisplay)) && Flags.Has(ObjectFlags::IsDown) && !Flags.Has(ObjectFlags::IsInLimbo))) {
+		Flags.Set<false>(ObjectFlags::IsToDisplay);
 
 		Point2D point;
 

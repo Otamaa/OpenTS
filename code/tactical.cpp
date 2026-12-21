@@ -1308,7 +1308,7 @@ void Tactical::Render(Surface & surface, bool fullredraw, int drawpass)
 
 		for (i = 0; i < CurrentObject.Count(); i++) {
 			ObjectClass * object = CurrentObject[i];
-			if (object->Is_Techno() && ((TechnoClass*)object)->IsSelected) {
+			if (object->Is_Techno() && ((TechnoClass*)object)->Flags.Has(ObjectFlags::IsSelected)) {
 				if (TechnoClass::ActionLines == true && ((TechnoClass*)object)->House->Is_Player_Commanded()) {
 					((TechnoClass*)object)->Draw_Action_Line();
 				}
@@ -2845,7 +2845,7 @@ void Tactical::Draw_Objects(bool forced)
 	// so selection boxes and health bars cannot cover them.
 	for (int bindex = 0; bindex < Buildings.Count(); bindex++) {
 		BuildingClass * bptr = Buildings[bindex];
-		if (bptr->IsDown) {
+		if (bptr->Flags.Has(ObjectFlags::IsDown)) {
 			Point2D pixel;
 			if (Coord_To_Pixel(bptr->Render_Coord(), pixel)) {
 				Rect rect = TacticalRect;
@@ -2874,7 +2874,7 @@ void Tactical::Draw_Terrain(bool forced, Rect const & area, Rect const & cliprec
 			if (render.Is_Overlapping(inter)) {
 				Rect clip = cliprect;
 				obj->Render(clip, forced, false);
-				obj->IsToDisplay = false;
+				obj->Flags.Set<false>(ObjectFlags::IsToDisplay);
 			}
 		}
 	}
@@ -2910,7 +2910,7 @@ void Tactical::Draw_Buildings(bool forced, Rect const & area, Rect const & clipr
 			if (render.Is_Overlapping(inter)) {
 				Rect clip = cliprect;
 				obj->Render(clip, forced, false);
-				obj->IsToDisplay = false;
+				obj->Flags.Set<false>(ObjectFlags::IsToDisplay);
 			}
 		}
 	}
@@ -2927,11 +2927,11 @@ void Tactical::Register_Dirty_Buildings(Rect area)
 {
 	for (int i = 0; i < DisplayClass::Layer[LAYER_GROUND].Count(); i++) {
 		ObjectClass * obj = DisplayClass::Layer[LAYER_GROUND][i];
-		if (obj->RTTI == RTTI_BUILDING && obj->IsToDisplay) {
+		if (obj->RTTI == RTTI_BUILDING && obj->Flags.Has(ObjectFlags::IsToDisplay)) {
 			Rect render = obj->Get_Render_Rect();
 			if (area.Is_Overlapping(render + Point2D(TacticalRect.X, TacticalRect.Y))) {
 				Register_Dirty_Area(render);
-				obj->IsToDisplay = false;
+				obj->Flags.Set<false>(ObjectFlags::IsToDisplay);
 			}
 		}
 	}
@@ -2954,7 +2954,7 @@ bool Tactical::Contains_Selectable_Buildings(Rect rect)
 
 	for (int i = 0; i < Buildings.Count(); i++) {
 		BuildingClass * bptr = Buildings[i];
-		if (bptr->IsActive && bptr->IsToDisplay && bptr->IsDown) {
+		if (bptr->Flags.Has(ObjectFlags::IsActive) && bptr->Flags.Has(ObjectFlags::IsToDisplay) && bptr->Flags.Has(ObjectFlags::IsDown)) {
 			Point2D point = Coord_To_Pixel_Absolute(bptr->Render_Coord());
 			if (point.X >= top_left.X && point.X <= bottom_right.X && point.Y >= top_left.Y && point.Y <= bottom_right.Y) {
 				return(true);
@@ -2982,7 +2982,7 @@ void Tactical::Add_Buildings_To_Selectable(Rect rect)
 
 	for (int i = 0; i < Buildings.Count(); i++) {
 		BuildingClass *bptr = Buildings[i];
-		if (bptr->IsActive  && bptr->IsDown && !bptr->Class->IsInvisibleInGame) {
+		if (bptr->Flags.Has(ObjectFlags::IsActive)  && bptr->Flags.Has(ObjectFlags::IsDown) && !bptr->Class->IsInvisibleInGame) {
 			Point2D point = Coord_To_Pixel_Absolute(bptr->PositionCoord);
 			if (point.X >= top_left.X && point.X <= bottom_right.X && point.Y >= top_left.Y && point.Y <= bottom_right.Y) {
 				Add_To_Selectables(bptr, point - Point2D(TacPixelX, TacPixelY));
@@ -3211,7 +3211,7 @@ ObjectClass * Tactical::Get_Selectable_Object(Point2D const & point)
 			bool pass = false;
 
 			if (tech != NULL) {
-				if (obj->IsActive && !tech->IsInLimbo) {
+				if (obj->Flags.Has(ObjectFlags::IsActive) && !tech->Flags.Has(ObjectFlags::IsInLimbo)) {
 					if (PlayerPtr->Is_Ally(tech) || tech->Cloak != CLOAKED || tech->Is_Sensed_By_Player()) {
 						pass = true;
 					}
@@ -3296,7 +3296,7 @@ void Tactical::Select_These(Rect const & rect, void (*select_callback)(ObjectCla
 			Selectable & sel = SelectableObjects[index];
 			ObjectClass * obj = sel.Object;
 
-			if (obj == NULL || !obj->IsActive) {
+			if (obj == NULL || !obj->Flags.Has(ObjectFlags::IsActive)) {
 				continue;
 			}
 
@@ -3438,11 +3438,11 @@ void Tactical::Draw_Rally_Points(bool inshroud)
 
 		BuildingClass * building = (BuildingClass *)object;
 
-		if (!building->IsActive) {
+		if (!building->Flags.Has(ObjectFlags::IsActive)) {
 			continue;
 		}
 
-		if (!building->IsSelected) {
+		if (!building->Flags.Has(ObjectFlags::IsSelected)) {
 			continue;
 		}
 

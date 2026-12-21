@@ -230,7 +230,7 @@ bool Can_Deform_Cell(CellClass * cellptr, bool)
 {
 	ObjectClass * obj = cellptr->Cell_Occupier();
 	while (obj) {
-		if (obj->IsActive && obj->RTTI != RTTI_INFANTRY && obj->RTTI != RTTI_UNIT) {
+		if (obj->Flags.Has(ObjectFlags::IsActive) && obj->RTTI != RTTI_INFANTRY && obj->RTTI != RTTI_UNIT) {
 			return(false);
 		}
 		obj = obj->Next;

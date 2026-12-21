@@ -182,7 +182,9 @@ bool FlyLocomotionClass::Process(void)
 	/*
 	**	A Mission change can always occur if the aircraft is landed or flying.
 	*/
-	if (LinkedTo->Strength > 0 && !IsLanding && !IsTakingOff && LinkedTo->Ready_To_Commence()) {
+	auto str = g_EntityReg->Get<HealthComponent>(LinkedTo->EObject);
+
+	if (str->Strength > 0 && !IsLanding && !IsTakingOff && LinkedTo->Ready_To_Commence()) {
 		LinkedTo->Commence();
 	}
 
@@ -199,9 +201,9 @@ bool FlyLocomotionClass::Process(void)
 
 	if (!Is_Powered()) return(false);
 
-	if (!LinkedTo->IsActive) return(false);
+	if (!LinkedTo->Flags.Has(ObjectFlags::IsActive)) return(false);
 
-	if (LinkedTo->Strength > 0 &&
+	if (str->Strength > 0 &&
 		DestinationCoord != COORD_NONE &&
 		!IsLanding && !IsTakingOff && LinkedTo->HeightAGL > 0) {
 		Nearing_Target(true, DestinationCoord);
@@ -213,7 +215,7 @@ bool FlyLocomotionClass::Process(void)
 	**	between flying level and ground level, it will be moved into the appropriate render
 	**	layer.
 	*/
-	if (LinkedTo->Strength > 0) {
+	if (str->Strength > 0) {
 		Landing_Takeoff_AI();
 	}
 
@@ -269,8 +271,9 @@ void FlyLocomotionClass::Move_To(Coord to)
 				}
 
 				IsMoving = true;
+				auto str = g_EntityReg->Get<HealthComponent>(LinkedTo->EObject);
 
-				if (LinkedTo->Strength > 0 && !IsTakingOff && (IsLanding || LinkedTo->HeightAGL <= landing_altitude)) {
+				if (str->Strength > 0 && !IsTakingOff && (IsLanding || LinkedTo->HeightAGL <= landing_altitude)) {
 					Take_Off();
 				}
 
@@ -309,8 +312,10 @@ void FlyLocomotionClass::Stop_Moving(void)
 				LinkedTo->Assign_Destination(&Map[dest]);
 			}
 		} else {
-			if (LinkedTo->Strength > 0) {
-				LinkedTo->Take_Damage(LinkedTo->Strength, 0, Rule->C4Warhead, NULL, true, true);
+			auto str = g_EntityReg->Get<HealthComponent>(LinkedTo->EObject);
+
+			if (str->Strength > 0) {
+				HealthComponent::Kill_Selector(LinkedTo);
 				DestinationCoord = COORD_NONE;
 			}
 		}
@@ -337,7 +342,9 @@ void FlyLocomotionClass::Stop_Moving(void)
  *=============================================================================================*/
 bool FlyLocomotionClass::Landing_Takeoff_AI(void)
 {
-	if (LinkedTo->Strength > 0) {
+	auto str = g_EntityReg->Get<HealthComponent>(LinkedTo->EObject);
+
+	if (str->Strength > 0) {
 
 		/*
 		**	Handle landing and taking off logic. Helicopters are prime users of this technique. The
@@ -374,7 +381,7 @@ bool FlyLocomotionClass::Landing_Takeoff_AI(void)
 				if (LinkedTo->In_Which_Layer() == LAYER_GROUND && !IsTakingOff) {
 					if (!LinkedTo->Is_LZ_Clear(&Map[(Coord const &)LinkedTo->PositionCoord])) {
 						IsTakingOff = true;
-						LinkedTo->IsOnBridge = false;
+						LinkedTo->Flags.Set<false>(ObjectFlags::IsOnBridge);
 						LinkedTo->Mark(MARK_UP);
 						LinkedTo->HeightAGL += 10;
 						LinkedTo->Mark(MARK_DOWN);
@@ -494,9 +501,10 @@ void FlyLocomotionClass::Movement_AI(void)
 	}
 
 	Coord coord;
+	auto str = g_EntityReg->Get<HealthComponent>(LinkedTo->EObject);
 
-	if ((!Is_Powered() || LinkedTo->Strength == 0) && LinkedTo->HeightAGL != 0) {
-		if (LinkedTo->Strength == 0) {
+	if ((!Is_Powered() || str->Strength == 0) && LinkedTo->HeightAGL != 0) {
+		if (str->Strength == 0) {
 			Riser += 1;
 		} else {
 			Riser += 3;
@@ -520,7 +528,7 @@ void FlyLocomotionClass::Movement_AI(void)
 		if (LinkedTo->HeightAGL <= 0) {
 			LinkedTo->Set_Height_AGL(0);
 
-			int damage = LinkedTo->Strength;
+			int damage = str->Strength;
 			if (damage == 0) {
 				Cell cell = newcoord.As_Cell();
 				new AnimClass(Combat_Anim(FORCED_DESTRUCTION_DAMAGE, Rule->C4Warhead, Map[cell].Land_Type(), newcoord), newcoord, 0, 1, ShapeFlags_Type(SHAPE_CENTER | SHAPE_WIN_REL | SHAPE_ZGRAD), Get_Explosion_Z(newcoord));
@@ -528,7 +536,7 @@ void FlyLocomotionClass::Movement_AI(void)
 				Explosion_Damage(newcoord, FORCED_DESTRUCTION_DAMAGE, NULL, Rule->C4Warhead, true);
 				LinkedTo->Delete_Me();
 			} else {
-				LinkedTo->Take_Damage(LinkedTo->Strength, 0, Rule->C4Warhead, NULL, true, true);
+				HealthComponent::Kill_Selector(LinkedTo);
 				Cell cell = newcoord.As_Cell();
 
 				new AnimClass(Combat_Anim(damage, Rule->C4Warhead, Map[cell].Land_Type(), newcoord), newcoord, 0, 1, ShapeFlags_Type(SHAPE_CENTER | SHAPE_WIN_REL | SHAPE_ZGRAD), Get_Explosion_Z(newcoord));
@@ -554,7 +562,7 @@ void FlyLocomotionClass::Movement_AI(void)
 			LinkedTo->SecondaryFacing.Set(dir);
 		}
 
-		if (LinkedTo->Strength > 0) {
+		if (str->Strength > 0) {
 
 			/*
 			**	If for some strange reason, there is a valid NavCom, but this aircraft is not
@@ -598,7 +606,7 @@ void FlyLocomotionClass::Movement_AI(void)
 
 	int bridge_height = 0;
 	int current_height = LinkedTo->HeightAGL;
-	if (!LinkedTo->IsOnBridge && current_height >= BRIDGE_LEPTON_HEIGHT && Map[LinkedTo->Get_Coord()].IsUnderBridge) {
+	if (!LinkedTo->Flags.Has(ObjectFlags::IsOnBridge) && current_height >= BRIDGE_LEPTON_HEIGHT && Map[LinkedTo->Get_Coord()].IsUnderBridge) {
 		current_height -= BRIDGE_LEPTON_HEIGHT;
 		bridge_height = BRIDGE_LEPTON_HEIGHT;
 	}
@@ -607,7 +615,7 @@ void FlyLocomotionClass::Movement_AI(void)
 	Coord cur = LinkedTo->Get_Coord();
 	int dist = Distance(Point2D(dest), Point2D(cur));
 
-	if (current_height < FlightLevel && LinkedTo->Strength > 0) {
+	if (current_height < FlightLevel && str->Strength > 0) {
 		bool is_loaded = false;
 		IFlyControl * const flyctrl = dynamic_cast<IFlyControl *>(LinkedTo);
 		if (flyctrl != NULL) {
@@ -636,10 +644,10 @@ void FlyLocomotionClass::Movement_AI(void)
 			LinkedTo->Set_Height_AGL(bridge_height + current_height + climb);
 		}
 
-		LinkedTo->IsOnBridge = false;
+		LinkedTo->Flags.Set<false>(ObjectFlags::IsOnBridge);
 	}
 
-	if (current_height > FlightLevel || LinkedTo->Strength == 0) {
+	if (current_height > FlightLevel || str->Strength == 0) {
 		int descent = current_height - FlightLevel;
 
 		if (is_dropship) {
@@ -673,20 +681,20 @@ void FlyLocomotionClass::Movement_AI(void)
 		}
 
 		current_height -= descent;
-		if (LinkedTo->Strength == 0 && current_height <= 1) {
+		if (str->Strength == 0 && current_height <= 1) {
 			current_height = 1;
 		} else if (current_height < 0) {
 			current_height = 0;
 		}
 
 		if (current_height == 0 && bridge_height > 0) {
-			LinkedTo->IsOnBridge = true;
+			LinkedTo->Flags.Set<true>(ObjectFlags::IsOnBridge);
 			bridge_height = 0;
 		}
 
 		LinkedTo->Set_Height_AGL(bridge_height + current_height);
 
-		if (LinkedTo->Strength > 0 && DestinationCoord != COORD_NONE) {
+		if (str->Strength > 0 && DestinationCoord != COORD_NONE) {
 			if (LinkedTo->Mission != MISSION_ENTER || LinkedTo->NavCom == NULL ||
 				LinkedTo->NavCom->RTTI != RTTI_BUILDING ||
 				!((BuildingClass *)LinkedTo->NavCom)->Class->IsHelipad) {
@@ -698,7 +706,7 @@ void FlyLocomotionClass::Movement_AI(void)
 		}
 	}
 
-	if (LinkedTo->Strength > 0 && Is_In_Flight() && DestinationCoord != COORD_NONE) {
+	if (str->Strength > 0 && Is_In_Flight() && DestinationCoord != COORD_NONE) {
 		IFlyControl * const flyctrl = dynamic_cast<IFlyControl *>(LinkedTo);
 
 		if (!Needs_To_Land()) {
@@ -737,7 +745,7 @@ void FlyLocomotionClass::Movement_AI(void)
 		}
 	}
 
-	if (is_dropship && LinkedTo->Strength > 0 && CurrentSpeed > 0.0 && !IsTakingOff) {
+	if (is_dropship && str->Strength > 0 && CurrentSpeed > 0.0 && !IsTakingOff) {
 		int slowdown = ttype->SlowdownDistance;
 		if (dist < slowdown) {
 			double factor = 1.0 - ((double)dist - ((double)slowdown * 0.6)) / ((double)slowdown * 0.4);
@@ -750,13 +758,13 @@ void FlyLocomotionClass::Movement_AI(void)
 		}
 	}
 
-	if (!IsElevating && LinkedTo->Strength > 0 && !IsLanding && !IsTakingOff) {
+	if (!IsElevating && str->Strength > 0 && !IsLanding && !IsTakingOff) {
 		if (DestinationCoord.As_Cell() == LinkedTo->Get_Cell() && TargetSpeed == 0.0 && (!LinkedTo->TarCom || !LinkedTo->Ammo)) {
 			Land();
 		}
 	}
 
-	if (LinkedTo->Strength > 0) {
+	if (str->Strength > 0) {
 		if (CurrentSpeed < TargetSpeed) {
 			CurrentSpeed = std::min(CurrentSpeed + 0.1, TargetSpeed);
 		} else if (CurrentSpeed > TargetSpeed) {
@@ -841,7 +849,7 @@ ImpactType FlyLocomotionClass::Physics(Coord & coord, DirType facing)
  *=============================================================================================*/
 void FlyLocomotionClass::Rotation_AI(void)
 {
-	if (IsTumbling && LinkedTo->Strength > 0) {
+	if (IsTumbling && g_EntityReg->Get<HealthComponent>(LinkedTo->EObject)->Strength > 0) {
 		if (!Is_Powered()) {
 			DirType newdir = DirType(LinkedTo->PrimaryFacing.Current()) + DirType((Dir256)CurrentROT);
 			LinkedTo->PrimaryFacing.Set(newdir);
@@ -878,7 +886,7 @@ bool FlyLocomotionClass::Process_Take_Off(void)
 {
 	bool took_off = false;
 	int height = LinkedTo->HeightAGL;
-	if (!LinkedTo->IsOnBridge && Map[(Coord const &)LinkedTo->PositionCoord].IsUnderBridge && height >= BRIDGE_LEPTON_HEIGHT) {
+	if (!LinkedTo->Flags.Has(ObjectFlags::IsOnBridge) && Map[(Coord const &)LinkedTo->PositionCoord].IsUnderBridge && height >= BRIDGE_LEPTON_HEIGHT) {
 		height -= BRIDGE_LEPTON_HEIGHT;
 	}
 
@@ -987,8 +995,10 @@ bool FlyLocomotionClass::Process_Landing(void)
 		}
 	}
 
+	auto str = g_EntityReg->Get<HealthComponent>(LinkedTo->EObject);
+
 	if (!ok) {
-		LinkedTo->Take_Damage(LinkedTo->Strength, 0, Rule->C4Warhead, NULL, true, true);
+		HealthComponent::Kill_Selector(LinkedTo);
 		DestinationCoord = COORD_NONE;
 		return(false);
 	}
@@ -1004,7 +1014,7 @@ bool FlyLocomotionClass::Process_Landing(void)
 			new AnimClass(AnimTypes[AnimTypeClass::From_Name("CARYLAND")], coord);
 		}
 
-		if (LinkedTo->Strength > 0) {
+		if (str->Strength > 0) {
 			Sound_Effect(LinkedTo->TClass->AuxSound2, coord);
 		}
 	}
@@ -1015,7 +1025,7 @@ bool FlyLocomotionClass::Process_Landing(void)
 			Coord coord = LinkedTo->Get_Coord();
 			if (Map[coord].IsUnderBridge) {
 				if (coord.Z >= BRIDGE_LEPTON_HEIGHT + Map.Get_Height_GL(coord)) {
-					LinkedTo->IsOnBridge = true;
+					LinkedTo->Flags.Set<true>(ObjectFlags::IsOnBridge);
 				}
 			}
 
@@ -1170,9 +1180,9 @@ int FlyLocomotionClass::Nearing_Target(bool stage_approach, Coord coord)
 				WarheadTypeClass const * warhead = weapon->WarheadPtr;
 				int damage = weapon->Attack;
 
-				techno->Take_Damage(damage, 0, warhead, LinkedTo, true, true);
+				HealthComponent::Take_Damage_Selector(techno,damage, 0, warhead, LinkedTo, true, true);
 				int damage2 = weapon->Attack;
-				LinkedTo->Take_Damage(damage2, 0, warhead, NULL, true, true);
+				HealthComponent::Take_Damage_Selector(LinkedTo,damage2, 0, warhead, NULL, true, true);
 
 				int attack = weapon->Attack;
 				Combat_Lighting(LinkedTo->Get_Coord(), attack, Rule->C4Warhead, false);
@@ -1284,7 +1294,7 @@ int FlyLocomotionClass::Nearing_Target(bool stage_approach, Coord coord)
 	/*
 	 * If a non-player selected this aircraft, deselect it once it slips into shroud or fog.
 	 */
-	if (LinkedTo->IsSelected && !LinkedTo->House->Is_Player_Control()) {
+	if (LinkedTo->Flags.Has(ObjectFlags::IsSelected) && !LinkedTo->House->Is_Player_Control()) {
 		if (Map.Is_Shrouded(LinkedTo->Get_Coord()) ||
 			(Scen->Special.IsFogOfWar && Map.Is_Fogged(LinkedTo->Get_Coord()))) {
 			LinkedTo->Unselect();
@@ -1683,7 +1693,7 @@ void FlyLocomotionClass::Acquire_Hunter_Seeker_Target(void)
 				}
 			}
 
-			if (enemy && techno->Strength > 0 && !techno->IsInLimbo && techno->IsActive &&
+			if (enemy && g_EntityReg->Get<HealthComponent>(LinkedTo->EObject)->Strength > 0 && !techno->Flags.Has(ObjectFlags::IsInLimbo) && techno->Flags.Has(ObjectFlags::IsActive) &&
 				!techno->TClass->IsInvisible && techno->TClass->IsLegalTarget &&
 				!(Scen->Special.IsHarvesterImmune && techno->RTTI == RTTI_UNIT && ((UnitClass*)techno)->Class->IsToHarvest)) {
 

@@ -542,7 +542,7 @@ bool TActionClass::operator() (HouseClass * house, ObjectClass * object, Trigger
 	**	be passed to this routine in the case of a multiple event trigger that
 	**	had the first event kill the object.
 	*/
-	if (object != NULL && !object->IsActive) {
+	if (object != NULL && !object->Flags.Has(ObjectFlags::IsActive)) {
 		object = NULL;
 	}
 
@@ -756,7 +756,7 @@ bool TActionClass::TAction_REMOVE_PARTICLE_ANIM(HouseClass * , ObjectClass * , T
 	for (int index = 0; index < ParticleSystems.Count(); index++) {
 		ParticleSystemClass * psys = ParticleSystems[index];
 
-		if (psys->IsActive && psys->PositionCell == cell2) {
+		if (psys->Flags.Has(ObjectFlags::IsActive) && psys->PositionCell == cell2) {
 			psys->Delete_Me();
 		}
 	}
@@ -788,7 +788,7 @@ bool TActionClass::TAction_WAKEUP_SELF(HouseClass * , ObjectClass * , TriggerCla
 {
 	for (int index = 0; index < Technos.Count(); index++) {
 		TechnoClass * techno = Technos[index];
-		if (techno->RTTI != RTTI_BUILDING && techno->IsActive && techno->IsDown && techno->Tag != NULL && techno->Tag->Is_Trigger_Attached(trigger)) {
+		if (techno->RTTI != RTTI_BUILDING && techno->Flags.Has(ObjectFlags::IsActive) && techno->Flags.Has(ObjectFlags::IsDown) && techno->Tag != NULL && techno->Tag->Is_Trigger_Attached(trigger)) {
 			if (techno->Mission == MISSION_SLEEP || techno->Mission == MISSION_HARMLESS) {
 				techno->Assign_Mission(MISSION_GUARD);
 			}
@@ -836,7 +836,7 @@ bool TActionClass::TAction_WAKEUP_ALL_SLEEP(HouseClass * house, ObjectClass * , 
 {
 	for (int index = 0; index < Feet.Count(); index++) {
 		FootClass * techno = Feet[index];
-		if (techno->Mission == MISSION_SLEEP && techno->Strength > 0 && techno->IsActive && techno->IsDown && !techno->IsInLimbo && house != techno->House ) {
+		if (techno->Mission == MISSION_SLEEP && g_EntityReg->Get<HealthComponent>(techno->EObject)->Strength > 0 && techno->Flags.Has(ObjectFlags::IsActive) && techno->Flags.Has(ObjectFlags::IsDown) && !techno->Flags.Has(ObjectFlags::IsInLimbo) && house != techno->House) {
 			techno->Assign_Mission(MISSION_GUARD);
 		}
 	}
@@ -851,7 +851,7 @@ bool TActionClass::TAction_WAKEUP_ALL_HARMLESS(HouseClass * house, ObjectClass *
 {
 	for (int index = 0; index < Feet.Count(); index++) {
 		FootClass * techno = Feet[index];
-		if (techno->Mission == MISSION_HARMLESS && techno->Strength > 0 && techno->IsActive && techno->IsDown && !techno->IsInLimbo && techno->House == house) {
+		if (techno->Mission == MISSION_HARMLESS && g_EntityReg->Get<HealthComponent>(techno->EObject)->Strength > 0 && techno->Flags.Has(ObjectFlags::IsActive) && techno->Flags.Has(ObjectFlags::IsDown) && !techno->Flags.Has(ObjectFlags::IsInLimbo) && techno->House == house) {
 			techno->Assign_Mission(MISSION_GUARD);
 		}
 	}
@@ -870,10 +870,10 @@ bool TActionClass::TAction_WAKEUP_GROUP(HouseClass * , ObjectClass * , TriggerCl
 		FootClass * foot = Feet[index];
 		if (foot->Group == Data.Value &&
 				(foot->Mission == MISSION_SLEEP || foot->Mission == MISSION_HARMLESS) &&
-				foot->Strength > 0 &&
-				foot->IsActive &&
-				foot->IsDown &&
-				!foot->IsInLimbo) {
+				g_EntityReg->Get<HealthComponent>(foot->EObject)->Strength > 0 &&
+				foot->Flags.Has(ObjectFlags::IsActive) &&
+				foot->Flags.Has(ObjectFlags::IsDown) &&
+				!foot->Flags.Has(ObjectFlags::IsInLimbo)) {
 			foot->Assign_Mission(MISSION_GUARD);
 		}
 	}
@@ -997,9 +997,8 @@ bool TActionClass::TAction_SELL_ATTACHED(HouseClass * , ObjectClass * , TriggerC
 
 	for (int index = 0; index < Buildings.Count(); index++) {
 		BuildingClass * building = Buildings[index];
-		if (building->IsActive &&
-				building->IsDown &&
-				!building->IsInLimbo &&
+		if (building->Flags.Has(ObjectFlags::IsActive) &&
+				building->Flags.Has(ObjectFlags::IsDown) && !building->Flags.Has(ObjectFlags::IsInLimbo) &&
 				building->Tag != NULL &&
 				building->Tag->Is_Trigger_Attached(trig)) {
 
@@ -1023,9 +1022,9 @@ bool TActionClass::TAction_GO_BERZERK(HouseClass * , ObjectClass * , TriggerClas
 
 	for (int index = 0; index < Infantry.Count(); index++) {
 		InfantryClass * infantry = Infantry[index];
-		if (infantry->IsActive &&
-				infantry->IsDown &&
-				!infantry->IsInLimbo &&
+		if (infantry->Flags.Has(ObjectFlags::IsActive) &&
+				infantry->Flags.Has(ObjectFlags::IsDown) &&
+				!infantry->Flags.Has(ObjectFlags::IsInLimbo) &&
 				infantry->Tag != NULL &&
 				infantry->Tag->Is_Trigger_Attached(trig)) {
 
@@ -1048,9 +1047,9 @@ bool TActionClass::TAction_TURN_OFF_ATTACHED(HouseClass * , ObjectClass * , Trig
 	bool success = false;
 	for (int index = 0; index < Buildings.Count(); index++) {
 		BuildingClass * building = Buildings[index];
-		if (building->IsActive &&
-				building->IsDown &&
-				!building->IsInLimbo &&
+		if (building->Flags.Has(ObjectFlags::IsActive) &&
+				building->Flags.Has(ObjectFlags::IsDown) &&
+				!building->Flags.Has(ObjectFlags::IsInLimbo) &&
 				building->Tag != NULL &&
 				building->Tag->Is_Trigger_Attached(trig) &&
 				building->IsOn) {
@@ -1074,7 +1073,7 @@ bool TActionClass::TAction_TURN_ON_ATTACHED(HouseClass * , ObjectClass * , Trigg
 	bool success = false;
 	for (int index = 0; index < Buildings.Count(); index++) {
 		BuildingClass * building = Buildings[index];
-		if (building->IsActive && building->IsDown && !building->IsInLimbo && building->Tag != NULL && building->Tag->Is_Trigger_Attached(trig) && !building->IsOn) {
+		if (building->Flags.Has(ObjectFlags::IsActive) && building->Flags.Has(ObjectFlags::IsDown) && !building->Flags.Has(ObjectFlags::IsInLimbo) && building->Tag != NULL && building->Tag->Is_Trigger_Attached(trig) && !building->IsOn) {
 			building->Turn_On();
 			success = true;
 		}
@@ -1100,9 +1099,9 @@ bool TActionClass::TAction_CHANGE_HOUSE(HouseClass * , ObjectClass * , TriggerCl
 
 	for (int index = 0; index < Technos.Count(); index++) {
 		TechnoClass * techno = Technos[index];
-		if (techno->IsActive &&
-				techno->IsDown &&
-				!techno->IsInLimbo &&
+		if (techno->Flags.Has(ObjectFlags::IsActive) &&
+				techno->Flags.Has(ObjectFlags::IsDown) &&
+				!techno->Flags.Has(ObjectFlags::IsInLimbo) &&
 				techno->Tag != NULL &&
 				techno->Tag->Is_Trigger_Attached(trig)) {
 
@@ -1845,9 +1844,8 @@ bool TActionClass::TAction_DESTROY_OBJECT(HouseClass * , ObjectClass * , Trigger
 		process = false;
 		for (int index = 0; index < Technos.Count(); index++) {
 			TechnoClass * techno = Technos[index];
-			if (techno->Strength > 0 && techno->IsActive && techno->IsDown && !techno->IsInLimbo && techno->Tag != NULL && techno->Tag->Is_Trigger_Attached(trig)) {
-				int damage = techno->Strength;
-				techno->Take_Damage(damage, 0, Rule->C4Warhead, 0, true);
+			if (techno->Flags.Has(ObjectFlags::IsActive) && techno->Flags.Has(ObjectFlags::IsDown) && !techno->Flags.Has(ObjectFlags::IsInLimbo) && techno->Tag != NULL && techno->Tag->Is_Trigger_Attached(trig)) {
+				HealthComponent::Kill_Selector(techno, NULL, false);
 				any = true;
 				process = true;
 				index--;
@@ -2144,16 +2142,22 @@ bool TActionClass::TAction_CHANGE_SPOTLIGHT_BEHAVIOR(HouseClass * , ObjectClass 
 	bool success = false;
 	for (int index = 0; index < Buildings.Count(); index++) {
 		BuildingClass * ptr = Buildings[index];
-		if (ptr->Strength > 0 &&
-				ptr->IsActive &&
-				ptr->IsDown &&
-				!ptr->IsInLimbo &&
+
+		if (ptr->Flags.Has(ObjectFlags::IsActive) &&
+				ptr->Flags.Has(ObjectFlags::IsDown) &&
+				!ptr->Flags.Has(ObjectFlags::IsInLimbo) &&
 				ptr->Class->HasSpotlight &&
 				ptr->BuildingLight != NULL &&
 				ptr->Tag != NULL &&
 				ptr->Tag->Is_Trigger_Attached(trig)) {
-			ptr->BuildingLight->Set_Behavior_Type(Data.LightBehavior);
-			success = true;
+
+			auto str = g_EntityReg->Get<HealthComponent>(ptr->EObject);
+
+			if (str->Strength > 0) {
+			
+				ptr->BuildingLight->Set_Behavior_Type(Data.LightBehavior);
+				success = true;
+			}
 		}
 	}
 	return(success);
@@ -2612,7 +2616,7 @@ bool TActionClass::TAction_CREATE_BUILDING_AT(HouseClass * , ObjectClass * , Tri
 		delete building;
 		return(false);
 	}
-	if (building->IsActive) {
+	if (building->Flags.Has(ObjectFlags::IsActive)) {
 		building->Revealed(hptr);
 		building->IsReadyToCommence = true;
 	}
@@ -2647,9 +2651,9 @@ bool TActionClass::TAction_MAKE_ELITE(HouseClass * , ObjectClass * , TriggerClas
 
 	for (int index = 0; index < Technos.Count(); index++) {
 		TechnoClass * techno = Technos[index];
-		if (techno->IsActive &&
-				techno->IsDown &&
-				!techno->IsInLimbo &&
+		if (techno->Flags.Has(ObjectFlags::IsActive) &&
+				techno->Flags.Has(ObjectFlags::IsDown) &&
+				!techno->Flags.Has(ObjectFlags::IsInLimbo) &&
 				techno->Tag != NULL &&
 				techno->Tag->Is_Trigger_Attached(trig)) {
 
@@ -2701,9 +2705,9 @@ bool TActionClass::TAction_DELETE_OBJECT(HouseClass * , ObjectClass * , TriggerC
 
 	for (int index = 0; index < Technos.Count(); index++) {
 		TechnoClass * techno = Technos[index];
-		if (techno->IsActive &&
-				techno->IsDown &&
-				!techno->IsInLimbo &&
+		if (techno->Flags.Has(ObjectFlags::IsActive) &&
+				techno->Flags.Has(ObjectFlags::IsDown) &&
+				!techno->Flags.Has(ObjectFlags::IsInLimbo) &&
 				techno->Tag != NULL &&
 				techno->Tag->Is_Trigger_Attached(trig)) {
 
@@ -2729,10 +2733,8 @@ bool TActionClass::TAction_ALL_ASSIGN_MISSION(HouseClass * house, ObjectClass * 
 	for (int index = 0; index < Feet.Count(); index++) {
 		FootClass * foot = Feet[index];
 		if (foot->House == house &&
-				foot->Strength > 0 &&
-				foot->IsActive &&
-				foot->IsDown &&
-				!foot->IsInLimbo) {
+				g_EntityReg->Get<HealthComponent>(foot->EObject)->Strength > 0 && foot->Flags.Has(ObjectFlags::IsActive) &&
+				foot->Flags.Has(ObjectFlags::IsDown) && !foot->Flags.Has(ObjectFlags::IsInLimbo)) {
 
 			foot->Assign_Mission(mission);
 		}

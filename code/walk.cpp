@@ -423,7 +423,7 @@ void WalkLocomotionClass::Movement_AI(bool first_pass)
 
 			if (Mark_Head_To(coord)) {
 				IsReallyMoving = true;
-				if (LinkedTo->IsActive) {
+				if (LinkedTo->Flags.Has(ObjectFlags::IsActive)) {
 					DirType face = ::Direction(LinkedTo->Center_Coord(), HeadToCoord);
 					Do_Turn(face);
 					LinkedTo->Set_Speed(1.0);
@@ -469,7 +469,7 @@ void WalkLocomotionClass::Movement_AI(bool first_pass)
 
 			LinkedTo->Per_Cell_Process(PCP_END);
 
-			if (LinkedTo && LinkedTo->IsActive && !LinkedTo->IsInLimbo && !LinkedTo->IsFalling) {
+			if (LinkedTo && LinkedTo->Flags.Has(ObjectFlags::IsActive) && !LinkedTo->Flags.Has(ObjectFlags::IsInLimbo) && !LinkedTo->Flags.Has(ObjectFlags::IsFalling)) {
 				if (DestinationCoord == COORD_NONE) {
 					LinkedTo->Assign_Destination(NULL);
 					LinkedTo->Set_Speed(0.0);
@@ -520,11 +520,11 @@ void WalkLocomotionClass::Movement_AI(bool first_pass)
 
 			if (new_cellptr->Height == old_cellptr->Height - BRIDGE_CELL_HEIGHT) {
 				if (new_cellptr->IsUnderBridge) {
-					LinkedTo->IsOnBridge = true;
+					LinkedTo->Flags.Set<true>(ObjectFlags::IsOnBridge);
 				}
 			}
 			if (!new_cellptr->IsUnderBridge && old_cellptr->IsUnderBridge) {
-				LinkedTo->IsOnBridge = false;
+				LinkedTo->Flags.Set<false>(ObjectFlags::IsOnBridge);
 			}
 
 			LinkedTo->Set_Height_AGL(0);
@@ -532,11 +532,10 @@ void WalkLocomotionClass::Movement_AI(bool first_pass)
 			Map[LinkedTo->Get_Coord()].Trigger_Veins();
 			LinkedTo->IsNewNavCom = false;
 		} else {
-			bool was_down = LinkedTo->IsDown;
-			LinkedTo->IsDown = false;
+			bool was_down = LinkedTo->Flags.Exchange<false>(ObjectFlags::IsDown);
 			LinkedTo->Set_Coord(new_coord);
 			LinkedTo->Set_Height_AGL(0);
-			LinkedTo->IsDown = was_down;
+			LinkedTo->Flags.SetWith(ObjectFlags::IsDown , was_down);
 			LinkedTo->IsNewNavCom = false;
 		}
 	}
@@ -584,9 +583,9 @@ bool WalkLocomotionClass::Mark_Head_To(Coord const & coord)
 		bool isbridge = Map[crd].IsUnderBridge && LinkedTo->PositionCoord.Z > 3 * LEVEL_LEPTON_H + Map.Get_Height_GL(crd);
 		HeadToCoord = Map[crd].Closest_Free_Spot(crd, any_spot, isbridge);
 
-		if (!Map[HeadToCoord].Goodie_Check(LinkedTo) && !LinkedTo->IsInLimbo) {
+		if (!Map[HeadToCoord].Goodie_Check(LinkedTo) && !LinkedTo->Flags.Has(ObjectFlags::IsInLimbo)) {
 			HeadToCoord = COORD_NONE;
-			if (!LinkedTo->IsActive) {
+			if (!LinkedTo->Flags.Has(ObjectFlags::IsActive)) {
 				return(false);
 			}
 		}

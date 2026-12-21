@@ -157,24 +157,17 @@
  *=============================================================================================*/
 ObjectClass::ObjectClass(void) :
 	BASECLASS(),
-	IsActive(true),
-	IsDown(false),
-	IsToDamage(false),
-	IsToDisplay(false),
-	IsInLimbo(true),
-	IsSelected(false),
-	IsAnimAttached(false),
-	IsOnBridge(false),
-	IsFalling(false),
-	IsToExplode(false),
-	Layer(LAYER_NONE),
-	IsSubmittedToLayer(false),
-	Riser(0,0,0),
+ 	Riser(COORD_NONE),
+	Position(COORD_NONE),
 	Next(NULL),
 	Tag(NULL),
-	Strength(255),
-	Position(COORD_NONE)
+	Layer(LAYER_NONE),
+	Flags()
+	
 {
+	Flags.Set<true>(ObjectFlags::IsInLimbo);
+	Flags.Set<true>(ObjectFlags::IsActive);
+
 	Objects.Add(this);
 	ObjectPtrTracker.Add(this);
 	AbstractTypePtrTracker.Add(this);
@@ -197,7 +190,7 @@ ObjectClass::~ObjectClass(void)
 	TagPtrTracker.Delete(this);
 
 	Next = NULL;
-	IsActive = false;
+	Flags.Set<false>(ObjectFlags::IsActive);
 }
 
 
@@ -274,20 +267,21 @@ void ObjectClass::AI(void)
 	/*
 	**	Falling logic is handled here.
 	*/
-	if (IsFalling) {
+
+	if (Flags.Has(ObjectFlags::IsFalling)) {
 		LayerType layer = In_Which_Layer();
 
 		Height += Riser.Z;
 		if (HeightAGL <= 0) {
 			HeightAGL = 0;
-			IsFalling = false;
+			Flags.Set<false>(ObjectFlags::IsFalling);
 			Per_Cell_Process(PCP_END);
 
 			Shorten_Attached_Anims(this);
 		}
 
-		if (!IsInLimbo) {
-			if (IsAnimAttached) {
+		if (!Flags.Has(ObjectFlags::IsInLimbo)) {
+			if (Flags.Has(ObjectFlags::IsAnimAttached)) {
 				Riser.Z -= 1;
 				Riser.Z = std::max<int>(Riser.Z, PARACHUTE_MAX_FALL_RATE);
 			} else {
@@ -299,10 +293,11 @@ void ObjectClass::AI(void)
 				Map.Submit(this);
 			}
 
-			if (!IsFalling) {
-				if (IsToExplode && Strength > 0) {
-					int damage = Strength;
-					Take_Damage(damage, 0, Rule->C4Warhead, NULL, true, true);
+			if (!Flags.Has(ObjectFlags::IsFalling)) {
+				if (auto str = g_EntityReg->Get<HealthComponent>(EObject)) {
+					if (Flags.Has(ObjectFlags::IsToExplode) && str->Strength > 0) {
+						HealthComponent::Kill_Selector(this);
+					}
 				}
 
 				if (RTTI == RTTI_ANIM) {
@@ -334,12 +329,12 @@ void ObjectClass::Fall_From_Height(void)
 {
 	assert(this != NULL);
 
-	IsFalling = true;
-	IsToExplode = true;
+	Flags.Set<true>(ObjectFlags::IsFalling);
+	Flags.Set<true>(ObjectFlags::IsToExplode);
 
 	Mark(MARK_UP);
 	Map.Remove(this);
-	IsOnBridge = false;
+	Flags.Set<false>(ObjectFlags::IsOnBridge);
 	Map.Submit(this);
 	Mark(MARK_DOWN);
 
@@ -992,11 +987,11 @@ void ObjectClass::Unselect(void)
 {
 	assert(this != NULL);
 
-	if (IsSelected) {
+	if (Flags.Has(ObjectFlags::IsSelected)) {
 
 		CurrentObject.Delete(this);
 
-		IsSelected = false;
+		Flags.Set<false>(ObjectFlags::IsSelected);
 
 		if (Map.Object_To_Follow() == this) {
 			Map.Set_To_Follow(NULL);
@@ -1027,7 +1022,9 @@ bool ObjectClass::Select(void)
 {
 	assert(this != NULL);
 
-	if (!Debug_Map && (IsInLimbo || IsSelected || !Class_Of()->IsSelectable)) {
+	if (!Debug_Map && (Flags.Has(ObjectFlags::IsInLimbo)
+		|| Flags.Has(ObjectFlags::IsSelected)
+		|| !Class_Of()->IsSelectable)) {
 		return(false);
 	}
 
@@ -1061,7 +1058,7 @@ bool ObjectClass::Select(void)
 		CurrentObject.Add(this);
 	}
 
-	IsSelected = true;
+	Flags.Set<true>(ObjectFlags::IsSelected);
 
 	return(true);
 }
@@ -1168,8 +1165,8 @@ bool ObjectClass::Render(Rect & cliprect, bool forced, bool extras_only) const
 
 	Point2D point;
 
-	if (Debug_Map || !MainWindow || (forced || IsToDisplay) && !IsInLimbo) {
-		IsToDisplay = false;
+	if (Debug_Map || !MainWindow || (forced || Flags.Has(ObjectFlags::IsToDisplay)) && !Flags.Has(ObjectFlags::IsInLimbo)) {
+		Flags.Set<false>(ObjectFlags::IsToDisplay);
 
 		if (TacticalMap->Coord_To_Pixel(Render_Coord(), point) || RTTI == RTTI_PARTICLESYSTEM) {
 
@@ -1224,14 +1221,14 @@ void ObjectClass::Debug_Dump(MonoClass * mono) const
 	}
 	mono->Set_Cursor(34, 1);mono->Printf("%3d", Strength);
 
-	mono->Fill_Attrib(1, 13, 12, 1, IsDown ? MonoClass::INVERSE : MonoClass::NORMAL);
+	mono->Fill_Attrib(1, 13, 12, 1, Flags.Has(ObjectFlags::IsDown) ? MonoClass::INVERSE : MonoClass::NORMAL);
 	mono->Fill_Attrib(1, 14, 12, 1, IsToDamage ? MonoClass::INVERSE : MonoClass::NORMAL);
-	mono->Fill_Attrib(1, 15, 12, 1, IsToDisplay ? MonoClass::INVERSE : MonoClass::NORMAL);
-	mono->Fill_Attrib(1, 16, 12, 1, IsInLimbo ? MonoClass::INVERSE : MonoClass::NORMAL);
-	mono->Fill_Attrib(1, 17, 12, 1, IsSelected ? MonoClass::INVERSE : MonoClass::NORMAL);
-	mono->Fill_Attrib(14, 13, 12, 1, IsAnimAttached ? MonoClass::INVERSE : MonoClass::NORMAL);
+	mono->Fill_Attrib(1, 15, 12, 1, Flags.Has(ObjectFlags::IsToDisplay) ? MonoClass::INVERSE : MonoClass::NORMAL);
+	mono->Fill_Attrib(1, 16, 12, 1, Flags.Has(ObjectFlags::IsInLimbo) ? MonoClass::INVERSE : MonoClass::NORMAL);
+	mono->Fill_Attrib(1, 17, 12, 1, Flags.Has(ObjectFlags::IsSelected) ? MonoClass::INVERSE : MonoClass::NORMAL);
+	mono->Fill_Attrib(14, 13, 12, 1, Flags.Has(ObjectFlags::IsAnimAttached) ? MonoClass::INVERSE : MonoClass::NORMAL);
 	mono->Set_Cursor(23, 14);mono->Printf("%d", Riser);
-	mono->Fill_Attrib(14, 12, 14, 1, IsFalling ? MonoClass::INVERSE : MonoClass::NORMAL);
+	mono->Fill_Attrib(14, 12, 14, 1, Flags.Has(ObjectFlags::IsFalling) ? MonoClass::INVERSE : MonoClass::NORMAL);
 
 	BASECLASS::Debug_Dump(mono);
 }
@@ -1263,8 +1260,8 @@ void ObjectClass::Mark_For_Redraw(void)
 {
 	assert(this != NULL);
 
-	if (!IsToDisplay) {
-		IsToDisplay = true;
+	if (!Flags.Has(ObjectFlags::IsToDisplay)) {
+		Flags.Set<true>(ObjectFlags::IsToDisplay);
 
 		/*
 		**	This tells the map rendering logic to "go through the motions" and call the
@@ -1296,7 +1293,7 @@ bool ObjectClass::Limbo(void)
 {
 	assert(this != NULL);
 
-	if (GameActive && !IsInLimbo) {
+	if (GameActive && !Flags.Has(ObjectFlags::IsInLimbo)) {
 
 		Unselect();
 
@@ -1332,8 +1329,8 @@ bool ObjectClass::Limbo(void)
 		}
 
 		Hidden();
-		IsInLimbo = true;
-		IsToDisplay = false;
+		Flags.Set<true>(ObjectFlags::IsInLimbo);
+		Flags.Set<false>(ObjectFlags::IsToDisplay);
 		return(true);
 	}
 	return(false);
@@ -1363,10 +1360,10 @@ bool ObjectClass::Unlimbo(Coord const & coord, Dir256 )
 {
 	assert(this != NULL);
 
-	if (GameActive && IsInLimbo && !IsDown) {
+	if (GameActive && Flags.Has(ObjectFlags::IsInLimbo) && !Flags.Has(ObjectFlags::IsDown)) {
 		if (ScenarioInit || Can_Enter_Cell(&Map[coord], FACING_NONE, -1, NULL, false) == MOVE_OK) {
-			IsInLimbo = false;
-			IsToDisplay = false;
+			Flags.Set<false>(ObjectFlags::IsInLimbo);
+			Flags.Set<false>(ObjectFlags::IsToDisplay);
 
 			ObjectTypeClass const * objclass = Class_Of();
 			Coord ucoord = coord;
@@ -1376,7 +1373,7 @@ bool ObjectClass::Unlimbo(Coord const & coord, Dir256 )
 			PositionCoord = ucoord;
 
 			if (Mark(MARK_DOWN)) {
-				if (IsActive) {
+				if (Flags.Has(ObjectFlags::IsActive)) {
 
 					/*
 					**	Add the object to the appropriate map layer. This layer is used
@@ -1423,7 +1420,7 @@ bool ObjectClass::Unlimbo(Coord const & coord, Dir256 )
 				}
 				return(true);
 			} else {
-				IsInLimbo = true;
+				Flags.Set<true>(ObjectFlags::IsInLimbo);
 			}
 		}
 	}
@@ -1564,46 +1561,13 @@ RadioMessageType ObjectClass::Receive_Message(RadioClass *, RadioMessageType mes
 }
 
 
-/***********************************************************************************************
- * ObjectClass::Take_Damage -- Applies damage to the object.                                   *
- *                                                                                             *
- *    This routine applies damage to the object according to the damage parameters. It handles *
- *    reducing the strength of the object and also returns the result of that damage. The      *
- *    result value can be examined to determine if the object was destroyed, greatly damaged,  *
- *    or other results.                                                                        *
- *                                                                                             *
- * INPUT:   damage   -- Reference to the damage number to apply. This number will be adjusted  *
- *                      according to defensive armor and distance. Examine this value after    *
- *                      the call to determine the actual amount of damage applied.             *
- *                                                                                             *
- *          distance -- The distance (in leptons) from the center of the damage causing        *
- *                      explosion to the object itself.                                        *
- *                                                                                             *
- *          warhead  -- The warhead type that is causing the damage.                           *
- *                                                                                             *
- *          source   -- The perpetrator of this damage.                                        *
- *                                                                                             *
- *          forced   -- Is the damage forced upon the object regardless of whether it          *
- *                      is normally immune?                                                    *
- *                                                                                             *
- * OUTPUT:  Returns the ResultType that indicates what the affect of the damage was.           *
- *                                                                                             *
- * WARNINGS:   none                                                                            *
- *                                                                                             *
- * HISTORY:                                                                                    *
- *   11/29/1994 JLB : Created.                                                                 *
- *   12/27/1994 JLB : Trigger event processing for attacked or destroyed.                      *
- *   01/01/1995 JLB : Reduces damage greatly depending on range.                               *
- *=============================================================================================*/
-ResultType ObjectClass::Take_Damage(int & damage, int distance, WarheadTypeClass const * warhead, TechnoClass * source, bool forced, bool)
-{
-	assert(this != NULL);
-
+ResultType HealthComponent::Take_Damage(ObjectClass * pObject, HealthComponent * pHealth, int & damage, int distance, WarheadTypeClass const * warhead, TechnoClass * source, bool forced, bool no_crew) {
 	ResultType result = RESULT_NONE;
-	int oldstrength = Strength;
 
-	if (oldstrength > 0 && damage != 0 && (forced || !Class_Of()->IsImmune)) {
-		int maxstrength = Class_Of()->MaxStrength;
+	int oldstrength = pHealth->Strength;
+
+	if (oldstrength > 0 && damage != 0 && (forced || !pObject->Class_Of()->IsImmune)) {
+		int maxstrength = pObject->Class_Of()->MaxStrength;
 
 		/*
 		**	Modify damage based on the warhead type and the armor of the object. This results
@@ -1611,24 +1575,24 @@ ResultType ObjectClass::Take_Damage(int & damage, int distance, WarheadTypeClass
 		**	it's forced damage, in which case we want full damage.
 		*/
 		if (!forced) {
-			damage = Modify_Damage(damage, warhead, Class_Of()->Armor, distance);
+			damage = Modify_Damage(damage, warhead, pObject->Class_Of()->Armor, distance);
 		}
-		if (damage == 0) return(RESULT_NONE);
+		if (damage == 0) return (RESULT_NONE);
 
 		/*
 		**	Are we healing/repairing?  If so, add strength, but in
 		**	any case, return that no damage was done.
 		*/
 		if (damage < 0) {
-			int oldstrength = Strength;
-			Strength -= damage;
-			if (Strength > maxstrength) {
-				Strength = maxstrength;
+			int oldstrength = pHealth->Strength;
+			pHealth->Strength -= damage;
+			if (pHealth->Strength > maxstrength) {
+				pHealth->Strength = maxstrength;
 			}
-			if (oldstrength != Strength) {
-				Clicked_As_Target(7);
+			if (oldstrength != pHealth->Strength) {
+				pObject->Clicked_As_Target(7);
 			}
-			return(RESULT_NONE);
+			return (RESULT_NONE);
 		}
 
 		/*
@@ -1642,7 +1606,7 @@ ResultType ObjectClass::Take_Damage(int & damage, int distance, WarheadTypeClass
 		*/
 		if (oldstrength > damage) {
 
-			if (oldstrength >= (maxstrength >> 1) && (oldstrength-damage) < (maxstrength >> 1)) {
+			if (oldstrength >= (maxstrength >> 1) && (oldstrength - damage) < (maxstrength >> 1)) {
 				result = RESULT_HALF;
 			}
 		} else {
@@ -1662,94 +1626,94 @@ ResultType ObjectClass::Take_Damage(int & damage, int distance, WarheadTypeClass
 		/*
 		**	Apply the damage to the object.
 		*/
-		Strength = oldstrength - damage;
+		pHealth->Strength = oldstrength - damage;
 
-		if (Strength <= 0 && RTTI == RTTI_INFANTRY && !forced) {
-			InfantryClass * inf = (InfantryClass*)this;
+		if (pHealth->Strength <= 0 && pObject->RTTI == RTTI_INFANTRY && !forced) {
+			InfantryClass * inf = (InfantryClass *)pObject;
 			if (inf->Class->IsCyborg && !inf->IsProne) {
-				new AnimClass(Rule->InfantryExplode, Get_Coord());
+				new AnimClass(Rule->InfantryExplode, pObject->Get_Coord());
 				int strength = inf->Class->MaxStrength;
 				strength *= 0.25;
-				Strength = strength;
-				if (strength <= 1)	{
+				pHealth->Strength = strength;
+				if (strength <= 1) {
 					strength = 1;
 				}
-				Strength = strength;
+				pHealth->Strength = strength;
 				inf->IsProne = true;
 				inf->Do_Action(DO_CRAWL, true);
 				result = RESULT_MAJOR;
 			}
 		}
 
-		int pretag_strength = Strength;
+		int pretag_strength = pHealth->Strength;
 
 		/*
 		**	Handle any trigger event associated with this object.
 		*/
 		if (result == RESULT_HALF) {
-			if (source && Tag != NULL) Tag->Spring(TEVENT_ENTER_YELLOW, this);
+			if (source && pObject->Tag != NULL) pObject->Tag->Spring(TEVENT_ENTER_YELLOW, pObject);
 
-			if (IsActive) {
-				if (Tag != NULL) Tag->Spring(TEVENT_ENTER_YELLOW_ANY, this);
+			if (pObject->Flags.Has(ObjectFlags::IsActive)) {
+				if (pObject->Tag != NULL) pObject->Tag->Spring(TEVENT_ENTER_YELLOW_ANY, pObject);
 			} else {
-				return(RESULT_ALREADY_DESTROYED);
+				return (RESULT_ALREADY_DESTROYED);
 			}
 		}
 
-		if (IsActive) {
+		if (pObject->Flags.Has(ObjectFlags::IsActive)) {
 			if (result == RESULT_MAJOR) {
-				if (source && Tag != NULL) Tag->Spring(TEVENT_ENTER_RED, this);
+				if (source && pObject->Tag != NULL) pObject->Tag->Spring(TEVENT_ENTER_RED, pObject);
 
-				if (IsActive) {
-					if (Tag != NULL) Tag->Spring(TEVENT_ENTER_RED_ANY, this);
+				if (pObject->Flags.Has(ObjectFlags::IsActive)) {
+					if (pObject->Tag != NULL) pObject->Tag->Spring(TEVENT_ENTER_RED_ANY, pObject);
 				} else {
-					return(RESULT_ALREADY_DESTROYED);
+					return (RESULT_ALREADY_DESTROYED);
 				}
 			}
 		}
 
-		if (IsActive) {
-			if (Strength != oldstrength && Class_Of() != NULL && oldstrength == Class_Of()->MaxStrength) {
-				if (source && Tag != NULL) Tag->Spring(TEVENT_FIRST_DAMAGED, this);
-				if (Tag != NULL && IsActive) Tag->Spring(TEVENT_FIRST_DAMAGED_ANY, this);
+		if (pObject->Flags.Has(ObjectFlags::IsActive)) {
+			if (pHealth->Strength != oldstrength && pObject->Class_Of() != NULL && oldstrength == pObject->Class_Of()->MaxStrength) {
+				if (source && pObject->Tag != NULL) pObject->Tag->Spring(TEVENT_FIRST_DAMAGED, pObject);
+				if (pObject->Tag != NULL && pObject->Flags.Has(ObjectFlags::IsActive)) pObject->Tag->Spring(TEVENT_FIRST_DAMAGED_ANY, pObject);
 
-				if (Tag != NULL) {
-					if (IsActive) {
-						if (source) Tag->Spring(TEVENT_FIRST_DAMAGED_ANY, this, CELL_NONE, false, source);
+				if (pObject->Tag != NULL) {
+					if (pObject->Flags.Has(ObjectFlags::IsActive)) {
+						if (source) pObject->Tag->Spring(TEVENT_FIRST_DAMAGED_ANY, pObject, CELL_NONE, false, source);
 					} else {
-						return(RESULT_ALREADY_DESTROYED);
+						return (RESULT_ALREADY_DESTROYED);
 					}
 				}
 			}
 		} else {
-			return(RESULT_ALREADY_DESTROYED);
+			return (RESULT_ALREADY_DESTROYED);
 		}
 
-		if (IsActive && (pretag_strength <= 0 || Strength > 0)) {
+		if (pObject->Flags.Has(ObjectFlags::IsActive) && (pretag_strength <= 0 || pHealth->Strength > 0)) {
 
 			/*
 			**	Check to see if the object is majorly damaged or destroyed.
 			*/
-			if (IsActive) {
-				if (Strength == 0) {
-					Record_The_Kill(source);
+			if (pObject->Flags.Has(ObjectFlags::IsActive)) {
+				if (pHealth->Strength == 0) {
+					pObject->Record_The_Kill(source);
 					result = RESULT_DESTROYED;
-					Detach_All(true);
+					pObject->Detach_All(true);
 				}
 			}
 
-			if (IsActive) {
+			if (pObject->Flags.Has(ObjectFlags::IsActive)) {
 				if (source) {
-					if (Tag && result != RESULT_DESTROYED) {
-						Tag->Spring(TEVENT_ATTACKED, this, CELL_NONE, 0, source);
+					if (pObject->Tag && result != RESULT_DESTROYED) {
+						pObject->Tag->Spring(TEVENT_ATTACKED, pObject, CELL_NONE, 0, source);
 					}
 				}
 			}
 
-			if (IsActive) {
+			if (pObject->Flags.Has(ObjectFlags::IsActive)) {
 				if (source) {
-					if (Tag && result != RESULT_DESTROYED) {
-						Tag->Spring(TEVENT_ATTACKED_BY, this, CELL_NONE, 0, source);
+					if (pObject->Tag && result != RESULT_DESTROYED) {
+						pObject->Tag->Spring(TEVENT_ATTACKED_BY, pObject, CELL_NONE, 0, source);
 					}
 				}
 			}
@@ -1758,20 +1722,74 @@ ResultType ObjectClass::Take_Damage(int & damage, int distance, WarheadTypeClass
 			**	If any damage was assessed and this object is selected, then flag
 			**	the object to be redrawn so that the health bar will be updated.
 			*/
-			if (IsActive) {
-				if (result != RESULT_NONE && IsSelected) {
-					Mark(MARK_CHANGE);
+			if (pObject->Flags.Has(ObjectFlags::IsActive)) {
+				if (result != RESULT_NONE && pObject->Flags.Has(ObjectFlags::IsSelected)) {
+					pObject->Mark(MARK_CHANGE);
 				}
 			}
 		} else {
-			return(RESULT_ALREADY_DESTROYED);
+			return (RESULT_ALREADY_DESTROYED);
 		}
 	}
 
 	/*
 	**	Return with the result of the damage taken.
 	*/
-	return(result);
+	return (result);
+}
+
+// ----------------------------------------------------------------
+// Dispatch only. Caller has already done the lookup.
+ResultType HealthComponent::Dispatch_Take_Damage(ObjectClass * pObject, HealthComponent * str, int & damage, int distance, WarheadTypeClass const * warhead, TechnoClass * source, bool forced, bool no_crew)
+{
+	switch (pObject->RTTI) {
+	case RTTI_AIRCRAFT:
+		return Take_Damage((AircraftClass *)pObject, str, damage, distance, warhead, source, forced, no_crew);
+	case RTTI_BUILDING:
+		return Take_Damage((BuildingClass *)pObject, str, damage, distance, warhead, source, forced, no_crew);
+	case RTTI_INFANTRY:
+		return Take_Damage((InfantryClass *)pObject, str, damage, distance, warhead, source, forced, no_crew);
+	case RTTI_UNIT:
+		return Take_Damage((UnitClass *)pObject, str, damage, distance, warhead, source, forced, no_crew);
+	case RTTI_VEINHOLEMONSTER:
+		return Take_Damage((VeinholeMonsterClass *)pObject, str, damage, distance, warhead, source, forced, no_crew);
+	case RTTI_TERRAIN:
+		return Take_Damage((TerrainClass *)pObject, str, damage, distance, warhead, source, forced, no_crew);
+	default:
+		return Take_Damage(pObject, str, damage, distance, warhead, source, forced, no_crew);
+	}
+}
+
+// ----------------------------------------------------------------
+// Kills the object using its own current health. Single lookup.
+template<bool applyCombatLighning>
+ResultType HealthComponent::Kill_Selector(ObjectClass * pObject, TechnoClass * source, bool no_crew)
+{
+	assert(pObject != NULL);
+
+	HealthComponent * str = g_EntityReg->Get<HealthComponent>(pObject->EObject);
+	if (!str || str->Strength <= 0) {
+		return RESULT_NONE; // no health, or already dying
+	}
+
+	if constexpr (applyCombatLighning) Combat_Lighting(pObject->Center_Coord(), str->Strength, Rule->C4Warhead, false);
+
+	int damage = str->Strength; // local copy: Take_Damage may modify it
+	return Dispatch_Take_Damage(pObject, str, damage, 0, Rule->C4Warhead, source, true, no_crew);
+}
+template ResultType HealthComponent::Kill_Selector<true>(ObjectClass * pObject, TechnoClass * source, bool no_crew);
+template ResultType HealthComponent::Kill_Selector<false>(ObjectClass * pObject, TechnoClass * source, bool no_crew);
+
+ResultType HealthComponent::Take_Damage_Selector(ObjectClass * pObject, int & damage, int distance, WarheadTypeClass const * warhead, TechnoClass * source, bool forced, bool no_crew)
+{
+	assert(pObject != NULL);
+
+	ResultType result = RESULT_NONE;
+	auto str = g_EntityReg->Get<HealthComponent>(pObject->EObject);
+
+	if (!str) return ResultType::RESULT_NONE;
+
+	return Dispatch_Take_Damage(pObject, str, damage, distance, warhead, source, forced, no_crew);
 }
 
 
@@ -1779,7 +1797,7 @@ ResultType ObjectClass::Take_Damage(int & damage, int distance, WarheadTypeClass
  * ObjectClass::Mark -- Handles basic marking logic.                                           *
  *                                                                                             *
  *    This routine handles the base logic for marking an object up or down on the map. It      *
- *    manages the IsDown flag as well as flagging the object to be redrawn if necessary.       *
+ *    manages the Flags.Has(ObjectFlags::IsDown) flag as well as flagging the object to be redrawn if necessary.       *
  *    Whenever an object is to be marked, it should call this base class function first. If    *
  *    this function returns true, then the higher level function should proceed with its own   *
  *    logic.                                                                                   *
@@ -1798,7 +1816,7 @@ bool ObjectClass::Mark(MarkType mark)
 {
 	assert(this != NULL);
 
-	if (!IsInLimbo) {
+	if (!Flags.Has(ObjectFlags::IsInLimbo)) {
 
 		/*
 		**	A mark for change is always successful UNLESS the object
@@ -1806,8 +1824,8 @@ bool ObjectClass::Mark(MarkType mark)
 		**	this game frame.
 		*/
 		if (mark == MARK_CHANGE) {
-			if (IsToDisplay) return(false);
-			if (IsDown) {
+			if (Flags.Has(ObjectFlags::IsToDisplay)) return(false);
+			if (Flags.Has(ObjectFlags::IsDown)) {
 				Mark_For_Redraw();
 				return(true);
 			}
@@ -1836,8 +1854,8 @@ bool ObjectClass::Mark(MarkType mark)
 		**	Marking down is only successful if the object isn't already
 		**	placed down.
 		*/
-		if ((mark == MARK_DOWN || mark == MARK_DOWN_FORCED) && !IsDown) {
-			IsDown = true;
+		if ((mark == MARK_DOWN || mark == MARK_DOWN_FORCED) && !Flags.Has(ObjectFlags::IsDown)) {
+			Flags.Set<true>(ObjectFlags::IsDown);
 			Mark_For_Redraw();
 			return(true);
 		}
@@ -1846,8 +1864,8 @@ bool ObjectClass::Mark(MarkType mark)
 		**	Lifting up is only successful if the object isn't already
 		**	lifted up from the map.
 		*/
-		if (mark == MARK_UP && IsDown) {
-			IsDown = false;
+		if (mark == MARK_UP && Flags.Has(ObjectFlags::IsDown)) {
+			Flags.Set<false>(ObjectFlags::IsDown);
 			return(true);
 		}
 	}
@@ -1898,7 +1916,7 @@ bool ObjectClass::Paradrop(Coord const & coord)
 {
 	assert(this != NULL);
 
-	IsFalling = true;
+	Flags.Set<true>(ObjectFlags::IsFalling);
 	if (Unlimbo(coord, DIR_S)) {
 		AnimClass * anim = NULL;
 
@@ -2002,8 +2020,9 @@ BuildingClass * ObjectClass::Who_Can_Build_Me(bool intheory, bool legal) const
 double ObjectClass::Get_Health_Ratio(void) const
 {
 	assert(this != NULL);
+	auto str = g_EntityReg->Get<HealthComponent>(EObject);
 
-	return((double)Strength / Class_Of()->MaxStrength);
+	return ((double)str->Strength / Class_Of()->MaxStrength);
 }
 
 
@@ -2016,12 +2035,13 @@ double ObjectClass::Get_Health_Ratio(void) const
 void ObjectClass::Set_Health_Ratio(double health)
 {
 	assert(this != NULL);
+	auto str = g_EntityReg->Get<HealthComponent>(EObject);
 
 	if (health > 0) {
-		Strength = (int)(Class_Of()->MaxStrength * health);
-		if (Strength == 0) Strength = 1;
+		str->Strength = (int)(Class_Of()->MaxStrength * health);
+		if (str->Strength == 0) str->Strength = 1;
 	} else {
-		Strength = 0;
+		str->Strength = 0;
 	}
 }
 
@@ -2035,22 +2055,11 @@ void ObjectClass::Serialize(SaveStreamClass & stream)
 	BASECLASS::Serialize(stream);
 
 	stream.Serialize(Riser);
+	stream.Serialize(Position);
 	stream.Serialize(Next);
 	stream.Serialize(Tag);
-	stream.Serialize(Strength);
-	stream.Serialize(IsDown);
-	stream.Serialize(IsToDamage);
-	stream.Serialize(IsToDisplay);
-	stream.Serialize(IsInLimbo);
-	stream.Serialize(IsSelected);
-	stream.Serialize(IsAnimAttached);
-	stream.Serialize(IsOnBridge);
-	stream.Serialize(IsFalling);
-	stream.Serialize(IsToExplode);
-	stream.Serialize(IsActive);
 	stream.Serialize(Layer);
-	stream.Serialize(IsSubmittedToLayer);
-	stream.Serialize(Position);
+	//Flags
 }
 
 
@@ -2065,7 +2074,7 @@ int ObjectClass::Get_Cell_Height(void) const
 	assert(this != NULL);
 
 	CellClass *cell = Get_Cell_Ptr();
-	return(cell->Height + (IsOnBridge ? BRIDGE_CELL_HEIGHT : 0));
+	return(cell->Height + (Flags.Has(ObjectFlags::IsOnBridge) ? BRIDGE_CELL_HEIGHT : 0));
 }
 
 
@@ -2092,7 +2101,7 @@ int ObjectClass::Get_Height_AGL(void) const
 	assert(this != NULL);
 
 	int height = Position.Z - Map.Get_Height_GL(PositionCoord);
-	if (IsOnBridge) {
+	if (Flags.Has(ObjectFlags::IsOnBridge)) {
 		height -= BRIDGE_LEPTON_HEIGHT;
 	}
 	return(height);
@@ -2111,10 +2120,10 @@ void ObjectClass::Set_Height_AGL(int height)
 {
 	assert(this != NULL);
 
-	if (IsOnBridge) {
+	if (Flags.Has(ObjectFlags::IsOnBridge)) {
 		height += BRIDGE_LEPTON_HEIGHT;
 	}
-	if (IsDown) {
+	if (Flags.Has(ObjectFlags::IsDown)) {
 		Mark(MARK_UP);
 		Position.Z = height + Map.Get_Height_GL(PositionCoord);
 		Mark(MARK_DOWN);
@@ -2135,7 +2144,7 @@ void ObjectClass::Set_Height(int z)
 {
 	assert(this != NULL);
 
-	if (IsDown) {
+	if (Flags.Has(ObjectFlags::IsDown)) {
 		Mark(MARK_UP);
 		Position.Z = z;
 		Mark(MARK_DOWN);
@@ -2238,17 +2247,7 @@ void ObjectClass::Compute_CRC(CRCEngine & crc) const
 	}
 	// A tag is never given an ID, so its type's heap position is hashed, or -1 for none.
 	crc(Tag != NULL ? Tag->Class->Fetch_Heap_ID() : -1);
-	crc(Strength);
-	crc(IsDown);
-	crc(IsToDamage);
-	crc(IsInLimbo);
-	crc(IsAnimAttached);
-	crc(IsOnBridge);
-	crc(IsFalling);
-	crc(IsToExplode);
-	crc(IsActive);
 	crc((int)Layer);
-	crc(IsSubmittedToLayer);
 	crc(Position.X);
 	crc(Position.Y);
 	crc(Position.Z);
@@ -2417,7 +2416,7 @@ void ObjectClass::Delete_Me(void)
 
 	Detach_This_From_All(this);
 	Limbo();
-	IsActive = false;
+	Flags.Set<false>(ObjectFlags::IsActive);
 	ObjectsToDelete.Add(this);
 }
 
@@ -2430,7 +2429,7 @@ void ObjectClass::Delete_Me(void)
 /// <returns>bool; Is the object no longer active?</returns>
 bool ObjectClass::Is_Inactive(void) const
 {
-	return(IsActive==false);
+	return(Flags.Has(ObjectFlags::IsActive)==false);
 }
 
 
@@ -2591,7 +2590,7 @@ bool ObjectClass::Is_Moving_Onto_Bridge(void) const
 {
 	assert(this != NULL);
 
-	bool bridge = IsOnBridge;
+	bool bridge = Flags.Has(ObjectFlags::IsOnBridge);
 
 	Coord destination = Destination_Coord();
 	int dest_height = Map.Get_Height_GL(destination);
@@ -2601,7 +2600,7 @@ bool ObjectClass::Is_Moving_Onto_Bridge(void) const
 	 * We're not on a bridge, but the destination contains a bridge and is
 	 * lower than our GL - so we're going onto a bridge.
 	 */
-	if (!IsOnBridge) {
+	if (!Flags.Has(ObjectFlags::IsOnBridge)) {
 		if (current_height - dest_height > 3 * LEVEL_LEPTON_H) {
 			if (Map[destination].IsUnderBridge) {
 				return(true);
@@ -2613,7 +2612,7 @@ bool ObjectClass::Is_Moving_Onto_Bridge(void) const
 	 * We are currently on a bridge, but the destination is higher than our GL
 	 * so we're going off a bridge.
 	 */
-	if (IsOnBridge) {
+	if (Flags.Has(ObjectFlags::IsOnBridge)) {
 		if (dest_height - current_height > 3 * LEVEL_LEPTON_H) {
 			return(false);
 		}
@@ -2649,7 +2648,7 @@ bool ObjectClass::On_Ground(void) const
 {
 	assert(this != NULL);
 
-	if (IsDown && HeightAGL < LEVEL_LEPTON_H) {
+	if (Flags.Has(ObjectFlags::IsDown) && HeightAGL < LEVEL_LEPTON_H) {
 		return(true);
 	}
 	return(false);
@@ -2667,7 +2666,7 @@ bool ObjectClass::In_Air(void) const
 {
 	assert(this != NULL);
 
-	if (IsDown && HeightAGL >= LEVEL_LEPTON_H) {
+	if (Flags.Has(ObjectFlags::IsDown) && HeightAGL >= LEVEL_LEPTON_H) {
 		return(true);
 	}
 	return(false);
@@ -2684,7 +2683,7 @@ TargetKindType ObjectClass::Target_Kind(void) const
 	if (In_Air()) {
 		return(TARGET_KIND_AIR);
 	}
-	if (IsOnBridge) {
+	if (Flags.Has(ObjectFlags::IsOnBridge)) {
 		return(TARGET_KIND_LAND);
 	}
 	return(Map[Center_Coord()].Target_Kind());

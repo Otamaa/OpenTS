@@ -848,7 +848,7 @@ bool EventClass::Is_Admitted(void) const
 	SubjectRule rule = SubjectRule::NONE;
 	TechnoClass * subject = Subject(rule);
 	if (rule != SubjectRule::NONE) {
-		if (subject == NULL || !subject->IsActive || subject->Strength <= 0) {
+		if (subject == NULL || !subject->Flags.Has(ObjectFlags::IsActive) || g_EntityReg->Get<HealthComponent>(subject->EObject)->Strength <= 0) {
 			return(false);
 		}
 		HouseClass const * owner = subject->House;
@@ -912,7 +912,7 @@ TechnoClass * EventClass::Subject(SubjectRule & rule) const
 void EventClass::Execute_POWER(void)
 {
 	BuildingClass * building = Data.Target.Whom.As_Building();
-	if (building == NULL || !building->IsActive || building->IsInLimbo || building->Class->IsFirestormWall) {
+	if (building == NULL || !building->Flags.Has(ObjectFlags::IsActive) || building->Flags.Has(ObjectFlags::IsInLimbo) || building->Class->IsFirestormWall) {
 		return;
 	}
 	if (Session.Is_Network_Game() && !building->Can_Toggle_Power()) {
@@ -930,7 +930,7 @@ void EventClass::Execute_POWER(void)
 void EventClass::Execute_ARCHIVE(void)
 {
 	TechnoClass * techno = Data.NavCom.Whom.As_Techno();
-	if (techno && techno->IsActive) {
+	if (techno && techno->Flags.Has(ObjectFlags::IsActive)) {
 		techno->ArchiveTarget = Data.NavCom.Where.As_Abstract();
 	}
 }
@@ -983,7 +983,7 @@ void EventClass::Execute_SPECIAL(void)
 void EventClass::Execute_REPAIR(void)
 {
 	TechnoClass * techno = Data.Target.Whom.As_Techno();
-	if (techno == NULL || !techno->IsActive) {
+	if (techno == NULL || !techno->Flags.Has(ObjectFlags::IsActive)) {
 		return;
 	}
 	// Stopping a repair that is under way is always allowed.
@@ -998,7 +998,7 @@ void EventClass::Execute_REPAIR(void)
 void EventClass::Execute_SELL(void)
 {
 	TechnoClass * techno = Data.Target.Whom.As_Techno();
-	if (techno == NULL || !techno->IsActive || techno->House->HeapID != ID) {
+	if (techno == NULL || !techno->Flags.Has(ObjectFlags::IsActive) || techno->House->HeapID != ID) {
 		return;
 	}
 
@@ -1017,7 +1017,7 @@ void EventClass::Execute_SELL(void)
 void EventClass::Execute_UNDEPLOY(void)
 {
 	TechnoClass * techno = Data.Target.Whom.As_Techno();
-	if (techno == NULL || !techno->IsActive || techno->RTTI != RTTI_BUILDING) {
+	if (techno == NULL || !techno->Flags.Has(ObjectFlags::IsActive) || techno->RTTI != RTTI_BUILDING) {
 		return;
 	}
 
@@ -1193,7 +1193,7 @@ void EventClass::Execute_ABANDON_COUNT(void)
 void EventClass::Execute_PRIMARY(void)
 {
 	BuildingClass * building = Data.Target.Whom.As_Building();
-	if (building && building->IsActive) {
+	if (building && building->Flags.Has(ObjectFlags::IsActive)) {
 		building->Toggle_Primary();
 	}
 }
@@ -1224,7 +1224,7 @@ void EventClass::Execute_MEGAMISSION(void)
 	}
 
 	TechnoClass * techno = Data.MegaMission.Whom.As_Techno();
-	if (techno == NULL || !techno->IsActive || techno->Strength <= 0 || techno->IsInLimbo) {
+	if (techno == NULL || !techno->Flags.Has(ObjectFlags::IsActive) || g_EntityReg->Get<HealthComponent>(techno->EObject)->Strength <= 0 || techno->Flags.Has(ObjectFlags::IsInLimbo)) {
 		return;
 	}
 
@@ -1235,7 +1235,7 @@ void EventClass::Execute_MEGAMISSION(void)
 	ObjectClass * object = NULL;
 	if (Data.MegaMission.Target.Is_Valid()) {
 		object = Data.MegaMission.Target.As_Object();
-		if (object != NULL && (!object->IsActive || object->Strength == 0 || object->IsInLimbo)) {
+		if (object != NULL && (!object->Flags.Has(ObjectFlags::IsActive) || g_EntityReg->Get<HealthComponent>(object->EObject)->Strength == 0 || object->Flags.Has(ObjectFlags::IsInLimbo))) {
 			return;
 		}
 	}
@@ -1246,7 +1246,7 @@ void EventClass::Execute_MEGAMISSION(void)
 	*/
 	if (Data.MegaMission.Destination.Is_Valid()) {
 		object = Data.MegaMission.Destination.As_Object();
-		if (object != NULL && (!object->IsActive || object->Strength == 0 || object->IsInLimbo)) {
+		if (object != NULL && (!object->Flags.Has(ObjectFlags::IsActive) || g_EntityReg->Get<HealthComponent>(object->EObject)->Strength == 0 || object->Flags.Has(ObjectFlags::IsInLimbo))) {
 			return;
 		}
 	}
@@ -1265,7 +1265,7 @@ void EventClass::Execute_MEGAMISSION(void)
 		techno->Transmit_Message(RADIO_OVER_OUT);
 	} else {
 		TechnoClass * radio = techno->Contact_With_Whom();
-		if (radio != NULL && radio->IsActive) {
+		if (radio != NULL && radio->Flags.Has(ObjectFlags::IsActive)) {
 			BuildingClass * building = dynamic_cast<BuildingClass *>(radio); /// Note, not As_BuildingClass(), that uses Abstract to Building, this is Techno to Building
 			if (building != NULL && building->Class->IsRefinery) {
 				techno->Transmit_Message(RADIO_OVER_OUT);
@@ -1333,7 +1333,7 @@ void EventClass::Execute_MEGAMISSION(void)
 void EventClass::Execute_IDLE(void)
 {
 	TechnoClass * techno = Data.Target.Whom.As_Techno();
-	if (techno == NULL || !techno->IsActive || techno->IsInLimbo || techno->IsTethered) {
+	if (techno == NULL || !techno->Flags.Has(ObjectFlags::IsActive) || techno->Flags.Has(ObjectFlags::IsInLimbo) || techno->IsTethered) {
 		return;
 	}
 
@@ -1341,7 +1341,7 @@ void EventClass::Execute_IDLE(void)
 		return;
 	}
 
-	if (!techno->IsOnBridge && Map[(Coord const &)techno->PositionCoord].Ramp == RAMP_NONE && techno->Is_On_Elevation()) {
+	if (!techno->Flags.Has(ObjectFlags::IsOnBridge) && Map[(Coord const &)techno->PositionCoord].Ramp == RAMP_NONE && techno->Is_On_Elevation()) {
 		return;
 	}
 
@@ -1369,11 +1369,11 @@ void EventClass::Execute_IDLE(void)
 void EventClass::Execute_DEPLOY(void)
 {
 	TechnoClass * techno = Data.Target.Whom.As_Techno();
-	if (techno == NULL || !techno->IsActive || techno->IsInLimbo || techno->IsTethered || techno->StunDuration != 0) {
+	if (techno == NULL || !techno->Flags.Has(ObjectFlags::IsActive) || techno->Flags.Has(ObjectFlags::IsInLimbo) || techno->IsTethered || techno->StunDuration != 0) {
 		return;
 	}
 
-	if (!techno->IsOnBridge) {
+	if (!techno->Flags.Has(ObjectFlags::IsOnBridge)) {
 		if (!Map[(Coord const &)techno->PositionCoord].Ramp != 0 && techno->Is_On_Elevation()) {
 			return;
 		}
@@ -1406,7 +1406,7 @@ void EventClass::Execute_DEPLOY(void)
 void EventClass::Execute_SCATTER(void)
 {
 	TechnoClass * techno = Data.Target.Whom.As_Techno();
-	if (techno != NULL && techno->Is_Foot() && techno->IsActive && !techno->IsInLimbo && !techno->IsTethered) {
+	if (techno != NULL && techno->Is_Foot() && techno->Flags.Has(ObjectFlags::IsActive) && !techno->Flags.Has(ObjectFlags::IsInLimbo) && !techno->IsTethered) {
 		((FootClass *)techno)->IsScattering = true;
 		techno->Scatter(COORD_NONE, true, false);
 	}
@@ -1684,7 +1684,7 @@ void EventClass::Execute_GRANT_CONTROL(void)
 void EventClass::Execute_SELECTED(void)
 {
 	TechnoClass * techno = Data.Target.Whom.As_Techno();
-	if (techno == NULL || !techno->IsActive || techno->Strength <= 0 || techno->House != Houses[ID]) {
+	if (techno == NULL || !techno->Flags.Has(ObjectFlags::IsActive) || g_EntityReg->Get<HealthComponent>(techno->EObject)->Strength <= 0 || techno->House != Houses[ID]) {
 		return;
 	}
 	if (techno->Tag != NULL) {

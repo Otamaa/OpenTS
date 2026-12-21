@@ -441,7 +441,7 @@ void MechLocomotionClass::Movement_AI(bool continue_moving)
 					}
 				}
 
-				if (LinkedTo->IsActive) {
+				if (LinkedTo->Flags.Has(ObjectFlags::IsActive)) {
 
 					DirType face = ::Direction(LinkedTo->Center_Coord(), HeadToCoord);
 					Do_Turn(face);
@@ -513,8 +513,8 @@ void MechLocomotionClass::Movement_AI(bool continue_moving)
 
 			LinkedTo->Per_Cell_Process(PCP_END);
 
-			if (LinkedTo && LinkedTo->IsActive) {
-				if (!LinkedTo->IsInLimbo && !LinkedTo->IsFalling) {
+			if (LinkedTo && LinkedTo->Flags.Has(ObjectFlags::IsActive)) {
+				if (!LinkedTo->Flags.Has(ObjectFlags::IsInLimbo) && !LinkedTo->Flags.Has(ObjectFlags::IsFalling)) {
 					FacingType next_move = LinkedTo->Path[0];
 					if (next_move != FACING_NONE && next_move != FACING_COUNT) {
 						Cell check_coord = Adjacent_Cell(LinkedTo->Get_Cell(), next_move);
@@ -532,7 +532,7 @@ void MechLocomotionClass::Movement_AI(bool continue_moving)
 						}
 					}
 
-					if (LinkedTo->IsActive && !LinkedTo->IsInLimbo) {
+					if (LinkedTo->Flags.Has(ObjectFlags::IsActive) && !LinkedTo->Flags.Has(ObjectFlags::IsInLimbo)) {
 						LinkedTo->Mark(MARK_DOWN);
 						LinkedTo->IsNewNavCom = false;
 					}
@@ -574,10 +574,10 @@ void MechLocomotionClass::Movement_AI(bool continue_moving)
 			CellClass * new_cellptr = &Map[new_cell];
 
 			if (new_cellptr->Height == old_cellptr->Height - BRIDGE_CELL_HEIGHT && new_cellptr->IsUnderBridge) {
-				LinkedTo->IsOnBridge = true;
+				LinkedTo->Flags.Set<true>(ObjectFlags::IsOnBridge);
 			}
 			if (!new_cellptr->IsUnderBridge && old_cellptr->IsUnderBridge) {
-				LinkedTo->IsOnBridge = false;
+				LinkedTo->Flags.Set<false>(ObjectFlags::IsOnBridge);
 			}
 
 			LinkedTo->HeightAGL = 0;
@@ -588,11 +588,10 @@ void MechLocomotionClass::Movement_AI(bool continue_moving)
 			LinkedTo->IsNewNavCom = false;
 			return;
 		} else {
-			bool was_down = LinkedTo->IsDown;
-			LinkedTo->IsDown = false;
+			bool was_down = LinkedTo->Flags.Exchange<false>(ObjectFlags::IsDown);
 			LinkedTo->Set_Coord(new_coord);
 			LinkedTo->HeightAGL = 0;
-			LinkedTo->IsDown = was_down;
+			LinkedTo->Flags.SetWith(ObjectFlags::IsDown, was_down);
 			LinkedTo->IsNewNavCom = false;
 			return;
 		}
@@ -624,11 +623,11 @@ bool MechLocomotionClass::Mark_Head_To(Coord const & coord)
 		LinkedTo->Clear_Occupy_Bit(HeadToCoord);
 	}
 
-	if (Map[crd].Goodie_Check(LinkedTo) && !LinkedTo->IsInLimbo) {
+	if (Map[crd].Goodie_Check(LinkedTo) && !LinkedTo->Flags.Has(ObjectFlags::IsInLimbo)) {
 		HeadToCoord = crd;
 	} else {
 		HeadToCoord = COORD_NONE;
-		if (!LinkedTo->IsActive) {
+		if (!LinkedTo->Flags.Has(ObjectFlags::IsActive)) {
 			return(false);
 		}
 	}

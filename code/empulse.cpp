@@ -134,7 +134,7 @@ void EMPulseClass::Create(TechnoClass * source)
 
 		for (int i = 0; i < Aircraft.Count(); i++) {
 			AircraftClass * aircraft = Aircraft[i];
-			if (aircraft->IsDown && !aircraft->IsInLimbo && !aircraft->In_Air() && aircraft->Strength > 0) {
+			if (aircraft->Flags.Has(ObjectFlags::IsDown) && !aircraft->Flags.Has(ObjectFlags::IsInLimbo) && !aircraft->In_Air() && g_EntityReg->Get<HealthComponent>(aircraft->EObject)->Strength > 0) {
 				if (aircraft->Center_Coord().Distance_To(CellID.As_Coord()) < Spread * CELL_LEPTON) {
 					aircraft->Spring_Tag(TEVENT_PARALYZED, aircraft, CELL_NONE, false, source);
 					if (!aircraft->Class->Is_Immune_To_EMP()) {

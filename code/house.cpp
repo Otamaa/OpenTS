@@ -1009,7 +1009,7 @@ int HouseClass::Can_Build(ObjectTypeClass const * type, bool forced, bool includ
 						bool found = false;
 						for (int j = Buildings.Count() - 1; j >= 0; j--) {
 							bptr = Buildings[j];
-							if (!bptr->IsInLimbo && bptr->House == this && bptr->IsOn) {
+							if (!bptr->Flags.Has(ObjectFlags::IsInLimbo) && bptr->House == this && bptr->IsOn) {
 								if (bptr->Mission != MISSION_DECONSTRUCTION && bptr->MissionQueue != MISSION_DECONSTRUCTION) {
 									found = true;
 									break;
@@ -1051,7 +1051,7 @@ int HouseClass::Can_Build(ObjectTypeClass const * type, bool forced, bool includ
 			bool found = Rule->IsMultiMCV;
 			for (int i = 0; i < ConYards.Count() && !found; i++) {
 				BuildingClass * conyard = ConYards[i];
-				if (!conyard->IsInLimbo && conyard->IsOn) {
+				if (!conyard->Flags.Has(ObjectFlags::IsInLimbo) && conyard->IsOn) {
 					if (conyard->Mission != MISSION_DECONSTRUCTION && conyard->MissionQueue != MISSION_DECONSTRUCTION) {
 						if (conyard->ActLike != HOUSE_NONE && ((1 << conyard->ActLike) & own) != 0) {
 							found = true;
@@ -1371,9 +1371,8 @@ void HouseClass::AI(void)
 			*/
 			if (!moving) {
 				int count = 0;
-				while (!(techno->IsInLimbo) && count++ < 5) {
-					int damage = techno->Strength;
-					techno->Take_Damage(damage, 0, Rule->C4Warhead, NULL, true);
+				while (!(techno->Flags.Has(ObjectFlags::IsInLimbo)) && count++ < 5) {
+					HealthComponent::Kill_Selector(techno, NULL, false);
 				}
 			}
 		}
@@ -1409,14 +1408,14 @@ void HouseClass::AI(void)
 		*/
 		if (Power_Fraction() < 1) {
 			for (int index = 0; index < Buildings.Count(); index++) {
-				BuildingClass & b = *Buildings[index];
+				auto b = Buildings[index];
 
-				if (b.House == this && b.HealthRatio > Rule->ConditionYellow) {
+				if (b->House == this && b->HealthRatio > Rule->ConditionYellow) {
 					// BG: Only damage buildings that require power, to keep the
 					//     land mines from blowing up under low-power conditions
-					if (b.Class->Drain) {
+					if (b->Class->Drain) {
 						int damage = 1;
-						b.Take_Damage(damage, 0, Rule->C4Warhead, 0);
+						HealthComponent::Take_Damage_Selector(b, damage, 0, Rule->C4Warhead, 0);
 					}
 				}
 			}
@@ -1653,7 +1652,11 @@ void HouseClass::AI(void)
 			*/
 			for (int index = 0; index < Buildings.Count(); index++) {
 				BuildingClass * building = Buildings[index];
-				if (building && building->IsActive && building->Strength > 0 && building->House == this && building->Mission != MISSION_DECONSTRUCTION && building->MissionQueue != MISSION_DECONSTRUCTION) {
+				if (!building || !building->Flags.Has(ObjectFlags::IsActive)) continue;
+
+				auto str = g_EntityReg->Get<HealthComponent>(building->EObject);
+
+				if (str->Strength > 0 && building->House == this && building->Mission != MISSION_DECONSTRUCTION && building->MissionQueue != MISSION_DECONSTRUCTION) {
 
 					if (PlayerPtr == building->House) {
 						building->Update_Buildables();
@@ -1822,7 +1825,7 @@ void HouseClass::Harvested(int tiberium, TiberiumType slot, [[maybe_unused]] Inc
 
 		for (int index = 0; index < Buildings.Count(); index++) {
 			BuildingClass * b = Buildings[index];
-			if (b && b->IsDown && b->House == this) {
+			if (b && b->Flags.Has(ObjectFlags::IsDown) && b->House == this) {
 				if (b->Class->Capacity > 0) {
 					while (tiberium > 0 && b->Class->Capacity > b->Storage.Get_Total_Amount()) {
 						b->Storage.Increase_Amount(1, slot);
@@ -1991,7 +1994,7 @@ void HouseClass::Silo_Redraw_Check(int oldtib, int oldcap)
 	if (oldratio != newratio) {
 		for (int index = 0; index < Buildings.Count(); index++) {
 			BuildingClass * b = Buildings[index];
-			if (b && !b->IsInLimbo && b->House == this && b->Class->IsSiloDamage) {
+			if (b && !b->Flags.Has(ObjectFlags::IsInLimbo) && b->House == this && b->Class->IsSiloDamage) {
 				b->Mark(MARK_CHANGE);
 			}
 		}
@@ -2203,7 +2206,7 @@ void HouseClass::Make_Ally(HouseClass * house)
 			for (int index = 0; index < Logic.Count(); index++) {
 				ObjectClass * object = Logic[index];
 
-				if (object != NULL && Dynamic_Cast<TechnoClass *>(object) && !object->IsInLimbo && object->Owner() == HeapID) {
+				if (object != NULL && Dynamic_Cast<TechnoClass *>(object) && !object->Flags.Has(ObjectFlags::IsInLimbo) && object->Owner() == HeapID) {
 					TargetClass target = ((TechnoClass *)object)->TarCom;
 					if (target.Is_Valid() && target.As_Techno() != NULL) {
 						if (Is_Ally(target.As_Techno())) {
@@ -2221,7 +2224,7 @@ void HouseClass::Make_Ally(HouseClass * house)
 				for (int index = 0; index < Technos.Count(); index++) {
 					TechnoClass * t = Technos[index];
 
-					if (!t->IsInLimbo && t->House == this) {
+					if (!t->Flags.Has(ObjectFlags::IsInLimbo) && t->House == this) {
 						t->Look();
 					}
 				}
@@ -2673,11 +2676,15 @@ void HouseClass::Special_Weapon_AI(SuperWeaponType id)
 	for (int index = 0; index < Buildings.Count(); index++) {
 		BuildingClass * b = Buildings[index];
 
+		if (!b || !b->Flags.Has(ObjectFlags::IsActive) || b->Flags.Has(ObjectFlags::IsInLimbo)) continue;
+
+		auto str = g_EntityReg->Get<HealthComponent>(b->EObject);
+
 		/*
 		**	If the building is valid, not in limbo, not in the process of
 		**	being destroyed and not our ally, then we can consider it.
 		*/
-		if (b != NULL && !b->IsInLimbo && b->Strength && !Is_Ally(b)) {
+		if (str->Strength && !Is_Ally(b)) {
 			if (Percent_Chance(90) && (b->Value() > best || best == -1)) {
 				best = b->Value();
 				bestptr = b;
@@ -2860,7 +2867,9 @@ void HouseClass::Factory_AI(BuildingClass * structure, ProductionQueueType queue
 						bool has_factory = false;
 						for (int index = 0; techno != NULL && index < Buildings.Count(); index++) {
 							BuildingClass const * building = Buildings[index];
-							if (building->IsActive && building->Strength > 0 && building->Mission != MISSION_CONSTRUCTION && building->Mission != MISSION_DECONSTRUCTION
+							if (!building->Flags.Has(ObjectFlags::IsActive)) continue;
+
+							if (g_EntityReg->Get<HealthComponent>(building->EObject)->Strength > 0 && building->Mission != MISSION_CONSTRUCTION && building->Mission != MISSION_DECONSTRUCTION
 								&& techno->Can_Be_Built_At(building, false, false, this)) {
 								has_factory = true;
 								break;
@@ -3012,7 +3021,7 @@ bool HouseClass::Place_Object(ProductionQueueType queue, Cell const & cell)
 						Abandon_Production(queue, -1);
 						placed = true;
 
-						if (tech->IsActive && !tech->DiscoveredBy[this]) {
+						if (tech->Flags.Has(ObjectFlags::IsActive) && !tech->DiscoveredBy[this]) {
 							tech->Revealed(this);
 						}
 
@@ -3384,7 +3393,7 @@ bool HouseClass::Flag_Attach(Cell const & cell, bool set_home)
  *=============================================================================================*/
 bool HouseClass::Flag_Attach(UnitClass * object, bool set_home)
 {
-	if (object && !object->IsInLimbo) {
+	if (object && !object->Flags.Has(ObjectFlags::IsInLimbo)) {
 		Flag_Remove(FlagLocation, set_home);
 
 		/*
@@ -3460,7 +3469,7 @@ void HouseClass::MPlayer_Defeated(void)
 	if (Session.Type != GAME_NORMAL && Scen->Special.IsHarvesterImmune) {
 		for (int i = 0; i < Units.Count(); i++) {
 			UnitClass * unit = Units[i];
-			if (unit->House == this && unit->IsActive) {
+			if (unit->House == this && unit->Flags.Has(ObjectFlags::IsActive)) {
 				unit->Delete_Me();
 			}
 		}
@@ -3630,7 +3639,7 @@ void HouseClass::Blowup_All(void)
 	**	object; it will also damage anything around it.
 	*/
 	for (i = 0; i < ::Units.Count(); i++) {
-		if (::Units[i]->House == this && !::Units[i]->IsInLimbo) {
+		if (::Units[i]->House == this && !::Units[i]->Flags.Has(ObjectFlags::IsInLimbo)) {
 			uptr = ::Units[i];
 
 			/*
@@ -3640,13 +3649,16 @@ void HouseClass::Blowup_All(void)
 			**	its pointer will be removed from the active pointer list.
 			*/
 			count = 0;
-			while (::Units[i]==uptr && uptr->Strength) {
-				damage = uptr->Strength;
-				uptr->Take_Damage(damage, 0, Rule->C4Warhead, NULL, true);
-				count++;
-				if (count > 5 && uptr->IsActive) {
-					delete uptr;
-					break;
+			while (::Units[i]==uptr) {
+				auto str = g_EntityReg->Get<HealthComponent>(uptr->EObject);
+
+				if (str->Strength > 0) {
+					HealthComponent::Kill_Selector(uptr, NULL, false);
+					count++;
+					if (count > 5 && uptr->Flags.Has(ObjectFlags::IsActive)) {
+						delete uptr;
+						break;
+					}
 				}
 			}
 			i--;
@@ -3657,12 +3669,10 @@ void HouseClass::Blowup_All(void)
 	**	Destroy all aircraft owned by this house.
 	*/
 	for (i = 0; i < ::Aircraft.Count(); i++) {
-		if (::Aircraft[i]->House == this && !::Aircraft[i]->IsInLimbo) {
+		if (::Aircraft[i]->House == this && !::Aircraft[i]->Flags.Has(ObjectFlags::IsInLimbo)) {
 			AircraftClass * aptr = ::Aircraft[i];
-
-			damage = aptr->Strength;
-			aptr->Take_Damage(damage, 0, Rule->C4Warhead, NULL, true);
-			if (!aptr->IsActive) {
+			HealthComponent::Kill_Selector(aptr);
+			if (!aptr->Flags.Has(ObjectFlags::IsActive)) {
 				i--;
 			}
 		}
@@ -3673,13 +3683,12 @@ void HouseClass::Blowup_All(void)
 	**	and begin a countdown, so don't decrement 'i' when it's destroyed.
 	*/
 	for (i = 0; i < Buildings.Count(); i++) {
-		if (Buildings[i]->House == this && !Buildings[i]->IsInLimbo) {
+		if (Buildings[i]->House == this && !Buildings[i]->Flags.Has(ObjectFlags::IsInLimbo)) {
 			bptr = Buildings[i];
 
 			count = 0;
-			while (Buildings[i]==bptr && bptr->Strength) {
-				damage = bptr->Strength;
-				bptr->Take_Damage(damage, 0, Rule->C4Warhead, NULL, true);
+			while (Buildings[i] == bptr) {
+				HealthComponent::Kill_Selector(bptr,NULL, false);
 				count++;
 				if (count > 5) {
 					delete bptr;
@@ -3694,13 +3703,13 @@ void HouseClass::Blowup_All(void)
 	**	animation sequence, so there's no need to decrement 'i' when they die.
 	*/
 	for (i = 0; i < Infantry.Count(); i++) {
-		if (Infantry[i]->House == this && !Infantry[i]->IsInLimbo) {
+		if (Infantry[i]->House == this && !Infantry[i]->Flags.Has(ObjectFlags::IsInLimbo)) {
 			iptr = Infantry[i];
 
 			count = 0;
-			while (Infantry[i]==iptr && iptr->Strength) {
-				damage = iptr->Strength;
-				iptr->Take_Damage(damage, 0, Rule->C4Warhead, NULL, true);
+
+			while (Infantry[i] == iptr) {
+				HealthComponent::Kill_Selector(iptr, NULL, false);
 
 				count++;
 				if (count > 5) {
@@ -3994,7 +4003,7 @@ BuildingClass * HouseClass::Find_Building(StructType type, ZoneType zone) const
 		*/
 		for (int index = 0; index < Buildings.Count(); index++) {
 			BuildingClass * b = Buildings[index];
-			if (b && !b->IsInLimbo && this == b->House && BuildingTypes.ID(b->Class) == type) {
+			if (b && !b->Flags.Has(ObjectFlags::IsInLimbo) && this == b->House && BuildingTypes.ID(b->Class) == type) {
 				if (zone == ZONE_NONE || Which_Zone(b) == zone) {
 					return(b);
 				}
@@ -4072,18 +4081,23 @@ void HouseClass::Recalc_Center(void)
 		for (index = 0; index < Buildings.Count(); index++) {
 			BuildingClass const * b = Buildings[index];
 
-			if (b != NULL && !b->IsInLimbo && b->House == this && b->Strength > 0) {
+			if (b != NULL && !b->Flags.Has(ObjectFlags::IsInLimbo) && b->House == this) {
 
-				/*
-				**	Give more "weight" to buildings that cost more. The presumption is that cheap
-				**	buildings don't affect the base disposition as much as the more expensive
-				**	buildings do.
-				*/
-				int weight = (b->Class->Cost_Of(this) / 1000)+1;
-				for (int i = 0; i < weight; i++) {
-					x += b->Center_Coord().X;
-					y += b->Center_Coord().Y;
-					count++;
+				auto str = g_EntityReg->Get<HealthComponent>(b->EObject);
+
+				if (str->Strength > 0) {
+				
+					/*
+					**	Give more "weight" to buildings that cost more. The presumption is that cheap
+					**	buildings don't affect the base disposition as much as the more expensive
+					**	buildings do.
+					*/
+					int weight = (b->Class->Cost_Of(this) / 1000)+1;
+					for (int i = 0; i < weight; i++) {
+						x += b->Center_Coord().X;
+						y += b->Center_Coord().Y;
+						count++;
+					}
 				}
 			}
 		}
@@ -4111,8 +4125,11 @@ void HouseClass::Recalc_Center(void)
 
 			for (index = 0; index < Buildings.Count(); index++) {
 				BuildingClass const * b = Buildings[index];
+				if (!b || b->Flags.Has(ObjectFlags::IsInLimbo) || (HouseClass *)b->House != this) continue;
 
-				if (b != NULL && !b->IsInLimbo && (HouseClass *)b->House == this && b->Strength > 0) {
+				auto str = g_EntityReg->Get<HealthComponent>(b->EObject);
+
+				if (str->Strength > 0) {
 					radius += Distance(Center, b->Center_Coord());
 				}
 			}
@@ -4123,8 +4140,11 @@ void HouseClass::Recalc_Center(void)
 			*/
 			for (index = 0; index < Buildings.Count(); index++) {
 				BuildingClass const * b = Buildings[index];
+				if (!b || b->Flags.Has(ObjectFlags::IsInLimbo) || (HouseClass *)b->House != this) continue;
 
-				if (b != NULL && !b->IsInLimbo && (HouseClass *)b->House == this && b->Strength > 0) {
+				auto str = g_EntityReg->Get<HealthComponent>(b->EObject);
+
+				if (str->Strength > 0) {
 					ZoneType z = Which_Zone(b);
 
 					if (z != ZONE_NONE) {
@@ -4328,7 +4348,7 @@ UrgencyType HouseClass::Check_Fire_Sale(void)
 	if (State != STATE_ATTACKED && CurBuildings > 0) {
 		for (int i = 0; i < Buildings.Count(); i++) {
 			BuildingClass * bptr = Buildings[i];
-			if (bptr != NULL && bptr->IsActive && !bptr->IsInLimbo && this == bptr->House && bptr->Class->ToBuild != RTTI_NONE) {
+			if (bptr != NULL && bptr->Flags.Has(ObjectFlags::IsActive) && !bptr->Flags.Has(ObjectFlags::IsInLimbo) && this == bptr->House && bptr->Class->ToBuild != RTTI_NONE) {
 				return(URGENCY_NONE);
 			}
 		}
@@ -4779,7 +4799,7 @@ void HouseClass::AI_Fill_Free_Queues(void)
 
 	DynamicVectorClass<BuildingTypeClass const *> owned;
 	for (int building = 0; building < Buildings.Count(); building++) {
-		if (Buildings[building]->House == this && !Buildings[building]->IsInLimbo) {
+		if (Buildings[building]->House == this && !Buildings[building]->Flags.Has(ObjectFlags::IsInLimbo)) {
 			owned.Add(Buildings[building]->Class);
 		}
 	}
@@ -4908,7 +4928,7 @@ Cell HouseClass::Where_To_Place_Naval_Yard(BuildingTypeClass const * type)
 	std::vector<Cell> candidates;
 	for (int index = 0; index < Buildings.Count(); index++) {
 		BuildingClass const * building = Buildings[index];
-		if (building->House != this || !building->IsActive || building->IsInLimbo) {
+		if (building->House != this || !building->Flags.Has(ObjectFlags::IsActive) || building->Flags.Has(ObjectFlags::IsInLimbo)) {
 			continue;
 		}
 
@@ -5282,7 +5302,11 @@ bool HouseClass::Has_Factory_For(ProductionQueueType queue) const
 {
 	for (int index = 0; index < Buildings.Count(); index++) {
 		BuildingClass const * building = Buildings[index];
-		if (building->House == this && building->IsActive && !building->IsInLimbo && building->Strength > 0
+		if (!(building->House == this && building->Flags.Has(ObjectFlags::IsActive) && !building->Flags.Has(ObjectFlags::IsInLimbo))) continue;
+
+		auto str = g_EntityReg->Get<HealthComponent>(building->EObject);
+
+		if (str->Strength > 0
 			&& building->Mission != MISSION_CONSTRUCTION && building->Mission != MISSION_DECONSTRUCTION
 			&& building->Class->Serves_Queue(queue)) {
 			return(true);
@@ -5687,7 +5711,7 @@ Cell HouseClass::Where_To_Go(FootClass const * object) const
 	TechnoTypeClass const * type = object->Techno_Type_Class();
 	if (Is_Water_Only_Zone(type->MZone)) {
 		Cell const from = object->PositionCoord.As_Cell();
-		int const own_zone = Map.Get_Cell_Zone(from, type->MZone, object->IsOnBridge);
+		int const own_zone = Map.Get_Cell_Zone(from, type->MZone, object->Flags.Has(ObjectFlags::IsOnBridge));
 		Cell where = Map.Nearby_Location(cell, type->Speed, own_zone, type->MZone);
 		if (where == CELL_NONE) {
 			where = Map.Nearby_Location(from, type->Speed, own_zone, type->MZone);
@@ -5725,7 +5749,8 @@ AbstractClass * HouseClass::Find_Juicy_Target(TechnoClass const * attacker) cons
 	for (int index = 0; index < Units.Count(); index++) {
 		UnitClass * unit = Units[index];
 
-		if (unit && !unit->IsInLimbo && !Is_Ally(unit) && unit->House->Which_Zone(unit) == ZONE_NONE && unit->HeightAGL >= -20 && unit->Cloak != CLOAKED && !attacker->May_Never_Hit(unit)) {
+		if (unit && !unit->Flags.Has(ObjectFlags::IsInLimbo)
+			&& !Is_Ally(unit) && unit->House->Which_Zone(unit) == ZONE_NONE && unit->HeightAGL >= -20 && unit->Cloak != CLOAKED && !attacker->May_Never_Hit(unit)) {
 			int val = coord.Distance_To(unit->Center_Coord());
 
 			if (unit->Anti_Air()) val *= 2;
@@ -5953,13 +5978,13 @@ static BuildingClass const * Fire_Sale_Holdout(HouseClass const * house)
 	int forces = 0;
 	for (int index = 0; index < Units.Count(); index++) {
 		UnitClass const * unit = Units[index];
-		if (unit != NULL && !unit->IsInLimbo && unit->House == house) {
+		if (unit != NULL && !unit->Flags.Has(ObjectFlags::IsInLimbo) && unit->House == house) {
 			forces++;
 		}
 	}
 	for (int index = 0; index < Infantry.Count(); index++) {
 		InfantryClass const * inf = Infantry[index];
-		if (inf != NULL && !inf->IsInLimbo && inf->House == house) {
+		if (inf != NULL && !inf->Flags.Has(ObjectFlags::IsInLimbo) && inf->House == house) {
 			forces++;
 		}
 	}
@@ -5968,7 +5993,11 @@ static BuildingClass const * Fire_Sale_Holdout(HouseClass const * house)
 	bool stands = false;
 	for (int index = 0; index < Buildings.Count(); index++) {
 		BuildingClass const * b = Buildings[index];
-		if (b == NULL || b->IsInLimbo || b->House != house || b->Strength <= 0) continue;
+		if (b == NULL || b->Flags.Has(ObjectFlags::IsInLimbo) || b->House != house) continue;
+
+		auto str = g_EntityReg->Get<HealthComponent>(b->EObject);
+
+		if(str->Strength <= 0) continue;
 
 		// A deployed vehicle counts as a vehicle and does not keep a Short Game house alive.
 		if (b->Considered_Vehicle()) {
@@ -6020,7 +6049,11 @@ bool HouseClass::Fire_Sale(void)
 		for (int index = 0; index < Buildings.Count(); index++) {
 			BuildingClass * b = Buildings[index];
 
-			if (b != NULL && b != keep && !b->IsInLimbo && b->House == this && b->Strength > 0) {
+			if (!(b != NULL && b != keep && !b->Flags.Has(ObjectFlags::IsInLimbo) && b->House == this)) continue;
+
+			auto str = g_EntityReg->Get<HealthComponent>(b->EObject);
+
+			if (str->Strength > 0) {
 				b->Sell_Back();
 			}
 		}
@@ -6053,7 +6086,7 @@ void HouseClass::All_To_Hunt(void)
 	for (index = 0; index < Technos.Count(); index++) {
 		TechnoClass * techno = Technos[index];
 
-		if (techno->Is_Foot() && this == techno->House && techno->IsDown && !techno->IsInLimbo) {
+		if (techno->Is_Foot() && this == techno->House && techno->Flags.Has(ObjectFlags::IsDown) && !techno->Flags.Has(ObjectFlags::IsInLimbo)) {
 			if (((FootClass *)techno)->Team) ((FootClass *)techno)->Team->Remove(((FootClass *)techno));
 			techno->Assign_Mission(MISSION_HUNT);
 		}
@@ -7140,7 +7173,7 @@ void HouseClass::Lost_Firestorm_Generator(void)
 	if (FirestormDefenseActivated) {
 		for (int i = Buildings.Count() - 1; i >= 0; i--) {
 			BuildingClass * b = Buildings[i];
-			if (b->Class == Rule->GDIFirestormGenerator && b->House == this && b->IsOn && !b->IsInLimbo &&
+			if (b->Class == Rule->GDIFirestormGenerator && b->House == this && b->IsOn && !b->Flags.Has(ObjectFlags::IsInLimbo) &&
 				b->Mission != MISSION_DECONSTRUCTION && b->Mission != MISSION_CONSTRUCTION) {
 
 				return;
@@ -8535,7 +8568,7 @@ void HouseClass::Recalc_Power_Drain(void)
 
 	for (int i = 0; i < Buildings.Count(); i++) {
 		BuildingClass * b = Buildings[i];
-		if (b && b->House == this && !b->IsInLimbo && b->IsDown) {
+		if (b && b->House == this && !b->Flags.Has(ObjectFlags::IsInLimbo) && b->Flags.Has(ObjectFlags::IsDown)) {
 			if (Is_Player_Control() && !b->DiscoveredBy[PlayerPtr] && Session.Type == GAME_NORMAL) continue;
 			Power += Buildings[i]->Power_Output();
 			Drain += b->Power_Drain();
@@ -8600,7 +8633,10 @@ bool HouseClass::Can_Use_Radar(void) {
 	// Check for a valid building that can provide a radar.
 	for (int i = 0; i < Buildings.Count(); i++) {
 		BuildingClass * building = Buildings[i];
-		if (building && building->House == this && building->IsOn && building->Class->IsRadar && !building->IsInLimbo && building->IsDown) {
+		if (building && building->House == this
+			&& building->IsOn && building->Class->IsRadar
+			&& !building->Flags.Has(ObjectFlags::IsInLimbo)
+			&& building->Flags.Has(ObjectFlags::IsDown)) {
 			if (Is_Player_Control() && !building->DiscoveredBy[PlayerPtr] && Session.Type == GAME_NORMAL) continue;
 			if (building->CurrentMission != MISSION_DECONSTRUCTION && building->MissionQueue != MISSION_DECONSTRUCTION) {
 				if (building->StunDuration == 0) {
@@ -8739,7 +8775,7 @@ void HouseClass::Update_Spied_Radar(HouseClass * house)
 	RadarSpied.Set(house);
 	for (int index = 0; index < Technos.Count(); index++) {
 		TechnoClass * obj = Technos[index];
-		if (obj && !obj->IsInLimbo && obj->House == this) {
+		if (obj && !obj->Flags.Has(ObjectFlags::IsInLimbo) && obj->House == this) {
 			obj->Look();
 		}
 	}
@@ -8973,7 +9009,7 @@ void HouseClass::AI_Ion_Cannon(SuperClass * super)
 
 		if (techno->House == enemy) {
 			value = 1;
-			if (techno->In_Which_Layer() == LAYER_GROUND && techno->IsActive && !techno->IsInLimbo) {
+			if (techno->In_Which_Layer() == LAYER_GROUND && techno->Flags.Has(ObjectFlags::IsActive) && !techno->Flags.Has(ObjectFlags::IsInLimbo)) {
 				valid = true;
 			} else if (Difficulty == DIFF_EASY) {
 				for (int j = 0; j < Factories.Count(); j++) {
@@ -8984,9 +9020,12 @@ void HouseClass::AI_Ion_Cannon(SuperClass * super)
 				}
 			}
 
+			auto str = g_EntityReg->Get<HealthComponent>(techno->EObject);
+
 			switch (techno->Fetch_RTTI()) {
+				default: break;
 				case RTTI_INFANTRY:
-					if (techno->Strength <= Rule->IonCannonDamage) {
+				if (str->Strength <= Rule->IonCannonDamage) {
 						InfantryTypeClass const * inftype = ((InfantryClass *)techno)->Class;
 						if (inftype->IsEngineer) {
 							value = Rule->AIIonCannonEngineerValue[Difficulty];
@@ -9000,7 +9039,7 @@ void HouseClass::AI_Ion_Cannon(SuperClass * super)
 
 				case RTTI_BUILDING:
 					value = 3;
-					if (techno->Strength <= Rule->IonCannonDamage) {
+					if (str->Strength <= Rule->IonCannonDamage) {
 						BuildingTypeClass const * builtype = ((BuildingClass *)techno)->Class;
 						if (builtype->ToBuild == RTTI_BUILDINGTYPE) {
 							value = Rule->AIIonCannonConYardValue[Difficulty];
@@ -9023,7 +9062,7 @@ void HouseClass::AI_Ion_Cannon(SuperClass * super)
 					break;
 
 				case RTTI_UNIT:
-					if (techno->Strength <= Rule->IonCannonDamage) {
+					if (str->Strength <= Rule->IonCannonDamage) {
 						UnitTypeClass const * unittype = ((UnitClass *)techno)->Class;
 						if (unittype->IsToHarvest) {
 							value = Rule->AIIonCannonHarvesterValue[Difficulty];
@@ -9241,7 +9280,7 @@ void HouseClass::AI_Takeover(void)
 	BuildingClass * conyard = NULL;
 	for (index = Buildings.Count() - 1; index >= 0; index--) {
 		BuildingClass * bptr = Buildings[index];
-		if (Rule->BuildConst.Is_In_List(bptr->Class) && bptr->House == this && !bptr->IsInLimbo) {
+		if (Rule->BuildConst.Is_In_List(bptr->Class) && bptr->House == this && !bptr->Flags.Has(ObjectFlags::IsInLimbo)) {
 			conyard = bptr;
 			break;
 		}
@@ -9266,7 +9305,7 @@ void HouseClass::AI_Takeover(void)
 			BuildingTypeClass * btype = BuildingTypes[type];
 			for (int k = Buildings.Count() - 1; k >= 0; k--) {
 				BuildingClass * building = Buildings[k];
-				if (building->House == this && !building->IsInLimbo
+				if (building->House == this && !building->Flags.Has(ObjectFlags::IsInLimbo)
 					&& (building->Class == btype || building->Upgrades[0] == btype
 						|| building->Upgrades[1] == btype || building->Upgrades[2] == btype)) {
 					Base.Nodes[j].CellID = building->PositionCoord.As_Cell();
@@ -9295,15 +9334,17 @@ void HouseClass::AI_Takeover(void)
 	 */
 	for (index = Buildings.Count() - 1; index >= 0; index--) {
 		BuildingClass * building = Buildings[index];
-		if (building->House == this && building->Class == Rule->WallTower
-			&& building->UpgradeLevel <= 0 && !building->IsInLimbo) {
+		if (building->House == this
+			&& building->Class == Rule->WallTower
+			&& building->UpgradeLevel <= 0
+			&& !building->Flags.Has(ObjectFlags::IsInLimbo)) {
 			building->Sell_All_Upgrades();
 		}
 	}
 
 	for (index = 0; index < Buildings.Count(); index++) {
 		BuildingClass * building = Buildings[index];
-		if (building->House != this || building->IsInLimbo) {
+		if (building->House != this || building->Flags.Has(ObjectFlags::IsInLimbo)) {
 			continue;
 		}
 		BuildingTypeClass * btype = building->Class;
@@ -9338,7 +9379,7 @@ void HouseClass::AI_Takeover(void)
 	int drain_add = 0;
 	for (; index < Buildings.Count(); index++) {
 		BuildingClass * building = Buildings[index];
-		if (building->House != this || building->IsInLimbo) {
+		if (building->House != this || building->Flags.Has(ObjectFlags::IsInLimbo)) {
 			continue;
 		}
 		BuildingTypeClass * btype = building->Class;
@@ -9379,7 +9420,7 @@ void HouseClass::AI_Takeover(void)
 		int drain = 0;
 		for (index = 0; index < Buildings.Count(); index++) {
 			BuildingClass * building = Buildings[index];
-			if (building->House == this && !building->IsInLimbo && building->Class == side->RegularPowerPlant && building->UpgradeLevel > 0) {
+			if (building->House == this && !building->Flags.Has(ObjectFlags::IsInLimbo) && building->Class == side->RegularPowerPlant && building->UpgradeLevel > 0) {
 				for (int upgrade = 0; upgrade < building->UpgradeLevel; upgrade++) {
 					while (bindex < Base.Nodes.Count()) {
 						if (Base.Nodes[bindex].Type >= STRUCT_FIRST) {
@@ -9420,7 +9461,7 @@ void HouseClass::Update_Present_Super_Weapons(void)
 				if (!IsDefeated) {
 					for (int j = 0; j < Buildings.Count() && !enabled; j++) {
 						BuildingClass const * b = Buildings[j];
-						if (b->IsActive && b->House == this && !b->IsInLimbo && b->Grants_Super_Weapon(SuperWeaponType(s))) {
+						if (b->Flags.Has(ObjectFlags::IsActive) && b->House == this && !b->Flags.Has(ObjectFlags::IsInLimbo) && b->Grants_Super_Weapon(SuperWeaponType(s))) {
 							present = true;
 							enabled = b->IsOn;
 						}
@@ -9487,7 +9528,7 @@ void HouseClass::Enable_Available_Super_Weapons(void)
 				bool switched_on = false;
 				for (int j = 0; j < Buildings.Count() && !switched_on; j++) {
 					BuildingClass const * b = Buildings[j];
-					if (b->IsActive && b->House == this && !b->IsInLimbo && b->Grants_Super_Weapon(SuperWeaponType(s))) {
+					if (b->Flags.Has(ObjectFlags::IsActive) && b->House == this && !b->Flags.Has(ObjectFlags::IsInLimbo) && b->Grants_Super_Weapon(SuperWeaponType(s))) {
 						present = true;
 						switched_on = b->IsOn;
 					}

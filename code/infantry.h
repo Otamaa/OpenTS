@@ -175,7 +175,6 @@ class InfantryClass : public FootClass
 		virtual ActionType What_Action(ObjectClass const *, bool disallow_force = false) const override;
 		virtual ActionType What_Action(Cell const &, bool check_fog = false, bool disallow_force = false) const override;
 		virtual BulletClass * Fire_At(AbstractClass * target, int which) override;
-		virtual ResultType Take_Damage(int & damage, int distance, WarheadTypeClass const * warhead, TechnoClass * source=0, bool forced=false, bool=false) override;
 		virtual FireErrorType Can_Fire(AbstractClass * target, int which) const override;
 		virtual bool Engages_Without_Firing(AbstractClass const * target) const override;
 		MissionType Mission_Instead_Of_Attack(AbstractClass const * target) const;

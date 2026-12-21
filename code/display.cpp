@@ -2213,7 +2213,7 @@ void DisplayClass::Mouse_Left_Release(Coord const & coord, Cell const & cell, Ob
 				if (!object || !CurrentObject.Count() || !CurrentObject[0]->Owner_HouseClass()->Is_Player_Commanded()) {
 					action = ACTION_SELECT;
 				} else {
-					if (object->IsSelected) {
+					if (object->Flags.Has(ObjectFlags::IsSelected)) {
 						object->Unselect();
 					} else {
 						object->Select();
@@ -2224,7 +2224,7 @@ void DisplayClass::Mouse_Left_Release(Coord const & coord, Cell const & cell, Ob
 			/*
 			**	Selection of other object action.
 			*/
-			if ((action == ACTION_SELECT && object != NULL) || (action == ACTION_NONE && object && object->Class_Of()->IsSelectable && !object->IsSelected)) {
+			if ((action == ACTION_SELECT && object != NULL) || (action == ACTION_NONE && object && object->Class_Of()->IsSelectable && !object->Flags.Has(ObjectFlags::IsSelected))) {
 				Unselect_All();
 				object->Select();
 				Set_Default_Mouse(MOUSE_NORMAL, wsmall);
@@ -2361,7 +2361,7 @@ void Bandbox_Selection_Callback(ObjectClass *object)
 				selectable = true;
 			}
 			if (selectable) {
-				if (!object->IsInLimbo) {
+				if (!object->Flags.Has(ObjectFlags::IsInLimbo)) {
 					if (object->Select()) {
 						AllowVoice = false;
 					}
@@ -2497,7 +2497,7 @@ void DisplayClass::Compute_Start_Pos(void)
 	int num = 0;
 	for (int i = 0; i < Technos.Count(); i++) {
 		TechnoClass * tech = Technos[i];
-		if (!tech->IsInLimbo && tech->IsOwnedByPlayer) {
+		if (!tech->Flags.Has(ObjectFlags::IsInLimbo) && tech->IsOwnedByPlayer) {
 			coord += tech->PositionCoord;
 			num++;
 		}

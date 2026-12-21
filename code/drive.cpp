@@ -526,14 +526,14 @@ bool DriveLocomotionClass::Process(void)
 		**	Perform the movement accumulation.
 		*/
 		if (While_Moving()) return(false);
-		if (!LinkedTo->IsActive) return(false);
+		if (!LinkedTo->Flags.Has(ObjectFlags::IsActive)) return(false);
 		if (TrackNumber == -1 && (Is_Moving() || LinkedTo->Path[0] != FACING_NONE) && (LinkedTo->RTTI != RTTI_UNIT || !((UnitClass*)LinkedTo)->IsDumping)) {
 			bool res = false;
 			Start_Of_Move(res);
 			if (res) return(false);
-			if (!LinkedTo->IsActive) return(false);
+			if (!LinkedTo->Flags.Has(ObjectFlags::IsActive)) return(false);
 			While_Moving(true);
-			if (!LinkedTo->IsActive) return(false);
+			if (!LinkedTo->Flags.Has(ObjectFlags::IsActive)) return(false);
 		}
 	} else {
 
@@ -557,7 +557,7 @@ bool DriveLocomotionClass::Process(void)
 				if (IsRotating) {
 					IsRotating = false;
 					LinkedTo->Per_Cell_Process(PCP_ROTATION);
-					if (LinkedTo == NULL || !LinkedTo->IsActive || LinkedTo->IsInLimbo || LinkedTo->IsFalling) return(false);
+					if (LinkedTo == NULL || !LinkedTo->Flags.Has(ObjectFlags::IsActive) || LinkedTo->Flags.Has(ObjectFlags::IsInLimbo) || LinkedTo->Flags.Has(ObjectFlags::IsFalling)) return (false);
 				}
 
 				/*
@@ -582,9 +582,9 @@ bool DriveLocomotionClass::Process(void)
 							bool res = false;
 							Start_Of_Move(res);
 							if (res) return(false);
-							if (!LinkedTo->IsActive) return(false);
+							if (!LinkedTo->Flags.Has(ObjectFlags::IsActive)) return(false);
 							While_Moving();
-							if (!LinkedTo->IsActive) return(false);
+							if (!LinkedTo->Flags.Has(ObjectFlags::IsActive)) return(false);
 						}
 					} else if (LinkedTo->IsSinking) {
 						Stop_Driver();
@@ -601,7 +601,7 @@ bool DriveLocomotionClass::Process(void)
 	}
 
 	if (Is_Moving_Now() && (Frame % 10) == 0) {
-		if (!LinkedTo->IsOnBridge && !LinkedTo->TClass->IsUnderwater && LinkedTo->Get_Cell_Ptr()->Land_Type() == LAND_WATER) {
+		if (!LinkedTo->Flags.Has(ObjectFlags::IsOnBridge) && !LinkedTo->TClass->IsUnderwater && LinkedTo->Get_Cell_Ptr()->Land_Type() == LAND_WATER) {
 			if (Rule->Wake != NULL) {
 				new AnimClass(Rule->Wake, LinkedTo->PositionCoord);
 			}
@@ -775,11 +775,11 @@ bool DriveLocomotionClass::Start_Driver(Coord const & headto)
 		/*
 		**	Check for crate goodie finder here.
 		*/
-		if (Map[headto].Goodie_Check(LinkedTo) && !LinkedTo->IsInLimbo) {
+		if (Map[headto].Goodie_Check(LinkedTo) && !LinkedTo->Flags.Has(ObjectFlags::IsInLimbo)) {
 			Mark_Track(headto, MARK_DOWN);
 			return(true);
 		}
-		if (!LinkedTo->IsActive) return(false);
+		if (!LinkedTo->Flags.Has(ObjectFlags::IsActive)) return(false);
 
 		HeadToCoord = COORD_NONE;
 		IsDriving = false;
@@ -1027,13 +1027,13 @@ bool DriveLocomotionClass::While_Moving(bool just_started)
 					CellClass * oldcellptr = &Map[oldcell];
 					CellClass * newcellptr = &Map[newcell];
 					if (newcellptr->Height == oldcellptr->Height - BRIDGE_CELL_HEIGHT && newcellptr->IsUnderBridge) {
-						LinkedTo->IsOnBridge = true;
+						LinkedTo->Flags.Set<true>(ObjectFlags::IsOnBridge);
 					}
 					if (!newcellptr->IsUnderBridge && oldcellptr->IsUnderBridge) {
-						LinkedTo->IsOnBridge = false;
+						LinkedTo->Flags.Set<false>(ObjectFlags::IsOnBridge);
 					}
 					if (LinkedTo->TClass->IsTrain && !((UnitClass *)LinkedTo)->IsFollowing) {
-						bool is_bridge = LinkedTo->IsOnBridge || (LinkedTo->PositionCoord.Z >= (Map.Get_Height_GL(LinkedTo->PositionCoord) + BRIDGE_LEPTON_HEIGHT));
+						bool is_bridge = LinkedTo->Flags.Has(ObjectFlags::IsOnBridge) || (LinkedTo->PositionCoord.Z >= (Map.Get_Height_GL(LinkedTo->PositionCoord) + BRIDGE_LEPTON_HEIGHT));
 						ObjectClass * occupier;
 						if (is_bridge) {
 							occupier = Map[newcell].Cell_Occupier(true);
@@ -1044,14 +1044,14 @@ bool DriveLocomotionClass::While_Moving(bool just_started)
 							ObjectClass * next = occupier->Next;
 							if (!occupier->Class_Of()->IsCrushable) {
 								int strength = 10000;
-								occupier->Take_Damage(strength, 0, Rule->C4Warhead, NULL, true, true);
+								HealthComponent::Take_Damage_Selector(occupier,strength, 0, Rule->C4Warhead, NULL, true, true);
 								strength = 20;
-								LinkedTo->Take_Damage(strength, 0, Rule->C4Warhead, NULL, true, false);
+								HealthComponent::Take_Damage_Selector(LinkedTo,strength, 0, Rule->C4Warhead, NULL, true, false);
 							}
 							occupier = next;
 						}
 					}
-					if (!LinkedTo->IsActive) return(false);
+					if (!LinkedTo->Flags.Has(ObjectFlags::IsActive)) return(false);
 					LinkedTo->Mark(MARK_DOWN);
 
 					if (newcellptr->Overlay != OVERLAY_NONE) {
@@ -1064,20 +1064,18 @@ bool DriveLocomotionClass::While_Moving(bool just_started)
 						}
 					}
 				} else {
-					bool down = LinkedTo->IsDown;
-					LinkedTo->IsDown = false;
+					bool down = LinkedTo->Flags.Exchange<false>(ObjectFlags::IsDown);
 					LinkedTo->PositionCoord = newcoord;
-					LinkedTo->IsDown = down;
+					LinkedTo->Flags.SetWith(ObjectFlags::IsDown, down);
 				}
 
-				if (!LinkedTo->IsActive) {
+				if (!LinkedTo->Flags.Has(ObjectFlags::IsActive)) {
 					return(false);
 				}
 
-				bool down = LinkedTo->IsDown;
-				LinkedTo->IsDown = false;
+				bool down = LinkedTo->Flags.Exchange<false>(ObjectFlags::IsDown);
 				LinkedTo->HeightAGL = 0;
-				LinkedTo->IsDown = down;
+				LinkedTo->Flags.SetWith(ObjectFlags::IsDown, down);
 
 				LinkedTo->PrimaryFacing.Set(dir);
 
@@ -1120,7 +1118,7 @@ bool DriveLocomotionClass::While_Moving(bool just_started)
 								IsDriving = true;
 								LinkedTo->Per_Cell_Process(PCP_END);
 								IsDriving = false;
-								if (LinkedTo == NULL || !LinkedTo->IsActive || LinkedTo->IsInLimbo || LinkedTo->IsFalling) return(false);
+								if (LinkedTo == NULL || !LinkedTo->Flags.Has(ObjectFlags::IsActive) || LinkedTo->Flags.Has(ObjectFlags::IsInLimbo) || LinkedTo->Flags.Has(ObjectFlags::IsFalling)) return(false);
 								if (Start_Driver(c)) {
 									LinkedTo->Set_Speed(oldspeed);
 									LinkedTo->Advance_Path(1);
@@ -1163,11 +1161,10 @@ bool DriveLocomotionClass::While_Moving(bool just_started)
 					LinkedTo->HeightAGL = 0;
 					LinkedTo->Mark(MARK_DOWN);
 				} else {
-					bool down = LinkedTo->IsDown;
-					LinkedTo->IsDown = false;
+					bool down = LinkedTo->Flags.Exchange<false>(ObjectFlags::IsDown);
 					LinkedTo->PositionCoord = HeadToCoord;
 					LinkedTo->HeightAGL = 0;
-					LinkedTo->IsDown = down;
+					LinkedTo->Flags.SetWith(ObjectFlags::IsDown, down);
 				}
 
 				//actual = 0;
@@ -1191,7 +1188,7 @@ bool DriveLocomotionClass::While_Moving(bool just_started)
 				*/
 				//LinkedTo->Mark(MARK_DOWN);
 				LinkedTo->Per_Cell_Process(PCP_END);
-				if (LinkedTo == NULL || !LinkedTo->IsActive || LinkedTo->IsInLimbo || LinkedTo->IsFalling) return(true);
+				if (LinkedTo == NULL || !LinkedTo->Flags.Has(ObjectFlags::IsActive) || LinkedTo->Flags.Has(ObjectFlags::IsInLimbo) || LinkedTo->Flags.Has(ObjectFlags::IsFalling)) return(true);
 				//LinkedTo->Mark(MARK_UP);
 
 				if (arrived) {
@@ -1206,7 +1203,7 @@ bool DriveLocomotionClass::While_Moving(bool just_started)
 					return(true);
 				}
 
-				if (!LinkedTo->IsActive) return(false);
+				if (!LinkedTo->Flags.Has(ObjectFlags::IsActive)) return(false);
 
 				break;
 			}
@@ -1274,17 +1271,16 @@ bool DriveLocomotionClass::While_Moving(bool just_started)
 				LinkedTo->Mark(MARK_UP);
 				LinkedTo->PositionCoord = coord;
 				if (newcellptr->Height == oldcellptr->Height - BRIDGE_CELL_HEIGHT && newcellptr->IsUnderBridge) {
-					LinkedTo->IsOnBridge = true;
+					LinkedTo->Flags.Set<true>(ObjectFlags::IsOnBridge);
 				}
 				if (!newcellptr->IsUnderBridge && oldcellptr->IsUnderBridge) {
-					LinkedTo->IsOnBridge = false;
+					LinkedTo->Flags.Set<false>(ObjectFlags::IsOnBridge);
 				}
 				LinkedTo->Mark(MARK_DOWN);
 			} else {
-				bool down = LinkedTo->IsDown;
-				LinkedTo->IsDown = false;
+				bool down = LinkedTo->Flags.Exchange<false>(ObjectFlags::IsDown);
 				LinkedTo->PositionCoord = coord;
-				LinkedTo->IsDown = down;
+				LinkedTo->Flags.SetWith(ObjectFlags::IsDown, down);
 			}
 		}
 	}
@@ -1387,7 +1383,7 @@ bool DriveLocomotionClass::Start_Of_Move(bool & stop_processing, bool retry, boo
 				if (!LinkedTo->Is_On_Priority_Mission() && LinkedTo->Distance(DestinationCoord) < Rule->CloseEnoughDistance && (LinkedTo->Mission == MISSION_MOVE || LinkedTo->Mission == MISSION_GUARD_AREA)) {
 					Stop_Driver();
 					if (Abandon_Navigation()) return(true);
-					if (!LinkedTo->IsActive) return(false);
+					if (!LinkedTo->Flags.Has(ObjectFlags::IsActive)) return(false);
 				} else {
 					/*
 					**	If a basic path could not be found, but the immediate move destination is
@@ -1434,7 +1430,7 @@ bool DriveLocomotionClass::Start_Of_Move(bool & stop_processing, bool retry, boo
 					} else {
 						Stop_Driver();
 						if (Abandon_Navigation()) return(true);
-						if (!LinkedTo->IsActive) return(false);
+						if (!LinkedTo->Flags.Has(ObjectFlags::IsActive)) return(false);
 						if (LinkedTo->IsNewNavCom) Sound_Effect(Rule->ScoldSound);
 						LinkedTo->IsNewNavCom = false;
 					}
@@ -1529,7 +1525,7 @@ bool DriveLocomotionClass::Start_Of_Move(bool & stop_processing, bool retry, boo
 	*/
 	Coord dest = Adjacent_Cell(LinkedTo->PositionCoord, facing);
 
-	int cell_height = Map[(Coord const &)LinkedTo->PositionCoord].Height + (LinkedTo->IsOnBridge ? BRIDGE_CELL_HEIGHT : 0);
+	int cell_height = Map[(Coord const &)LinkedTo->PositionCoord].Height + (LinkedTo->Flags.Has(ObjectFlags::IsOnBridge) ? BRIDGE_CELL_HEIGHT : 0);
 
 	if (!LinkedTo->Is_Ready_To_Move()) {
 		return(true);
@@ -1818,11 +1814,11 @@ bool DriveLocomotionClass::Start_Of_Move(bool & stop_processing, bool retry, boo
 			**	the check for goodies before movement starts.
 			*/
 			MoveType nextcando;
-			if (!Map[destcell].Goodie_Check(LinkedTo) && !LinkedTo->IsInLimbo) {
+			if (!Map[destcell].Goodie_Check(LinkedTo) && !LinkedTo->Flags.Has(ObjectFlags::IsInLimbo)) {
 				nextcando = MOVE_NO;
-				if (!LinkedTo->IsActive) return(false);
+				if (!LinkedTo->Flags.Has(ObjectFlags::IsActive)) return(false);
 			} else {
-				if (!LinkedTo->IsActive) return(false);
+				if (!LinkedTo->Flags.Has(ObjectFlags::IsActive)) return(false);
 				dest = Adjacent_Cell(dest, nextface);
 				destcell = dest.As_Cell();
 				nextcando = LinkedTo->Can_Enter_Cell(&Map[destcell], nextface, height);
@@ -1832,7 +1828,7 @@ bool DriveLocomotionClass::Start_Of_Move(bool & stop_processing, bool retry, boo
 					nextcando = MOVE_OK;
 				}
 			}
-			if (!LinkedTo->IsActive) return(false);
+			if (!LinkedTo->Flags.Has(ObjectFlags::IsActive)) return(false);
 
 			if (nextcando != MOVE_OK) {
 

@@ -185,7 +185,7 @@ RadioMessageType RadioClass::Receive_Message(RadioClass * from, RadioMessageType
 	**	is already in an established conversation with another object, then
 	**	return with "negative". If all is well, return with "roger".
 	*/
-	if (message == RADIO_HELLO && Strength) {
+	if (message == RADIO_HELLO && g_EntityReg->Get<HealthComponent>(EObject)->Strength) {
 		if (Radio == NULL || Radio == from) {
 			if (from != NULL && ((TechnoClass *)from)->House->Is_Ally(this) && Is_Techno() && ((TechnoClass *)this)->House->Is_Ally(from)) {
 				Radio = from;
@@ -273,7 +273,7 @@ RadioMessageType RadioClass::Transmit_Message(RadioMessageType message, intptr_t
  *=============================================================================================*/
 bool RadioClass::Limbo(void)
 {
-	if (!IsInLimbo) {
+	if (!Flags.Has(ObjectFlags::IsInLimbo)) {
 		Transmit_Message(RADIO_OVER_OUT);
 	}
 	return(BASECLASS::Limbo());

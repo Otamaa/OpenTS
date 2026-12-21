@@ -128,7 +128,7 @@ bool IsometricTileClass::Mark(MarkType mark)
 		}
 
 		if (mark == MARK_DOWN || mark == MARK_DOWN_FORCED) {
-			IsDown = false;
+			Flags.Set<false>(ObjectFlags::IsDown);
 			delete this;
 		}
 		return(true);
@@ -191,7 +191,7 @@ void IsometricTileClass::Serialize(SaveStreamClass & stream)
 /// is missing. Do not refer to the tile after this call.</remarks>
 bool IsometricTileClass::Unlimbo(Coord const & coord, Dir256 dir)
 {
-	IsInLimbo = false;
+	Flags.Set<false>(ObjectFlags::IsInLimbo);
 	PositionCoord = coord;
 	if (!Mark(MARK_DOWN)) {
 		delete this;
@@ -209,14 +209,14 @@ bool IsometricTileClass::Unlimbo(Coord const & coord, Dir256 dir)
 /// <returns>bool; Was the tile removed from the map?</returns>
 bool IsometricTileClass::Limbo(void)
 {
-	if (!GameActive || IsInLimbo) {
+	if (!GameActive || Flags.Has(ObjectFlags::IsInLimbo)) {
 		return(false);
 	}
 	Unselect();
 	Detach_All(true);
 	Mark(MARK_UP);
-	IsInLimbo = true;
-	IsToDisplay = false;
+	Flags.Set<true>(ObjectFlags::IsInLimbo);
+	Flags.Set<false>(ObjectFlags::IsToDisplay);
 	return(true);
 }
 
