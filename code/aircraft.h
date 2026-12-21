@@ -45,7 +45,7 @@ class AircraftTypeClass;
 **	aircraft as well as helicopters. It excludes bullets even though some bullets might
 **	be considered to be "flying" in a loose interpretatin of the word.
 */
-class AircraftClass : public FootClass, public IFlyControl
+class AircraftClass : public FootClass
 {
 		typedef FootClass BASECLASS;
 
@@ -68,11 +68,11 @@ class AircraftClass : public FootClass, public IFlyControl
 		/*
 		 * IFlyControl methods.
 		 */
-		virtual LONG Landing_Altitude(void) override;
-		virtual LONG Landing_Direction(void) override;
-		virtual BOOL Is_Loaded(void) override;
-		virtual LONG Is_Strafe(void) override;
-		virtual LONG Is_Locked(void) override;
+		LONG Landing_Altitude(void);
+		LONG Landing_Direction(void);
+		BOOL Is_Loaded(void);
+		LONG Is_Strafe(void);
+		LONG Is_Locked(void);
 
 		virtual void Init(void) override;
 		virtual void Detach(AbstractClass const * target, bool all = true) override;
