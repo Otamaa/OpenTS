@@ -21,7 +21,7 @@ class ParticleSystemClass;
 class HouseClass;
 class Coord;
 
-class VoxelAnimClass : public ObjectClass, public BounceClass
+class VoxelAnimClass : public ObjectClass
 {
 		typedef ObjectClass BASECLASS;
 

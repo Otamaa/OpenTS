@@ -234,7 +234,7 @@ void JumpjetLocomotionClass::Stop_Moving(void)
 /// <param name="coord">The direction the unit should be facing.</param>
 void JumpjetLocomotionClass::Do_Turn(DirType coord)
 {
-	LinkedTo->PrimaryFacing.Set(coord);
+	g_EntityReg->Require<FacingComponent>(LinkedTo->EObject)->PrimaryFacing.Set(coord);
 }
 
 
@@ -299,7 +299,7 @@ void JumpjetLocomotionClass::Process_Grounded(void)
 {
 	if (Is_Moving()) {
 		LinkedTo->Set_Speed(1.0);
-		Facing.Set(LinkedTo->PrimaryFacing.Current());
+		Facing.Set(g_EntityReg->Require<FacingComponent>(LinkedTo->EObject)->PrimaryFacing.Current());
 		CurrentSpeed = 0;
 		TargetSpeed = 0;
 		FlightLevel = Rule->JumpjetCruiseHeight;
@@ -609,7 +609,7 @@ void JumpjetLocomotionClass::Movement_AI(void)
 		building->Crossing_Firestorm(LinkedTo, true);
 	}
 
-	LinkedTo->PrimaryFacing.Set(Facing.Current());
+	g_EntityReg->Require<FacingComponent>(LinkedTo->EObject)->PrimaryFacing.Set(Facing.Current());
 
 	if (need_to_mark) {
 		LinkedTo->Mark(MARK_DOWN);

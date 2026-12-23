@@ -64,7 +64,7 @@ static bool * GlobalGrowthState = NULL;
 /// are allocated fresh here since the pointers that were saved are meaningless now.
 /// </summary>
 VeinholeMonsterClass::VeinholeMonsterClass(void) :
-	BASECLASS(),
+	BASECLASS(AbstractIndex::VeinholeMonster),
 	GrowthCount(0),
 	GrowthTimer(0),
 	GrowthState(NULL),
@@ -78,7 +78,6 @@ VeinholeMonsterClass::VeinholeMonsterClass(void) :
 	IsToPuffGas(false),
 	VeinCount(0)
 {
-	EObject = g_EntityReg->Create(AbstractIndex::VeinholeMonster, true);
 	VeinholeMonsters.Add(this);
 	GrowthQueue.Clear();
 	GrowthQueue.Reserve(Rule->MaxVeinholeGrowth);
@@ -98,7 +97,7 @@ VeinholeMonsterClass::VeinholeMonsterClass(void) :
 /// </summary>
 /// <param name="cell">The cell to place the center of the monster at.</param>
 VeinholeMonsterClass::VeinholeMonsterClass(Cell const & cell) :
-	BASECLASS(),
+	BASECLASS(AbstractIndex::VeinholeMonster),
 	GrowthCount(0),
 	GrowthTimer(Rule->VeinholeGrowthRate),
 	GrowthState(NULL),
@@ -112,7 +111,6 @@ VeinholeMonsterClass::VeinholeMonsterClass(Cell const & cell) :
 	IsToPuffGas(NULL),
 	VeinCount(0)
 {
-	EObject = g_EntityReg->Create(AbstractIndex::VeinholeMonster, true);
 	Create_ID();
 
 	if (Can_Monster_Go_Here(cell)) {

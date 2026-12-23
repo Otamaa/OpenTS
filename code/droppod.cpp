@@ -213,7 +213,8 @@ void DropPodLocomotionClass::Move_To(Coord to)
 
 		if (LinkedTo->Unlimbo(dropcoord, DIR_S)) {
 			LinkedTo->PositionCoord = dropcoord;
-			LinkedTo->PrimaryFacing.Set(DIR_S << 8);
+			auto pFacing = g_EntityReg->Require<FacingComponent>(LinkedTo->EObject);
+			pFacing->PrimaryFacing.Set(DIR_S << 8);
 			new AnimClass(Rule->AtmosphereEntry, dropcoord);
 		} else {
 			LinkedTo->Unlimbo(dropcoord, DIR_S);

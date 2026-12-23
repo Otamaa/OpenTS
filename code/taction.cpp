@@ -2657,7 +2657,7 @@ bool TActionClass::TAction_MAKE_ELITE(HouseClass * , ObjectClass * , TriggerClas
 				techno->Tag != NULL &&
 				techno->Tag->Is_Trigger_Attached(trig)) {
 
-			techno->Veterancy.Set_Elite(false);
+			g_EntityReg->Require<VeterancyClass>(techno->EObject)->Set_Elite(false);
 			success = true;
 		}
 	}

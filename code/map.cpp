@@ -2700,7 +2700,7 @@ ObjectClass * MapClass::Close_Object(Coord const & coord) const
 				**	Special case check to ignore cloaked object if not owned by the player.
 				*/
 				TechnoClass * t = Dynamic_Cast<TechnoClass *>(o);
-				if (!t || t->IsOwnedByPlayer || t->Cloak != CLOAKED) {
+				if (!t || t->IsOwnedByPlayer || g_EntityReg->Require<CloakComponent>(t->EObject)->Cloak != CLOAKED) {
 					int d=-1;
 					if (o->RTTI == RTTI_BUILDING) {
 						d = Distance(coord, (Coord)newcell);
@@ -7395,7 +7395,7 @@ bool MapClass::Break_Ice(CellClass * cellptr, FootClass * object)
 			if (object->Flags.Has(ObjectFlags::IsOnBridge) || object->Is_Moving_Onto_Bridge()) {
 				return(false);
 			}
-			facing = object->PrimaryFacing.Current().As_Dir8();
+			facing = g_EntityReg->Require<FacingComponent>(object->EObject)->PrimaryFacing.Current().As_Dir8();
 		} else {
 			facing = FACING_COUNT;
 		}

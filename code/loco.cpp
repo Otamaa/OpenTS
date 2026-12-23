@@ -81,12 +81,13 @@ void LocomotionClass::Link_To_Object(void *pointer)
 Matrix3D LocomotionClass::Draw_Matrix(int *key)
 {
 	Matrix3D draw_matrix(true);
+	const auto & cur = g_EntityReg->Require<FacingComponent>(LinkedTo->EObject)->PrimaryFacing.Current();
 
-	draw_matrix.Rotate_Z(LinkedTo->PrimaryFacing.Current().As_Radian32());
+	draw_matrix.Rotate_Z(cur.As_Radian32());
 
 	if (key && *key != -1) {
 		*key *= 32;
-		*key |= LinkedTo->PrimaryFacing.Current().As_Dir32();
+		*key |= cur.As_Dir32();
 	}
 	return(draw_matrix);
 }
@@ -105,11 +106,14 @@ Matrix3D LocomotionClass::Shadow_Matrix(int *key)
 	int ramp = Map[LinkedTo->Get_Coord()].Ramp;
 
 	Matrix3D draw_matrix(Get_Slope_Matrix(ramp));
-	draw_matrix.Rotate_Z(LinkedTo->PrimaryFacing.Current().As_Radian32());
+	auto pFacing = g_EntityReg->Require<FacingComponent>(LinkedTo->EObject);
+	const auto & cur = pFacing->PrimaryFacing.Current();
+
+	draw_matrix.Rotate_Z(cur.As_Radian32());
 
 	if (key && *key != -1) {
 		*key = 32 * (ramp + (*key << 6));
-		*key |= LinkedTo->PrimaryFacing.Current().As_Dir32();
+		*key |= cur.As_Dir32();
 	}
 	return(draw_matrix);
 }

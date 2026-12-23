@@ -303,7 +303,7 @@ void Print_CRCs(EventClass const * events, int count, unsigned const * crc_ring,
 			infp = (InfantryClass *)Infantry[i];
 			if (infp->House==housep) {
 				Coord coord = infp->PositionCoord;
-				Add_CRC (&GameCRC, (int)coord.As_Int() + (int)infp->PrimaryFacing.Current().As_Dir256());
+				Add_CRC(&GameCRC, (int)coord.As_Int() + (int)g_EntityReg->Require<FacingComponent>(infp->EObject)->PrimaryFacing.Current().As_Dir256());
 
 				int tarcom_index = 0;
 				const char *tarcom_name = _NO_NAME;
@@ -339,7 +339,7 @@ void Print_CRCs(EventClass const * events, int count, unsigned const * crc_ring,
 				snprintf(navcom_text, sizeof(navcom_text), "%s(%d)", navcom_name, navcom_index);
 
 				fprintf(fp,"COORD:%6d,%6d,%5d  Facing:%3d  Mission:%2d  Type:%-14s Tgt:%-16s Speed:%4d  NavCom:%s\n",
-					coord.X,coord.Y,coord.Z,(int)infp->PrimaryFacing.Current().As_Dir256(),infp->Get_Mission(),
+					coord.X,coord.Y,coord.Z,(int)g_EntityReg->Require<FacingComponent>(infp->EObject)->PrimaryFacing.Current().As_Dir256(),infp->Get_Mission(),
 					type_text, tarcom_text, int(infp->Speed * (MPH_LIGHT_SPEED + 1.0)), navcom_text);
 			}
 		}
@@ -357,9 +357,10 @@ void Print_CRCs(EventClass const * events, int count, unsigned const * crc_ring,
 		for (i = 0; i < Units.Count(); i++) {
 			unitp = (UnitClass *)Units[i];
 			if (unitp->House==housep) {
+				auto unitf = g_EntityReg->Require<FacingComponent>(unitp->EObject);
+
 				Coord coord = unitp->PositionCoord;
-				Add_CRC (&GameCRC, (int)coord.As_Int() + (int)unitp->PrimaryFacing.Current().As_Dir256() +
-					(int)unitp->SecondaryFacing.Current().As_Dir256());
+				Add_CRC(&GameCRC, (int)coord.As_Int() + (int)unitf->PrimaryFacing.Current().As_Dir256() + (int)unitf->SecondaryFacing.Current().As_Dir256());
 
 				int tarcom_index = 0;
 				const char *tarcom_name = _NO_NAME;
@@ -393,8 +394,8 @@ void Print_CRCs(EventClass const * events, int count, unsigned const * crc_ring,
 				snprintf(tarcom_text, sizeof(tarcom_text), "%s(%d)", tarcom_name, tarcom_index);
 				snprintf(navcom_text, sizeof(navcom_text), "%s(%d)", navcom_name, navcom_index);
 
-				fprintf(fp,"COORD:%6d,%6d,%5d  Facing:%3d  Facing2:%3d  Mission:%2d  Type:%-14s Tgt:%-16s NavCom:%-16s TrkNum:%3d TrkInd:%3d SpdAc:%d\n",
-					coord.X,coord.Y,coord.Z,(int)unitp->PrimaryFacing.Current().As_Dir256(),(int)unitp->SecondaryFacing.Current().As_Dir256(),unitp->Get_Mission(),
+				fprintf(fp, "COORD:%6d,%6d,%5d  Facing:%3d  Facing2:%3d  Mission:%2d  Type:%-14s Tgt:%-16s NavCom:%-16s TrkNum:%3d TrkInd:%3d SpdAc:%d\n",
+					coord.X, coord.Y, coord.Z, (int)unitf->PrimaryFacing.Current().As_Dir256(), (int)unitf->SecondaryFacing.Current().As_Dir256(), unitp->Get_Mission(),
 					type_text, tarcom_text, navcom_text,
 					unitp->Locomotion->Get_Track_Number(), unitp->Locomotion->Get_Track_Index(), unitp->Locomotion->Get_Speed_Accum());
 			}
@@ -414,12 +415,14 @@ void Print_CRCs(EventClass const * events, int count, unsigned const * crc_ring,
 			bldgp = (BuildingClass *)Buildings[i];
 			if (bldgp->House==housep) {
 				Coord coord = bldgp->PositionCoord;
-				Add_CRC (&GameCRC, (int)coord.As_Int() + (int)bldgp->PrimaryFacing.Current().As_Dir256());
+				auto bldf = g_EntityReg->Require<FacingComponent>(bldgp->EObject);
+
+				Add_CRC(&GameCRC, (int)coord.As_Int() + (int)bldf->PrimaryFacing.Current().As_Dir256());
 				char type_text[32];
 				snprintf(type_text, sizeof(type_text), "%d(%s)", bldgp->Class->HeapID, bldgp->Class->Name());
 
 				fprintf(fp,"COORD:%6d,%6d,%5d  Facing:%3d  Mission:%2d  Type:%-14s Tgt:%x\n",
-					coord.X,coord.Y,coord.Z,(int)bldgp->PrimaryFacing.Current().As_Dir256(),bldgp->Get_Mission(),
+					coord.X, coord.Y, coord.Z, (int)bldf->PrimaryFacing.Current().As_Dir256(), bldgp->Get_Mission(),
 					type_text, TargetClass(bldgp).Encode());
 			}
 		}
@@ -439,12 +442,14 @@ void Print_CRCs(EventClass const * events, int count, unsigned const * crc_ring,
 			airp = (AircraftClass *)Aircraft[i];
 			if (airp->House==housep) {
 				Coord coord = airp->PositionCoord;
-				Add_CRC (&GameCRC, (int)coord.As_Int() + (int)airp->PrimaryFacing.Current().As_Dir256());
+				auto airf = g_EntityReg->Require<FacingComponent>(airp->EObject);
+
+				Add_CRC(&GameCRC, (int)coord.As_Int() + (int)airf->PrimaryFacing.Current().As_Dir256());
 				char type_text[32];
 				snprintf(type_text, sizeof(type_text), "%d(%s)", airp->Class->HeapID, airp->Class->Name());
 
 				fprintf(fp,"COORD:%6d,%6d,%5d  Facing:%3d  Mission:%2d  Type:%-14s Tgt:%x\n",
-					coord.X,coord.Y,coord.Z,(int)airp->PrimaryFacing.Current().As_Dir256(),airp->Get_Mission(),
+					coord.X, coord.Y, coord.Z, (int)airf->PrimaryFacing.Current().As_Dir256(), airp->Get_Mission(),
 					type_text, TargetClass(airp).Encode());
 			}
 		}

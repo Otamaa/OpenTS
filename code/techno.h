@@ -70,13 +70,126 @@ class WeaponTypeClass;
 class ShapeSet;
 struct WeaponDataStruct;
 
+struct CrateMultiplierComponent {
+		/*
+		 * These are this object's own armor and firepower multipliers. They are 1.0 unless a
+		 * crate powerup has changed them, and they scale on top of the house's biases of the
+		 * same name, so a crated unit is tougher or hits harder than others of its type.
+		 */
+		double ArmorBias { 1.0 };
+		double FirepowerBias { 1.0 };
+		double SpeedBias { 1.0 };
+};
+
+struct RadarVisibilityComponent {
+		/*
+		 * This is the countdown that blinks this object on the radar after it takes damage, so
+		 * the player can see at a glance where he is being attacked.
+		 */
+		CDTimerClass<FrameTimerClass> RadarFlashTimer;
+
+		/*
+		 * This is where this object last plotted on the radar, in radar pixels. The radar's
+		 * tracking table is keyed by it, so a moved object untracks here before plotting anew.
+		 */
+		Point2D RadarPos;
+};
+
+struct CloakComponent {
+
+		/*
+		**	This records the current cloak state for this vehicle.
+		*/
+		CloakType Cloak;
+		StageClass CloakingDevice;
+		CDTimerClass<FrameTimerClass> CloakDelay;
+
+};
+
+struct PositionManipulatorComponent {
+		/*
+		 * These are the angles this object is presently tipped at, expressed in radians --
+		 * sideways rolls it about its length, forwards pitches it nose down. The rocking rates
+		 * advance them each frame, and the object is drawn tipped to match.
+		 */
+		float AngleRotatedSideways;
+		float AngleRotatedForwards;
+
+		/*
+		 * These are the rates at which the object is presently tipping, expressed in radians of
+		 * rotation per game frame. Something jolting the object sets them, and each frame they
+		 * are eased back toward zero so that the rocking dies away of its own accord.
+		 */
+		float RockingSidewaysPerFrame;
+		float RockingForwardsPerFrame;
+};
+
+struct DropshipPositionComponent {
+		/*
+		 * This is the nose-up pitch of this aircraft, expressed in radians. A dropship pitches
+		 * up as it flares to a stop, and counts as still moving until it eases level again.
+		 */
+		float PitchAngle;
+};
+
+struct VisualParticleComponent {
+		/*
+		 * These are the particle systems attached to this object -- one slot per kind, such as
+		 * its damage smoke or the trail of its railgun. An occupied slot blocks another system
+		 * of that kind, and for a weapon effect it also holds off the weapon that spawned it.
+		 */
+		ParticleSystemClass * ParticleSys[ATTACHED_PARTICLE_COUNT];
+};
+
+struct FacingComponent {
+		/*
+		 * This is the elevation of this object's gun barrel, which swings toward a desired
+		 * pitch at its own rate just as a turret turns. Level is DIR_E, and artillery lowers
+		 * the barrel back to its type's StartPitch once it has stopped firing.
+		 */
+		FacingClass BarrelPitch;
+
+		/*
+		**	This is the visible facing for the unit or building.
+		*/
+		FacingClass PrimaryFacing;
+
+		/*
+		**	This is the facing of the turret. It can be, and usually is,
+		**	rotated independently of the body it is attached to.
+		*/
+		FacingClass SecondaryFacing;
+};
+
+struct TargetingLaserComponent {
+		/*
+		 * This is the countdown that keeps the targeting laser drawn from this object to
+		 * whatever it is shooting at. It is restarted with every shot, but only for the object
+		 * types that sport such a laser and only while the player is in control of them.
+		 */
+		CDTimerClass<FrameTimerClass> TargetingLaserTimer;
+};
+
+struct LimpetAttahedComponent {
+		/*
+		 * This is a list of bits of which houses have attached a "limpet" drone to this
+		 * object. A house that has limpeted an object sees whatever that object sees, so the
+		 * drone serves as a spy that travels along with its victim.
+		 */
+		HouseSet LimpetType {};
+
+		/*
+		 * This is the speed penalty imposed by an attached limpet drone, expressed as a
+		 * fraction of the object's normal speed. It slows the rate at which the body and
+		 * turret turn as well, so a limpeted vehicle is sluggish as well as watched.
+		 */
+		float LimpetSpeedFactor {0.0f};
+};
 
 /****************************************************************************
 **	This is the common data between building and units.
 */
-class TechnoClass :	public RadioClass,
-					public FlasherClass,
-					public StageClass
+class TechnoClass :	public RadioClass
 {
 		typedef RadioClass BASECLASS;
 
@@ -91,17 +204,6 @@ class TechnoClass :	public RadioClass,
 		**	the current owner is.
 		*/
 		HousesType ActLike;
-		CargoClass Cargo;
-
-		VeterancyClass Veterancy;
-
-		/*
-		 * These are this object's own armor and firepower multipliers. They are 1.0 unless a
-		 * crate powerup has changed them, and they scale on top of the house's biases of the
-		 * same name, so a crated unit is tougher or hits harder than others of its type.
-		 */
-		double ArmorBias;
-		double FirepowerBias;
 
 		/*
 		**	Idle animations (if any are supported by the object type) are regulated by
@@ -109,18 +211,6 @@ class TechnoClass :	public RadioClass,
 		**	timer is reinitialized to some random (bounded) setting.
 		*/
 		CDTimerClass<FrameTimerClass> IdleTimer;
-
-		/*
-		 * This is the countdown that blinks this object on the radar after it takes damage, so
-		 * the player can see at a glance where he is being attacked.
-		 */
-		CDTimerClass<FrameTimerClass> RadarFlashTimer;
-
-		/*
-		 * This is where this object last plotted on the radar, in radar pixels. The radar's
-		 * tracking table is keyed by it, so a moved object untracks here before plotting anew.
-		 */
-		Point2D RadarPos;
 
 		/*
 		**	This is a list of bits of which houses are spying on this building,
@@ -150,17 +240,11 @@ class TechnoClass :	public RadioClass,
 		HouseClass * House;
 
 		/*
-		**	This records the current cloak state for this vehicle.
-		*/
-		CloakType Cloak;
-		StageClass CloakingDevice;
-		CDTimerClass<FrameTimerClass> CloakDelay;
-
-		/*
 		 * This shifts where this object samples the "predator" distortion pattern it is drawn
 		 * with while cloaked, so that two cloaked objects do not shimmer in step.
 		 */
 		float PredatorOffset;
+
 
 		/* (Targeting Computer)
 		**	This is the target value for the item that this vehicle should ATTACK. If this
@@ -168,12 +252,6 @@ class TechnoClass :	public RadioClass,
 		*/
 		AbstractClass * TarCom;
 		AbstractClass * SuspendedTarCom;
-
-		/*
-		 * This is the nose-up pitch of this aircraft, expressed in radians. A dropship pitches
-		 * up as it flares to a stop, and counts as still moving until it eases level again.
-		 */
-		float PitchAngle;
 
 		/*
 		**	This is the arming countdown. It represents the time necessary
@@ -196,33 +274,10 @@ class TechnoClass :	public RadioClass,
 		int PurchasePrice;
 
 		/*
-		 * These are the particle systems attached to this object -- one slot per kind, such as
-		 * its damage smoke or the trail of its railgun. An occupied slot blocks another system
-		 * of that kind, and for a weapon effect it also holds off the weapon that spawned it.
-		 */
-		ParticleSystemClass * ParticleSystems[ATTACHED_PARTICLE_COUNT];
-
-		/*
 		 * This is the sonic wave this object has in flight. A sonic weapon cannot fire again
 		 * while its wave lives, so an object only ever has one of them in the air at a time.
 		 */
 		WaveClass * Wave;
-
-		/*
-		 * These are the angles this object is presently tipped at, expressed in radians --
-		 * sideways rolls it about its length, forwards pitches it nose down. The rocking rates
-		 * advance them each frame, and the object is drawn tipped to match.
-		 */
-		float AngleRotatedSideways;
-		float AngleRotatedForwards;
-
-		/*
-		 * These are the rates at which the object is presently tipping, expressed in radians of
-		 * rotation per game frame. Something jolting the object sets them, and each frame they
-		 * are eased back toward zero so that the rocking dies away of its own accord.
-		 */
-		float RockingSidewaysPerFrame;
-		float RockingForwardsPerFrame;
 
 		/*
 		 * If infantry has taken this object over, then this records the type of infantry that
@@ -230,37 +285,6 @@ class TechnoClass :	public RadioClass,
 		 * hijacked vehicle counts against that infantry type's build limit while it lives.
 		 */
 		InfantryType EnteredByInfType;
-
-		/*
-		**	This is a count of the # of loads of the various minerals that the
-		**	unit has harvested.
-		*/
-		StorageClass Storage;
-
-		/*
-		 * This is the door, hatch, or bay of this object. It swings open and shut at the rate
-		 * the object's type specifies, and whatever is trying to get out or in waits until this
-		 * reports that the door has finished moving.
-		 */
-		DoorClass Door;
-
-		/*
-		 * This is the elevation of this object's gun barrel, which swings toward a desired
-		 * pitch at its own rate just as a turret turns. Level is DIR_E, and artillery lowers
-		 * the barrel back to its type's StartPitch once it has stopped firing.
-		 */
-		FacingClass BarrelPitch;
-
-		/*
-		**	This is the visible facing for the unit or building.
-		*/
-		FacingClass PrimaryFacing;
-
-		/*
-		**	This is the facing of the turret. It can be, and usually is,
-		**	rotated independently of the body it is attached to.
-		*/
-		FacingClass SecondaryFacing;
 
 		/*
 		 * This is the index of the next shot within a burst, for those units or buildings that
@@ -277,13 +301,6 @@ class TechnoClass :	public RadioClass,
 		 */
 		bool IsBurstResetPending;
 		CDTimerClass<FrameTimerClass> BurstResetTimer;
-
-		/*
-		 * This is the countdown that keeps the targeting laser drawn from this object to
-		 * whatever it is shooting at. It is restarted with every shot, but only for the object
-		 * types that sport such a laser and only while the player is in control of them.
-		 */
-		CDTimerClass<FrameTimerClass> TargetingLaserTimer;
 
 		/*
 		 * This is the index used to pick which of a weapon's several firing sounds this object
@@ -459,24 +476,10 @@ class TechnoClass :	public RadioClass,
 		 */
 		int StunDuration;
 
-		/*
-		 * This is a list of bits of which houses have attached a "limpet" drone to this
-		 * object. A house that has limpeted an object sees whatever that object sees, so the
-		 * drone serves as a spy that travels along with its victim.
-		 */
-		HouseSet LimpetType;
-
-		/*
-		 * This is the speed penalty imposed by an attached limpet drone, expressed as a
-		 * fraction of the object's normal speed. It slows the rate at which the body and
-		 * turret turn as well, so a limpeted vehicle is sluggish as well as watched.
-		 */
-		float LimpetSpeedFactor = 0.0f;
-
 		/*---------------------------------------------------------------------
 		**	Constructors, Destructors, and overloaded operators.
 		*/
-		TechnoClass(HouseClass* house=0);
+		TechnoClass(HouseClass * house, AbstractIndex absid);
 		virtual ~TechnoClass(void) override;
 
 		virtual void Serialize(SaveStreamClass & stream) override;
@@ -778,13 +781,13 @@ inline bool TechnoClass::Is_Ready_To_Move(void) const { return(true); }
 
 inline DirType TechnoClass::Turret_Facing(void) const
 {
-	return(PrimaryFacing.Current());
+	return (g_EntityReg->Require<FacingComponent>(EObject)->PrimaryFacing.Current());
 }
 
 
 inline WeaponDataStruct const * TechnoClass::Get_Class_Weapon_Data(int which) const
 {
-	if (Veterancy.Is_Elite() && which == 0) {
+	if (g_EntityReg->Require<VeterancyClass>(EObject)->Is_Elite() && which == 0) {
 		return(TClass->Get_Weapon(2));
 	}
 

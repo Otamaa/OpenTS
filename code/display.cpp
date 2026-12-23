@@ -3637,7 +3637,7 @@ char const * DisplayClass::Help_Text(int id)
 
 	TechnoClass * techno = Dynamic_Cast<TechnoClass *>(object);
 	if (techno != NULL && !techno->IsOwnedByPlayer) {
-		if (techno->Cloak == CLOAKED && !techno->Is_Sensed_By_Player()) {
+		if (g_EntityReg->Require<CloakComponent>(techno->EObject)->Cloak == CLOAKED && !techno->Is_Sensed_By_Player()) {
 			return(NULL);
 		}
 		if (techno->TClass->IsInvisible) {

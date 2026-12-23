@@ -206,7 +206,7 @@ bool Counts_As_Civ_Evac(ObjectClass const * candidate)
  *   07/26/1994 JLB : Created.                                                                 *
  *=============================================================================================*/
 AircraftClass::AircraftClass(AircraftTypeClass const * type, HouseClass * house) :
-	BASECLASS(house),
+	BASECLASS(house, AbstractIndex::Aircraft),
 	IsToSpendAmmo(false),
 	Class((AircraftTypeClass *)type),
 	Passenger(false),
@@ -215,7 +215,6 @@ AircraftClass::AircraftClass(AircraftTypeClass const * type, HouseClass * house)
 	AttacksRemaining(1),
 	IsReadyToCommence(true)
 {
-	EObject = g_EntityReg->Create(AbstractIndex::Aircraft, true);
 	Create_ID();
 
 	if (Class != NULL) {
@@ -250,9 +249,11 @@ void AircraftClass::Init(void)
 {
 	BASECLASS::Init();
 	if (Class != NULL) {
-		PrimaryFacing.Set_ROT(Class->ROT);
-		SecondaryFacing.Set_ROT(Class->ROT);
-		SecondaryFacing.Set(PrimaryFacing.Current());
+		auto pFacing = g_EntityReg->Get<FacingComponent>(EObject);
+
+		pFacing->PrimaryFacing.Set_ROT(Class->ROT);
+		pFacing->SecondaryFacing.Set_ROT(Class->ROT);
+		pFacing->SecondaryFacing.Set(pFacing->PrimaryFacing.Current());
 		HeightAGL = Class->Flight_Level();
 		Ammo = Class->MaxAmmo;
 		g_EntityReg->Add<HealthComponent>(EObject, Class->MaxStrength);
@@ -298,6 +299,8 @@ bool AircraftClass::Unlimbo(Coord const & coord, Dir256 dir)
 
 	if (BASECLASS::Unlimbo(ucoord, dir)) {
 
+		auto [pFacing, pCargo, pStage] = g_EntityReg->Require_Many<FacingComponent, CargoClass, StageClass>(EObject);
+
 		if (!Class->IsSelectable || !Class->IsLandable || (PrimaryWeapon != NULL && PrimaryWeapon->IsCamera)) {
 			IsALoaner = true;
 		}
@@ -306,7 +309,7 @@ bool AircraftClass::Unlimbo(Coord const & coord, Dir256 dir)
 		**	Hack it so that aircraft that are both passenger and cargo carrying
 		**	will carry passengers at the expense of ammo.
 		*/
-		if (Cargo.Is_Something_Attached()) {
+		if (pCargo.Is_Something_Attached()) {
 			Ammo = 0;
 			Passenger = true;
 		}
@@ -314,13 +317,13 @@ bool AircraftClass::Unlimbo(Coord const & coord, Dir256 dir)
 		/*
 		**	Forces the body of the helicopter to face the correct direction.
 		*/
-		SecondaryFacing.Set(dir);
+		pFacing.SecondaryFacing.Set(dir);
 
 		/*
 		**	Start rotor animation.
 		*/
-		Set_Rate(1);
-		Set_Stage(0);
+		pStage.Set_Rate(1);
+		pStage.Set_Stage(0);
 
 		/*
 		**	When starting at flight level, then give it speed. When landed
@@ -366,9 +369,10 @@ void AircraftClass::Draw_It(Point2D const & xpoint, Rect const & cliprect) const
 
 	Point2D point = xpoint;
 	point += Locomotion->Draw_Point();
+	auto pCargo = g_EntityReg->Require<CargoClass>(EObject);
 
-	if (Cargo.Is_Something_Attached() && Class->IsCarryall) {
-		Cargo.Next_To_Unload()->Draw_It(point, cliprect);
+	if (pCargo->Is_Something_Attached() && Class->IsCarryall) {
+		pCargo->Next_To_Unload()->Draw_It(point, cliprect);
 	}
 
 	if (Class->IsVoxel && Class->Voxel.VoxLib != NULL) {
@@ -465,16 +469,17 @@ void AircraftClass::Draw_Rotors(Point2D const & xy, Rect const & cliprect) const
 {
 	ShapeFlags_Type flags = ShapeFlags_Type(SHAPE_CENTER|SHAPE_WIN_REL);
 	int shapenum;
+	auto pStage = g_EntityReg->Require<StageClass>(EObject);
 
 	/*
 	**	The rotor shape number depends on whether the helicopter is idling
 	**	or not. A landed helicopter uses slow moving "idling" blades.
 	*/
 	if (HeightAGL == 0) {
-		shapenum = (Fetch_Stage()%8)+4;
+		shapenum = (pStage->Fetch_Stage() % 8) + 4;
 		flags = flags;
 	} else {
-		shapenum = Fetch_Stage()%4;
+		shapenum = pStage->Fetch_Stage() % 4;
 		flags = ShapeFlags_Type(flags|SHAPE_PREDATOR);
 	}
 
@@ -575,7 +580,7 @@ void AircraftClass::AI(void)
 	if (TarCom != NULL) {
 		if (TarCom->In_Air()) {
 			Assign_Target(NULL);
-		} else if (TarCom->Is_Techno() && !House->Is_Ally(TarCom) && ((TechnoClass*)TarCom)->Cloak == CLOAKED && !((TechnoClass*)TarCom)->Is_Sensed_By_House(House)) {
+		} else if (TarCom->Is_Techno() && !House->Is_Ally(TarCom) && g_EntityReg->Require<CloakComponent>(TarCom->EObject)->Cloak == CLOAKED && !((TechnoClass *)TarCom)->Is_Sensed_By_House(House)) {
 			Assign_Target(NULL);
 		}
 	}
@@ -630,11 +635,14 @@ void AircraftClass::AI(void)
 		}
 	}
 
-	if (Cargo.Is_Something_Attached() && Class->IsCarryall) {
-		FootClass * pCarried = Cargo.Next_To_Unload();
+	auto [pStage, pCargo] = g_EntityReg->Require_Many<CargoClass, FacingComponent>(EObject);
 
-		pCarried->PrimaryFacing.Set(SecondaryFacing.Current());
-		pCarried->SecondaryFacing.Set(SecondaryFacing.Current());
+	if (pStage.Is_Something_Attached() && Class->IsCarryall) {
+		FootClass * pCarried = pStage.Next_To_Unload();
+		auto pCCargo = g_EntityReg->Require<FacingComponent>(pCarried->EObject);
+
+		pCCargo->PrimaryFacing.Set(pCargo.SecondaryFacing.Current());
+		pCCargo->SecondaryFacing.Set(pCargo.SecondaryFacing.Current());
 		pCarried->PositionCoord = PositionCoord;
 	}
 }
@@ -666,13 +674,15 @@ int AircraftClass::Do_MISSION_UNLOAD(void)
 		TAKE_OFF
 	};
 
+	auto [Cargo, pitchAngle] = g_EntityReg->Require_Many<CargoClass, DropshipPositionComponent>(EObject);
+
 	switch (Status) {
 
 		/*
 		**	Search for an appropriate destination spot if one isn't already assigned.
 		*/
 		case SEARCH_FOR_LZ:
-			if (HeightAGL == 0 && (double)PitchAngle == 0 && (NavCom == NULL || (PositionCoord == NavCom->Center_Coord()))) {
+		if (HeightAGL == 0 && (double)pitchAngle.PitchAngle == 0 && (NavCom == NULL || (PositionCoord == NavCom->Center_Coord()))) {
 				if (Cargo.Is_Something_Attached() && Map[(Coord const &)PositionCoord].Cell_Building() != NULL) {
 					if (House->Is_Human_Player()) {
 						Assign_Destination(NULL);
@@ -1006,10 +1016,12 @@ int AircraftClass::Exit_Object(TechnoClass * unit)
  *=============================================================================================*/
 int AircraftClass::Paradrop_Cargo(void)
 {
-	FootClass * passenger = Cargo.Detach_Object();
+	auto pCargo = g_EntityReg->Require<CargoClass>(EObject);
+
+	FootClass * passenger = pCargo->Detach_Object();
 	if (passenger) {
 		if (!passenger->Paradrop(Center_Coord())) {
-			Cargo.Attach(passenger);
+			pCargo->Attach(passenger);
 			passenger->Hidden();
 		} else {
 
@@ -1070,6 +1082,8 @@ static inline bool Aircraft_Fire_Shrouded(Coord const & coord, HouseClass const 
 /// did not fire.</returns>
 BulletClass * AircraftClass::Fire_At(AbstractClass * target, int which)
 {
+	auto [Cargo, Facing] = g_EntityReg->Require_Many<CargoClass, FacingComponent>(EObject);
+
 	/*
 	**	Passenger aircraft will actually paradrop their cargo instead of
 	**	firing their weapon.
@@ -1101,7 +1115,7 @@ BulletClass * AircraftClass::Fire_At(AbstractClass * target, int which)
 		if (bullet->Class->ROT == 0) {
 			bullet->Velocity.Set_Speed(Locomotion->Apparent_Speed());
 			bullet->Velocity.Set_Pitch(DIR_E);
-			bullet->Velocity.Set_Yaw(SecondaryFacing.Current());
+			bullet->Velocity.Set_Yaw(Facing.SecondaryFacing.Current());
 		}
 
 		if (bullet->Class->ROT == 1) {
@@ -1331,8 +1345,9 @@ int AircraftClass::Do_MISSION_MOVE_Normal(void)
 void AircraftClass::Drop_Off_Cargo(void)
 {
 	DebugString("Do_MISSION_MOVE_Carryall - LAND - Dropping off cargo\n");
+	auto pCargo = g_EntityReg->Require<CargoClass>(EObject);
 
-	FootClass * unit = Cargo.Detach_Object();
+	FootClass * unit = pCargo->Detach_Object();
 
 	Coord coord = PositionCoord;
 	coord.Z = Map.Get_Height_GL(coord);
@@ -1347,7 +1362,7 @@ void AircraftClass::Drop_Off_Cargo(void)
 	unit->Locomotion->Link_To_Object(unit);
 
 	if (!unit->Unlimbo(coord)) {
-		Cargo.Attach(unit);
+		pCargo->Attach(unit);
 	} else {
 		unit->IsInTransport = false;
 		unit->Look();
@@ -1383,7 +1398,7 @@ int AircraftClass::Do_MISSION_MOVE_Carryall(void)
 	};
 
 	TechnoClass * target;
-
+	auto pCargo = g_EntityReg->Require<CargoClass>(EObject);
 	switch (Status) {
 
 		/*
@@ -1398,8 +1413,7 @@ int AircraftClass::Do_MISSION_MOVE_Carryall(void)
 			}
 
 			target = Dynamic_Cast<TechnoClass *>(NavCom);
-			if (target != NULL &&
-				!Cargo.Is_Something_Attached() &&
+			if (target != NULL && !pCargo->Is_Something_Attached() &&
 				House->Is_Ally(target) &&
 				(!target->Is_Techno() || target->Owner_HouseClass()->Is_Ally(this))
 				&& target->RTTI == RTTI_UNIT
@@ -1424,6 +1438,7 @@ int AircraftClass::Do_MISSION_MOVE_Carryall(void)
 					break;
 				}
 			}
+
 			Assign_Destination(New_LZ(NavCom));
 			if (Team != NULL) {
 				Team->Assign_Mission_Target(NavCom);
@@ -1491,9 +1506,9 @@ int AircraftClass::Do_MISSION_MOVE_Carryall(void)
 		*/
 		case LAND:
 			DebugString("Do_MISSION_MOVE_Carryall - LAND\n");
-			if (Cargo.Is_Something_Attached() && NearbyObject != NULL) {
+			if (pCargo->Is_Something_Attached() && NearbyObject != NULL) {
 				IsReadyToCommence = true;
-			} else if (Cargo.Is_Something_Attached()) {
+			} else if (pCargo->Is_Something_Attached()) {
 				Mark(MARK_UP);
 				Drop_Off_Cargo();
 				Mark(MARK_DOWN);
@@ -1509,7 +1524,7 @@ int AircraftClass::Do_MISSION_MOVE_Carryall(void)
 						unit->Limbo();
 						unit->Flags.Set<false>(ObjectFlags::IsOnBridge);
 						unit->IsInTransport = true;
-						Cargo.Attach(unit);
+						pCargo->Attach(unit);
 					} else {
 						Status = VALIDATE_LZ;
 					}
@@ -1696,9 +1711,11 @@ bool AircraftClass::Enter_Idle_Mode(bool initial, bool resume_waypoint)
 	MissionType mission = (House->Is_Human_Player() || Team || !Is_Weapon_Equipped()) ? MISSION_GUARD : MISSION_GUARD_AREA;
 
 	int landingalt = Landing_Altitude();
+	auto pCargo = g_EntityReg->Require<CargoClass>(EObject);
+
 	if (In_Which_Layer() == LAYER_GROUND || HeightAGL <= landingalt) {
 		if (IsALoaner) {
-			if (Cargo.Is_Something_Attached()) {
+			if (pCargo->Is_Something_Attached()) {
 
 				/*
 				**	In the case of a computer controlled helicopter that hold passengers,
@@ -1725,7 +1742,7 @@ bool AircraftClass::Enter_Idle_Mode(bool initial, bool resume_waypoint)
 	} else {
 		bool assign_move = false;
 		MissionType move_mission;
-		if (Cargo.Is_Something_Attached()) {
+		if (pCargo->Is_Something_Attached()) {
 			if (IsALoaner) {
 				if (Team != NULL) {
 					mission = MISSION_GUARD;
@@ -1970,12 +1987,13 @@ void AircraftClass::Player_Assign_Mission(MissionType mission, AbstractClass * t
 ActionType AircraftClass::What_Action(ObjectClass const * target, bool disallow_force) const
 {
 	ActionType action = BASECLASS::What_Action(target, disallow_force);
+	auto pCargo = g_EntityReg->Require<CargoClass>(EObject);
 
 	if (Class->IsCarryall && House->Is_Player_Commanded()) {
 		if (action == ACTION_SELECT || action == ACTION_NONE) {
 			if (House->Is_Ally(target)) {
 				if (!target->Is_Techno() || target->Owner_HouseClass()->Is_Ally(this)) {
-					if (!Cargo.Is_Something_Attached() && target->RTTI == RTTI_UNIT && ((UnitClass const *)target)->Class->IsTotable) {
+					if (!pCargo->Is_Something_Attached() && target->RTTI == RTTI_UNIT && ((UnitClass const *)target)->Class->IsTotable) {
 						action = ACTION_TOTE;
 					}
 				}
@@ -1988,7 +2006,7 @@ ActionType AircraftClass::What_Action(ObjectClass const * target, bool disallow_
 	}
 
 	if (action == ACTION_SELF) {
-		if (!Cargo.How_Many()) {
+		if (!pCargo->How_Many()) {
 		action = ACTION_NONE;
 		} else if (Map[(Coord const &)PositionCoord].Cell_Building() != NULL) {
 			action = ACTION_NO_DEPLOY;
@@ -2005,7 +2023,7 @@ ActionType AircraftClass::What_Action(ObjectClass const * target, bool disallow_
 	*/
 	if (House->Is_Player_Commanded() && (action == ACTION_SELECT || action == ACTION_MOVE) && target->RTTI == RTTI_BUILDING) {
 		BuildingClass * building = (BuildingClass *)target;
-		if ((building->Class->IsCanUnitRepair || building->Class->IsHelipad) && !building->Cargo.Is_Something_Attached()) {
+		if ((building->Class->IsCanUnitRepair || building->Class->IsHelipad) && !g_EntityReg->Require<CargoClass>(building->EObject)->Is_Something_Attached()) {
 			if (((AircraftClass *)this)->Transmit_Message(RADIO_CAN_LOAD, building) == RADIO_ROGER) {
 				action = ACTION_ENTER;
 			}
@@ -2119,6 +2137,9 @@ int AircraftClass::Do_MISSION_ATTACK(void)
 
 		RETURN_TO_BASE
 	};
+
+	auto pFacing = g_EntityReg->Require<FacingComponent>(EObject);
+
 	switch (Status) {
 
 		/*
@@ -2228,14 +2249,14 @@ int AircraftClass::Do_MISSION_ATTACK(void)
 				int distance = Planar_Distance(NavCom);// = Process_Fly_To(true, NavCom);
 
 				if (distance < 2 * CELL_LEPTON) {
-					SecondaryFacing.Set_Desired(Direction(TarCom));
+					pFacing->SecondaryFacing.Set_Desired(Direction(TarCom));
 
 					if (distance < 0x0010) {
 						Status = FIRE_AT_TARGET;
 						Assign_Destination(NULL);
 					}
 				} else {
-					SecondaryFacing.Set_Desired(DirType().Direction(Fire_Coord(0), NavCom->Center_Coord()));
+					pFacing->SecondaryFacing.Set_Desired(DirType().Direction(Fire_Coord(0), NavCom->Center_Coord()));
 					return(1);
 				}
 			} else {
@@ -2253,8 +2274,8 @@ int AircraftClass::Do_MISSION_ATTACK(void)
 			}
 
 			if (!Is_Strafe()) {
-				PrimaryFacing.Set_Desired(Direction(TarCom));
-				SecondaryFacing.Set_Desired(Direction(TarCom));
+				pFacing->PrimaryFacing.Set_Desired(Direction(TarCom));
+				pFacing->SecondaryFacing.Set_Desired(Direction(TarCom));
 			}
 			switch (Can_Fire(TarCom, 0)) {
 				case FIRE_CLOAKED:
@@ -2318,8 +2339,8 @@ int AircraftClass::Do_MISSION_ATTACK(void)
 				return(1);
 			}
 
-			PrimaryFacing.Set_Desired(Direction(TarCom));
-			SecondaryFacing.Set_Desired(Direction(TarCom));
+			pFacing->PrimaryFacing.Set_Desired(Direction(TarCom));
+			pFacing->SecondaryFacing.Set_Desired(Direction(TarCom));
 			switch (Can_Fire(TarCom, 0)) {
 				case FIRE_CLOAKED:
 					Do_Uncloak();
@@ -2615,6 +2636,7 @@ AbstractClass * AircraftClass::New_LZ(AbstractClass * oldlz) const
 RadioMessageType AircraftClass::Receive_Message(RadioClass * from, RadioMessageType message, intptr_t & param)
 {
 	AbstractClass * target;
+	auto [pCargo, pDoor] = g_EntityReg->Require_Many<CargoClass, DoorClass>(EObject);
 
 	switch (message) {
 
@@ -2677,8 +2699,8 @@ RadioMessageType AircraftClass::Receive_Message(RadioClass * from, RadioMessageT
 		**	entered the transport.
 		*/
 		case RADIO_IM_IN:
-			if (Cargo.Total_Size() >= Class->Max_Passengers()) {
-				Door.Close_Door(Class->DeployTime);
+			if (pCargo.Total_Size() >= Class->Max_Passengers()) {
+				pDoor.Close_Door(Class->DeployTime);
 			}
 
 			/*
@@ -2700,7 +2722,7 @@ RadioMessageType AircraftClass::Receive_Message(RadioClass * from, RadioMessageT
 
 				if (!Locomotion->Is_Moving()) {
 
-					Door.Open_Door(Class->DeployTime);
+					pDoor.Open_Door(Class->DeployTime);
 
 					/*
 					**	If the potential passenger needs someplace to go, then figure out a good
@@ -2738,7 +2760,7 @@ RadioMessageType AircraftClass::Receive_Message(RadioClass * from, RadioMessageT
 
 		case RADIO_UNLOADED:
 			if (Class->IsCarryall && Mission == MISSION_MOVE && IsTethered) {
-				if ((Cargo.Is_Something_Attached() && Cargo.Next_To_Unload() == from) || NavCom == from) {
+				if ((pCargo.Is_Something_Attached() && pCargo.Next_To_Unload() == from) || NavCom == from) {
 					return(RADIO_NEGATIVE);
 				}
 			}
@@ -2813,7 +2835,7 @@ MoveType AircraftClass::Can_Enter_Cell(CellClass const * cell, FacingType, int c
 	if (occupier == NULL ||
 		!occupier->Is_Techno() ||
 		((TechnoClass *)occupier)->House->Is_Ally(House) ||
-		(((TechnoClass *)occupier)->Cloak != CLOAKED &&
+		(g_EntityReg->Require<CloakComponent>(EObject)->Cloak != CLOAKED &&
 			(ScenarioInit == 0 && (occupier->RTTI != RTTI_BUILDING || !((BuildingClass*)occupier)->Class->IsInvisible)) )
 		) {
 
@@ -3008,6 +3030,8 @@ int AircraftClass::Do_MISSION_ENTER(void)
 		}
 	}
 
+	auto pCargo = g_EntityReg->Require<CargoClass>(EObject);
+
 	switch (Status) {
 		case INITIAL:
 			Status = TRAVEL;
@@ -3067,12 +3091,12 @@ int AircraftClass::Do_MISSION_ENTER(void)
 				IsReadyToCommence = true;
 				switch (Transmit_Message(RADIO_IM_IN)) {
 					case RADIO_ROGER:
-						if (Class->IsCarryall && Cargo.Is_Something_Attached()) {
+						if (Class->IsCarryall && pCargo->Is_Something_Attached()) {
 							TechnoClass * contact = Contact_With_Whom();
-							TechnoClass * cargo = Cargo.Detach_Object();
+							TechnoClass * cargo = pCargo->Detach_Object();
 							Transmit_Message(RADIO_OVER_OUT);
 							if (cargo->Transmit_Message(RADIO_HELLO, contact) == RADIO_ROGER) {
-								Cargo.Attach((FootClass *)cargo);
+								pCargo->Attach((FootClass *)cargo);
 								Mark(MARK_UP);
 								Drop_Off_Cargo();
 								Mark(MARK_DOWN);
@@ -3087,7 +3111,7 @@ int AircraftClass::Do_MISSION_ENTER(void)
 
 					case RADIO_ATTACH:
 						Limbo();
-						Contact_With_Whom()->Cargo.Attach(this);
+						g_EntityReg->Require<CargoClass>(Contact_With_Whom()->EObject)->Attach(this);
 						break;
 
 					default:
@@ -3207,7 +3231,7 @@ AbstractClass * AircraftClass::Good_LZ(void) const
  *=============================================================================================*/
 DirType AircraftClass::Fire_Direction(void) const
 {
-	return(SecondaryFacing.Current());
+	return (g_EntityReg->Require<FacingComponent>(EObject)->SecondaryFacing.Current());
 }
 
 
@@ -3496,7 +3520,9 @@ FireErrorType AircraftClass::Can_Fire(AbstractClass * target, int which) const
 		return(FIRE_CANT);
 	}
 
-	if (Passenger && !Cargo.Is_Something_Attached()) {
+	auto [pCargo , pFacing] = g_EntityReg->Require_Many<CargoClass, FacingComponent>(EObject);
+
+	if (Passenger && !pCargo.Is_Something_Attached()) {
 		return(FIRE_AMMO);
 	}
 
@@ -3505,7 +3531,7 @@ FireErrorType AircraftClass::Can_Fire(AbstractClass * target, int which) const
 	**	the target. If the difference is too great, then firing is
 	**	temporarily postponed.
 	*/
-	DirType dir = SecondaryFacing.Current();
+	DirType dir = pFacing.SecondaryFacing.Current();
 	dir -= Direction(target);
 	if (DIR_STEP_32 < dir) {
 		return(FIRE_FACING);
@@ -3773,6 +3799,7 @@ void AircraftClass::Write_INI(CCINIClass & ini)
 			char	buf[128];
 
 			sprintf(uname, "%d", index);
+			auto [pVet, pFacing] = g_EntityReg->Require_Many<VeterancyClass, FacingComponent>(air->EObject);
 
 			sprintf(buf, "%s,%s,%d,%d,%d,%d,%s,%s,%d,%d,%d,%d",
 				(char const *)air->House->Class->IniName,
@@ -3780,10 +3807,10 @@ void AircraftClass::Write_INI(CCINIClass & ini)
 				(int)(air->HealthRatio*256),
 				air->PositionCell.X,
 				air->PositionCell.Y,
-				air->PrimaryFacing.Current().As_Dir256(),
+				pFacing.PrimaryFacing.Current().As_Dir256(),
 				MissionClass::Mission_Name(air->Mission),
 				(air->Tag != NULL) ? (char const *)air->Tag->Class->IniName : "None",
-				air->Veterancy.To_Integer(),
+				pVet.To_Integer(),
 				air->Group,
 				air->IsTeamRecruitable,
 				air->IsAutocreateRecruitable
@@ -3863,7 +3890,7 @@ void AircraftClass::Read_INI(CCINIClass const & ini)
 
 					char * token = strtok(NULL, ",");
 					if (token != NULL) {
-						air->Veterancy.From_Integer(atoi(token));
+						g_EntityReg->Require<VeterancyClass>(air->EObject)->From_Integer(atoi(token));
 					}
 
 					token = strtok(NULL, ",");
@@ -4012,7 +4039,9 @@ void AircraftClass::Detach(AbstractClass const * target, bool all)
 /// <returns>Returns with the height above ground level to settle at.</returns>
 LONG AircraftClass::Landing_Altitude(void)
 {
-	if (Class->IsCarryall && !Cargo.Is_Something_Attached() && In_Radio_Contact()) {
+	auto pCargo = g_EntityReg->Require<CargoClass>(EObject);
+
+	if (Class->IsCarryall && !pCargo->Is_Something_Attached() && In_Radio_Contact()) {
 		BuildingClass * bptr = (BuildingClass *)Contact_With_Whom();
 		if (Mission == MISSION_ENTER) {
 			if (bptr != NULL) {
@@ -4023,7 +4052,7 @@ LONG AircraftClass::Landing_Altitude(void)
 		}
 	}
 
-	if ((In_Radio_Contact() && Class->IsCarryall) || (Cargo.Is_Something_Attached() && Class->IsCarryall)) {
+	if ((In_Radio_Contact() && Class->IsCarryall) || (pCargo->Is_Something_Attached() && Class->IsCarryall)) {
 		return(100);
 	}
 
@@ -4041,12 +4070,17 @@ LONG AircraftClass::Landing_Altitude(void)
 LONG AircraftClass::Landing_Direction(void)
 {
 	TechnoClass * tptr = Contact_With_Whom();
+
 	if (tptr != NULL) {
-		return(tptr->PrimaryFacing.Current().As_Dir8());
+		return (g_EntityReg->Require<FacingComponent>(tptr->EObject)->PrimaryFacing.Current().As_Dir8());
 	}
-	if (Cargo.Is_Something_Attached()) {
-		return(SecondaryFacing.Current().As_Dir8());
+
+	auto [pCargo, pFacing] = g_EntityReg->Require_Many<CargoClass, FacingComponent>(EObject);
+
+	if (pCargo.Is_Something_Attached()) {
+		return (pFacing.SecondaryFacing.Current().As_Dir8());
 	}
+
 	return(Rule->PoseDir);
 }
 
@@ -4059,7 +4093,7 @@ LONG AircraftClass::Landing_Direction(void)
 /// <returns>Returns with true if there is cargo aboard this aircraft.</returns>
 BOOL AircraftClass::Is_Loaded(void)
 {
-	return(Cargo.Is_Something_Attached());
+	return (g_EntityReg->Require<CargoClass>(EObject)->Is_Something_Attached());
 }
 
 
@@ -4194,11 +4228,13 @@ bool AircraftClass::Crash(TechnoClass * source)
 		Stun();
 		Kill_Cargo(source);
 
-		RockingSidewaysPerFrame = Random_Double(0.10, 0.25);
+		auto pRock = g_EntityReg->Require<PositionManipulatorComponent>(EObject);
+
+		pRock->RockingSidewaysPerFrame = Random_Double(0.10, 0.25);
 		if (Random_Pick(0, 1) == 0) {
-			RockingSidewaysPerFrame = -RockingSidewaysPerFrame;
+			pRock->RockingSidewaysPerFrame = -pRock->RockingSidewaysPerFrame;
 		}
-		RockingForwardsPerFrame = Random_Double(0.0, 0.1);
+		pRock->RockingForwardsPerFrame = Random_Double(0.0, 0.1);
 
 		Detach_This_From_All(this, false);
 		return(true);
@@ -4241,7 +4277,7 @@ char const * AircraftClass::Full_Name(void) const
 /// <returns>Returns with the current turret facing.</returns>
 DirType AircraftClass::Turret_Facing(void) const
 {
-	return(SecondaryFacing.Current());
+	return (g_EntityReg->Require<FacingComponent>(EObject)->SecondaryFacing.Current());
 }
 
 

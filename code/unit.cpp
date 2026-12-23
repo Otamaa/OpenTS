@@ -205,7 +205,7 @@ int UnitClass::Harvester_Load_List[FACING_COUNT] = {4, 5, 6, 7, 0, 1, 2, 3};
  *   04/21/1994 JLB : Created.                                                                 *
  *=============================================================================================*/
 UnitClass::UnitClass(UnitTypeClass const * type, HouseClass * house) :
-	BASECLASS(house),
+	BASECLASS(house, AbstractIndex::Unit),
 	Class((UnitTypeClass *)type),
 	Flagged(HOUSE_NONE),
 	IsDumping(false),
@@ -220,11 +220,11 @@ UnitClass::UnitClass(UnitTypeClass const * type, HouseClass * house) :
 	IsCompositingToEightBitSurface(false),
 	Charge(0)
 {
-	EObject = g_EntityReg->Create(AbstractIndex::Unit, true);
-
 	Create_ID();
 	Units.Add(this);
-	SecondaryFacing.Set(PrimaryFacing.Current());
+	auto pFacing = g_EntityReg->Require<FacingComponent>(EObject);
+
+	pFacing->SecondaryFacing.Set(pFacing->PrimaryFacing.Current());
 
 	if (Class != NULL) {
 		Locomotion = Create_Locomotor(Class->Locomotor);
@@ -232,8 +232,8 @@ UnitClass::UnitClass(UnitTypeClass const * type, HouseClass * house) :
 	}
 
 	if (Class != NULL) {
-		PrimaryFacing.Set_ROT(Class->ROT);
-		SecondaryFacing.Set_ROT(Class->ROT);
+		pFacing->PrimaryFacing.Set_ROT(Class->ROT);
+		pFacing->SecondaryFacing.Set_ROT(Class->ROT);
 		Ammo = Class->MaxAmmo;
 		IsCloakable = Class->IsCloakable;
 		g_EntityReg->Add<HealthComponent>(EObject, type->MaxStrength);
@@ -292,8 +292,10 @@ UnitClass::~UnitClass(void)
 		/*
 		**	If there are any cargo members, delete them.
 		*/
-		while (Cargo.Is_Something_Attached()) {
-			delete Cargo.Detach_Object();
+		auto pCargo = g_EntityReg->Require<CargoClass>(EObject);
+
+		while (pCargo->Is_Something_Attached()) {
+			delete pCargo->Detach_Object();
 		}
 
 		Limbo();
@@ -326,10 +328,15 @@ UnitClass::~UnitClass(void)
 void UnitClass::Debug_Dump(MonoClass * mono) const
 {
 	mono->Set_Cursor(0, 0);
-	mono->Set_Cursor(47, 5);mono->Printf("%02X:%02X", SecondaryFacing.Current(), SecondaryFacing.Desired());
+	auto [pCargo, pFacing] = g_EntityReg->Require_Many<StorageClass, FacingComponent>(EObject);
 
-	mono->Set_Cursor(1, 11);mono->Printf("%3d", Storage.Get_Total_Amount());
-	mono->Set_Cursor(7, 11);mono->Printf("%5d", Storage.Get_Total_Value());
+	mono->Set_Cursor(47, 5);
+	mono->Printf("%02X:%02X", pFacing->SecondaryFacing.Current(), pFacing->SecondaryFacing.Desired());
+
+	mono->Set_Cursor(1, 11);
+	mono->Printf("%3d", pCargo->Get_Total_Amount());
+	mono->Set_Cursor(7, 11);
+	mono->Printf("%5d", pCargo->Get_Total_Value());
 
 	mono->Fill_Attrib(66, 13, 12, 1, IsDumping ? MonoClass::INVERSE : MonoClass::NORMAL);
 
@@ -441,7 +448,7 @@ void UnitClass::Tunnel_AI(void)
 
 			TubeClass * tube_here = Map[Get_Coord()].Get_Tunnel();
 			if (tube_here != NULL) {
-				PrimaryFacing.Set(DirType(DirType(tube_here->EnterDir).As_Int() - DirType(FACING_135).As_Int() - 1).Snap_To_8());
+				g_EntityReg->Require<FacingComponent>(EObject)->PrimaryFacing.Set(DirType(DirType(tube_here->EnterDir).As_Int() - DirType(FACING_135).As_Int() - 1).Snap_To_8());
 			}
 		} else {
 			Set_Speed(0);
@@ -533,7 +540,7 @@ void UnitClass::AI(void)
 		};
 
 		Coord coord = PositionCoord;
-		coord += _sink_coords[PrimaryFacing.Current().As_Dir8()] * 3;
+		coord += _sink_coords[g_EntityReg->Require<FacingComponent>(EObject)->PrimaryFacing.Current().As_Dir8()] * 3;
 		PositionCoord = coord - Coord(0, 0, 9);
 
 		if (HeightAGL < -400) {
@@ -587,8 +594,9 @@ void UnitClass::AI(void)
 		Jellyfish_AI();
 	}
 
-	if (Class->IsLimpetDrone && Fetch_Stage() >= 10) {
-		Set_Stage(0);
+	auto pStorage = g_EntityReg->Require<StageClass>(EObject);
+	if (Class->IsLimpetDrone && pStorage->Fetch_Stage() >= 10) {
+		pStorage->Set_Stage(0);
 	}
 
 	/*
@@ -607,7 +615,8 @@ void UnitClass::AI(void)
 		**	Double check that there is a passenger that is trying to load or unload.
 		**	If not, then close the door.
 		*/
-		if (!Door.Is_Door_Closed() && Mission != MISSION_UNLOAD && Transmit_Message(RADIO_TRYING_TO_LOAD) != RADIO_ROGER) {
+		auto pDoor = g_EntityReg->Require<DoorClass>(EObject);
+		if (!pDoor->Is_Door_Closed() && Mission != MISSION_UNLOAD && Transmit_Message(RADIO_TRYING_TO_LOAD) != RADIO_ROGER) {
 			APC_Close_Door();
 		}
 	}
@@ -623,7 +632,8 @@ void UnitClass::AI(void)
 	/*
 	**	A cloaked object that is carrying the flag will always shimmer.
 	*/
-	if (Cloak == CLOAKED && Flagged != HOUSE_NONE) {
+	auto pCloak = g_EntityReg->Require<CloakComponent>(EObject);
+	if (pCloak->Cloak == CLOAKED && Flagged != HOUSE_NONE) {
 		Do_Shimmer();
 	}
 
@@ -664,11 +674,13 @@ void UnitClass::AI(void)
  *=============================================================================================*/
 void UnitClass::Rotation_AI(void)
 {
+	auto pFacing = g_EntityReg->Require<FacingComponent>(EObject);
+
 	if (TarCom != NULL && !IsRotating) {
 		DirType dir = Direction(TarCom);
 
 		if (Class->IsTurretEquipped) {
-			SecondaryFacing.Set_Desired(dir);
+			pFacing->SecondaryFacing.Set_Desired(dir);
 		} else {
 
 			/*
@@ -677,34 +689,34 @@ void UnitClass::Rotation_AI(void)
 			**	applies only to tracked vehicles. Wheeled vehicles never rotate to face the
 			**	target, since they aren't maneuverable enough.
 			*/
-			if (Class->Speed == SPEED_TRACK && NavCom == NULL && !Locomotion->Is_Moving() && PrimaryFacing.Current() == dir) {
-				PrimaryFacing.Set_Desired(dir);
+			if (Class->Speed == SPEED_TRACK && NavCom == NULL && !Locomotion->Is_Moving() && pFacing->PrimaryFacing.Current() == dir) {
+				pFacing->PrimaryFacing.Set_Desired(dir);
 			}
 		}
 	}
 
 	if (Class->IsRadarEquipped) {
-		SecondaryFacing.Set((Dir256)(SecondaryFacing.Current().As_Dir256() + DIR_STEP_32));
+		pFacing->SecondaryFacing.Set((Dir256)(pFacing->SecondaryFacing.Current().As_Dir256() + DIR_STEP_32));
 	} else {
 
 		IsRotating = false;
 		if (Class->IsTurretEquipped) {
 
-			if (SecondaryFacing.Is_Rotating()) {
+			if (pFacing->SecondaryFacing.Is_Rotating()) {
 
 				/*
 				**	If no further rotation is necessary, flag that the rotation
 				**	has stopped.
 				*/
 				if (!Class->IsRadarEquipped) {
-					IsRotating = SecondaryFacing.Is_Rotating();
+					IsRotating = pFacing->SecondaryFacing.Is_Rotating();
 				}
 			} else {
 				if (TarCom == NULL) {
 					if (NavCom == NULL) {
-						SecondaryFacing.Set_Desired(PrimaryFacing.Current());
+						pFacing->SecondaryFacing.Set_Desired(pFacing->PrimaryFacing.Current());
 					} else {
-						SecondaryFacing.Set_Desired(Direction(NavCom));
+						pFacing->SecondaryFacing.Set_Desired(Direction(NavCom));
 					}
 				}
 			}
@@ -872,8 +884,10 @@ void UnitClass::Firing_AI(void)
 				}
 
 				if (Class->IsLargeVisceroid || Class->IsSmallVisceroid) {
-					Set_Stage(UnitClass::Visceroid_Fire_List[Direction(TarCom).As_Dir8()]);
-					Set_Rate(5);
+					auto pStage = g_EntityReg->Require<StageClass>(EObject);
+
+					pStage->Set_Stage(UnitClass::Visceroid_Fire_List[Direction(TarCom).As_Dir8()]);
+					pStage->Set_Rate(5);
 				}
 
 				if (primary != 1) {
@@ -901,15 +915,19 @@ void UnitClass::Firing_AI(void)
 				break;
 
 			case FIRE_FACING:
+			{
+				auto pFacing = g_EntityReg->Require<FacingComponent>(EObject);
+
 				if (Class->IsLockTurret || !Class->IsTurretEquipped) {
 					if (NavCom == NULL && !Locomotion->Is_Moving()) {
-						PrimaryFacing.Set_Desired(Direction(TarCom));
-						SecondaryFacing.Set_Desired(PrimaryFacing.Desired());
+						pFacing->PrimaryFacing.Set_Desired(Direction(TarCom));
+						pFacing->SecondaryFacing.Set_Desired(pFacing->PrimaryFacing.Desired());
 					}
 				} else {
-					SecondaryFacing.Set_Desired(Direction(TarCom));
+					pFacing->SecondaryFacing.Set_Desired(Direction(TarCom));
 				}
 				break;
+			}
 
 			case FIRE_CLOAKED:
 				IsFiring = false;
@@ -934,21 +952,23 @@ void UnitClass::Firing_AI(void)
 /// </summary>
 void UnitClass::Visceroid_AI(void)
 {
+	auto pStage = g_EntityReg->Require<StageClass>(EObject);
+
 	Cell cell = PositionCell;
-	int stage = Fetch_Stage();
+	int stage = pStage->Fetch_Stage();
 
 	if (stage >= 90) {
 		if (stage % 5 == 4) {
-			Set_Stage(TICKS_PER_SECOND * 2 * Random_Pick(0, 2));
-			Set_Rate(1);
+			pStage->Set_Stage(TICKS_PER_SECOND * 2 * Random_Pick(0, 2));
+			pStage->Set_Rate(1);
 		}
 		return;
 	}
 
 	if (stage % 30 == 29) {
-		Set_Stage(TICKS_PER_SECOND * 2 * Random_Pick(0, 2));
+		pStage->Set_Stage(TICKS_PER_SECOND * 2 * Random_Pick(0, 2));
 	}
-	Set_Rate(1);
+	pStage->Set_Rate(1);
 
 	if (!Locomotion->Is_Moving()) {
 		if (Class->IsSmallVisceroid) {
@@ -1010,10 +1030,11 @@ void UnitClass::Visceroid_AI(void)
 /// </summary>
 void UnitClass::Jellyfish_AI(void)
 {
+	auto pStage = g_EntityReg->Require<StageClass>(EObject);
 	Cell pos = PositionCell;
 	WeaponTypeClass const * weapon = Class->Get_Weapon(0)->Weapon;
 	WarheadTypeClass const * warhead = weapon ? weapon->WarheadPtr : NULL;
-	int stage = Fetch_Stage();
+	int stage = pStage->Fetch_Stage();
 
 	bool time_to_attack = (stage % 8 == 0) || stage == 32;
 	bool attacked = false;
@@ -1070,39 +1091,39 @@ void UnitClass::Jellyfish_AI(void)
 
 		case 15:
 			if (attacked) {
-				Set_Stage(16);
-				Just_Set_Rate(3);
+				pStage->Set_Stage(16);
+				pStage->Just_Set_Rate(3);
 			} else {
-				Set_Stage(0);
-				Just_Set_Rate(1);
+				pStage->Set_Stage(0);
+				pStage->Just_Set_Rate(1);
 			}
 			break;
 
 		case 31:
 			if (!time_to_attack || attacked) {
-				Set_Stage(16);
-				Just_Set_Rate(3);
+				pStage->Set_Stage(16);
+				pStage->Just_Set_Rate(3);
 			}
 			break;
 
 		case 32:
 			if (time_to_attack && attacked) {
-				Set_Stage(16);
-				Just_Set_Rate(3);
+				pStage->Set_Stage(16);
+				pStage->Just_Set_Rate(3);
 			} else {
-				Set_Stage(0);
-				Just_Set_Rate(1);
+				pStage->Set_Stage(0);
+				pStage->Just_Set_Rate(1);
 			}
 			break;
 
 		default:
 			if (stage >= 32 || stage < 0) {
 				if (attacked) {
-					Set_Stage(16);
-					Just_Set_Rate(3);
+					pStage->Set_Stage(16);
+					pStage->Just_Set_Rate(3);
 				} else {
-					Set_Stage(0);
-					Just_Set_Rate(1);
+					pStage->Set_Stage(0);
+					pStage->Just_Set_Rate(1);
 				}
 			}
 			break;
@@ -1183,13 +1204,16 @@ RadioMessageType UnitClass::Receive_Message(RadioClass * from, RadioMessageType 
 		**	The refinery has told this harvester that it should begin the backup procedure
 		**	so that proper unloading may take place.
 		*/
-		case RADIO_BACKUP_NOW:
+		case RADIO_BACKUP_NOW: {
 			BASECLASS::Receive_Message(from, message, param);
-			if (!IsRotating && PrimaryFacing.Current() != DIR_E) {
+
+			auto pFacing = g_EntityReg->Require<FacingComponent>(EObject);
+
+			if (!IsRotating && pFacing->PrimaryFacing.Current() != DIR_E) {
 				Locomotion->Do_Turn(DirType(DIR_E));
 			} else {
 				if (!Locomotion->Is_Moving()) {
-					TechnoClass	* whom = Contact_With_Whom();
+					TechnoClass * whom = Contact_With_Whom();
 					if (IsTethered && whom != NULL) {
 						if (whom->RTTI == RTTI_BUILDING && Mission == MISSION_ENTER) {
 							if (Transmit_Message(RADIO_IM_IN, whom) == RADIO_ROGER) {
@@ -1199,17 +1223,21 @@ RadioMessageType UnitClass::Receive_Message(RadioClass * from, RadioMessageType 
 					}
 				}
 			}
-			return(RADIO_ROGER);
+			return (RADIO_ROGER);
+		}
 
 		/*
 		**	This message is sent by the passenger when it determines that it has
 		**	entered the transport.
 		*/
-		case RADIO_IM_IN:
-			if (Cargo.Total_Size() >= Class->Max_Passengers()) {
+		case RADIO_IM_IN: {
+			auto pCargo = g_EntityReg->Require<CargoClass>(EObject);
+
+			if (pCargo->Total_Size() >= Class->Max_Passengers()) {
 				APC_Close_Door();
 			}
-			return(RADIO_ATTACH);
+			return (RADIO_ATTACH);
+		}
 
 		/*
 		**	Docking maintenance message received. Check to see if new orders should be given
@@ -1338,26 +1366,27 @@ RadioMessageType UnitClass::Receive_Message(RadioClass * from, RadioMessageType 
 bool UnitClass::Unlimbo(Coord const & coord, Dir256 dir)
 {
 	if (BASECLASS::Unlimbo(coord, dir)) {
+		auto[pFacing , pCloak , pStage]= g_EntityReg->Require_Many<FacingComponent, CloakComponent, StageClass>(EObject);
 
-		SecondaryFacing.Set(dir);
+		pFacing.SecondaryFacing.Set(dir);
 
 		/*
 		**	If it starts off the edge of the map, then it already starts cloaked.
 		*/
-		if (IsCloakable && !IsLocked) Cloak = CLOAKED;
+		if (IsCloakable && !IsLocked) pCloak.Cloak = CLOAKED;
 
 		/*
 		**	Units default to no special animation.
 		*/
 		if (Class->IsSmallVisceroid || Class->IsLargeVisceroid) {
-			Set_Stage(Random_Pick(0, 29));
-			Set_Rate(1);
+			pStage.Set_Stage(Random_Pick(0, 29));
+			pStage.Set_Rate(1);
 		} else if (Class->IsJellyfish || Class->IsLimpetDrone) {
-			Set_Stage(0);
-			Set_Rate(1);
+			pStage.Set_Stage(0);
+			pStage.Set_Rate(1);
 		} else {
-			Set_Stage(0);
-			Set_Rate(0);
+			pStage.Set_Stage(0);
+			pStage.Set_Rate(0);
 		}
 
 		return(true);
@@ -1544,9 +1573,10 @@ ResultType HealthComponent::Take_Damage(UnitClass * pObject, HealthComponent * p
 			}
 
 			pObject->Mark(MARK_UP);
+			auto [pCargo , pFacing] = g_EntityReg->Require_Many<CargoClass, FacingComponent>(pObject->EObject);
 
-			while (pObject->Cargo.Is_Something_Attached()) {
-				FootClass * object = pObject->Cargo.Detach_Object();
+			while (pCargo.Is_Something_Attached()) {
+				FootClass * object = pCargo.Detach_Object();
 
 				if (object == NULL) break;		// How can this happen?
 
@@ -1568,7 +1598,7 @@ ResultType HealthComponent::Take_Damage(UnitClass * pObject, HealthComponent * p
 				bool can_enter = (move == MOVE_OK || move == MOVE_MOVING_BLOCK);
 
 				if (!forced && !pObject->Flags.Has(ObjectFlags::IsToExplode)
-					&& can_enter && object->Unlimbo(coord, pObject->PrimaryFacing.Current().As_Dir256())) {
+					&& can_enter && object->Unlimbo(coord, pFacing.PrimaryFacing.Current().As_Dir256())) {
 					object->Scatter(COORD_NONE, true);
 					if (!pObject->House->Is_Human_Player()) {
 						if (pObject->Team != NULL) {
@@ -1861,7 +1891,8 @@ bool UnitClass::Enter_Idle_Mode(bool initial, bool resume_waypoint)
 					return(res);
 				}
 			} else if (!Is_Weapon_Equipped()) {
-				if (IsALoaner && Class->Max_Passengers() > 0 && Cargo.Is_Something_Attached() && Team == NULL) {
+				if (IsALoaner && Class->Max_Passengers() > 0
+					&& g_EntityReg->Require<CargoClass>(EObject)->Is_Something_Attached() && Team == NULL) {
 					order = MISSION_UNLOAD;
 				} else {
 					if (!IsDeploying && (CurrentMission != MISSION_UNLOAD || Class->DeploysInto == NULL) && CurrentMission != MISSION_GUARD_AREA) {
@@ -2042,7 +2073,7 @@ bool UnitClass::Try_To_Deploy(void)
 			**	because it will deploy as soon as it reaches the correct facing.
 			*/
 			Dir256 dfacing = Class->DeploysInto->Deploy_Facing();
-			if (PrimaryFacing.Current().As_Dir256() != dfacing) {
+			if (g_EntityReg->Require<FacingComponent>(EObject)->PrimaryFacing.Current().As_Dir256() != dfacing) {
 				if (!Locomotion->Is_Moving_Now()) {
 					Locomotion->Do_Turn(DirType(dfacing));
 				}
@@ -2061,7 +2092,17 @@ bool UnitClass::Try_To_Deploy(void)
 			Mark(MARK_UP);
 			Locomotion->Mark_All_Occupation_Bits(MARK_UP);
 			BuildingClass * building = new BuildingClass(Class->DeploysInto, House);
+
 			if (building != NULL) {
+				auto [c_pVet, c_pLim] =
+					g_EntityReg->Require_Many<VeterancyClass,
+					LimpetAttahedComponent>(building->EObject);
+
+				auto [c_Vet, c_Lim, c_Fac] =
+					g_EntityReg->Require_Many
+					<VeterancyClass, LimpetAttahedComponent, FacingComponent>
+					(building->EObject);
+
 				building->Assign_Mission(MISSION_CONSTRUCTION);
 				if (building->Unlimbo(cell)) {
 
@@ -2083,9 +2124,9 @@ bool UnitClass::Try_To_Deploy(void)
 					building->ActLike = ActLike;
 					building->Group = Group;
 					ControlGroups.Transfer(this, building);
-					building->Veterancy.Set_Experience(Veterancy.Get_Experience(), false);
-					building->LimpetType = LimpetType;
-					building->LimpetSpeedFactor = LimpetSpeedFactor;
+					c_Vet.Set_Experience(c_pVet.Get_Experience(), false);
+					c_Lim.LimpetType = c_pLim.LimpetType;
+					c_Lim.LimpetSpeedFactor = c_pLim.LimpetSpeedFactor;
 
 					/*
 					**	Play the buildup sound for the player if this is the players
@@ -2100,7 +2141,7 @@ bool UnitClass::Try_To_Deploy(void)
 					}
 
 					if (building->Class->IsArtillary || building->Class->IsTickTank) {
-						building->BarrelPitch.Set(DIR_E);
+						c_Fac.BarrelPitch.Set(DIR_E);
 					}
 
 					building->Assign_Target(TarCom);
@@ -2163,6 +2204,7 @@ bool UnitClass::Try_To_Deploy(void)
 					delete building;
 				}
 			}
+
 			Locomotion->Mark_All_Occupation_Bits(MARK_DOWN);
 			Mark(MARK_DOWN);
 			IsDeploying = false;
@@ -2289,7 +2331,7 @@ void UnitClass::Per_Cell_Process(PCPType why)
 				// bridge is destroyed when it walks or drives into its next cell.
 				Flags.Set<false>(ObjectFlags::IsOnBridge);
 				Limbo();
-				techno->Cargo.Attach(this);
+				g_EntityReg->Require<CargoClass>(techno->EObject)->Attach(this);
 				Sound_Effect(ttype->EnterTransportSound, techno->PositionCoord);
 				Hidden();
 			} else {
@@ -2491,7 +2533,7 @@ void UnitClass::Per_Cell_Process(PCPType why)
 			Sound_Effect(optr->CrushSound, Center_Coord());
 			cellptr->Reduce_Wall(-1);
 			IsCrushing = false;
-			RockingForwardsPerFrame += 0.02f;
+			g_EntityReg->Require<PositionManipulatorComponent>(EObject)->RockingForwardsPerFrame += 0.02f;
 		}
 	}
 
@@ -2523,7 +2565,7 @@ bool UnitClass::Render(Rect & rect, bool forced, bool extras_only) const
 		TechnoClass * radio = Contact_With_Whom();
 		if (radio->RTTI == RTTI_BUILDING) {
 			if (radio->Mission == MISSION_UNLOAD || radio->MissionQueue == MISSION_UNLOAD) {
-				if (!radio->Door.Is_Ready_To_Close()) {
+				if (!g_EntityReg->Require<DoorClass>(radio->EObject)->Is_Ready_To_Close()) {
 					return(false);
 				}
 			}
@@ -2585,7 +2627,8 @@ void UnitClass::Unit_Blit_Voxel(Surface & surface, Point2D drawpoint, Rect clipr
 		break;
 
 	case VISUAL_RIPPLE: {
-		int stage = CloakingDevice.Fetch_Stage();
+		int stage = g_EntityReg->Require<CloakComponent>(EObject)->CloakingDevice.Fetch_Stage();
+
 		if (stage == 0) {
 			blitter = ColorSchemes[House->Scheme]->Converter->Blitter_From_Flags(ShapeFlags_Type(SHAPE_ALPHA | SHAPE_TRANSLUCENT25 | SHAPE_PREDATOR | SHAPE_ZGRAD));
 		} else if (stage == 1) {
@@ -2748,9 +2791,11 @@ void UnitClass::Unit_Draw_Voxel(Point2D xdrawpoint, Rect xcliprect, int brightne
 	**	If there is a turret, then it must be rendered as well. This may include
 	**	firing animation if required.
 	*/
+	auto pFacing = g_EntityReg->Require<FacingComponent>(EObject);
+
 	if (Class->IsTurretEquipped && Class->AuxVoxel.VoxLib != NULL) {
 		main_matrix.Translate_X(Class->TurretOffset / 8);
-		main_matrix.Rotate_Z(SecondaryFacing.Current().As_Radian32() - PrimaryFacing.Current().As_Radian32());
+		main_matrix.Rotate_Z(pFacing->SecondaryFacing.Current().As_Radian32() - pFacing->PrimaryFacing.Current().As_Radian32());
 
 		/*
 		**	A recoiling turret moves "backward" one pixel.
@@ -2765,12 +2810,12 @@ void UnitClass::Unit_Draw_Voxel(Point2D xdrawpoint, Rect xcliprect, int brightne
 
 		Vector3 flh = Vector3(-Get_Class_Weapon_Data(0)->FireFLH.X / 8, 0, -Get_Class_Weapon_Data(0)->FireFLH.Z / 8);
 		barrel_matrix.Translate(-flh);
-		barrel_matrix.Rotate_Y(-BarrelPitch.Current().As_Radian32());
+		barrel_matrix.Rotate_Y(-pFacing->BarrelPitch.Current().As_Radian32());
 		barrel_matrix.Translate(flh);
 		barrel_matrix.Translate(vec2);
 
 		bool draw_barrel;
-		if (SecondaryFacing.Current().As_Dir4() <= 0 || SecondaryFacing.Current().As_Dir4() >= 3) {
+		if (pFacing->SecondaryFacing.Current().As_Dir4() <= 0 || pFacing->SecondaryFacing.Current().As_Dir4() >= 3) {
 			draw_barrel = false;
 			voxl = &Class->AuxVoxel2;
 			if (voxl->VoxLib != NULL && voxl->MotLib != NULL) {
@@ -2791,7 +2836,7 @@ void UnitClass::Unit_Draw_Voxel(Point2D xdrawpoint, Rect xcliprect, int brightne
 	} else {
 		voxl = &Class->AuxVoxel2;
 		if (voxl->VoxLib != NULL && voxl->MotLib != NULL) {
-			main_matrix.Rotate_Y(-(BarrelPitch.Current().As_Radian32() - main_matrix.Get_Y_Rotation()));
+			main_matrix.Rotate_Y(-(pFacing->BarrelPitch.Current().As_Radian32() - main_matrix.Get_Y_Rotation()));
 			main_matrix.Translate(Get_Class_Weapon_Data(0)->FireFLH.X / 8, 0, Get_Class_Weapon_Data(0)->FireFLH.Z / 8);
 			Draw_Voxel(Class->AuxVoxel2, frame, -1, &Class->VoxelIndex, cliprect, drawpoint, Get_Isometric_View_Matrix() * main_matrix, brightness, SHAPE_NORMAL);
 		}
@@ -2832,6 +2877,7 @@ void UnitClass::Unit_Draw_Shape(Point2D xdrawpoint, Rect xcliprect, int brightne
 	*/
 	shapefile = (ShapeSet const *)Get_Image_Data();
 	bool barrel_above_turret = true;
+	auto [pFacing , pStage] = g_EntityReg->Require_Many<FacingComponent, StageClass>(EObject);
 
 	if (Class->IsSmallVisceroid || Class->IsLargeVisceroid) {
 		if (VisceroidsAsSnoBees) {
@@ -2840,7 +2886,7 @@ void UnitClass::Unit_Draw_Shape(Point2D xdrawpoint, Rect xcliprect, int brightne
 			} else {
 				shapefile = (ShapeSet const *)UnitTypeClass::LargeVisceroidShapes;
 			}
-			shapenum = PrimaryFacing.Current().As_Dir8();
+			shapenum = pFacing.PrimaryFacing.Current().As_Dir8();
 			switch (shapenum) {
 				case FACING_N:
 				case FACING_NE:
@@ -2861,7 +2907,7 @@ void UnitClass::Unit_Draw_Shape(Point2D xdrawpoint, Rect xcliprect, int brightne
 			}
 			shapenum += (((unsigned int)(Frame + (Fetch_ID() >> 1)) >> 3) & 1);
 		} else {
-			shapenum = Fetch_Stage();
+			shapenum = pStage.Fetch_Stage();
 			if (shapenum >= 90) {
 				shapenum -= 90;
 				shapefile = (ShapeSet const *)Class->AltImageData;
@@ -2876,11 +2922,11 @@ void UnitClass::Unit_Draw_Shape(Point2D xdrawpoint, Rect xcliprect, int brightne
 		if (Class->IsJellyfish) {
 			zoff = -TacticalMap->Z_Lepton_To_Pixel(PositionCoord.Z);
 		}
-		Draw_Object(shapefile, Fetch_Stage(), xdrawpoint, xcliprect, DIR_N, 256, zoff, ZGRAD_90DEG, false, brightness);
+		Draw_Object(shapefile, pStage.Fetch_Stage(), xdrawpoint, xcliprect, DIR_N, 256, zoff, ZGRAD_90DEG, false, brightness);
 		return;
 	}
 
-	shapenum = Shape_Facing_Index(PrimaryFacing.Current(), Class->Facings);
+	shapenum = Shape_Facing_Index(pFacing.PrimaryFacing.Current(), Class->Facings);
 
 	if (Locomotion->Is_Moving()) {
 		shapenum = Class->StartWalkFrame + shapenum * Class->WalkFrames + TotalFramesWalked % Class->WalkFrames;
@@ -2938,8 +2984,8 @@ void UnitClass::Unit_Draw_Shape(Point2D xdrawpoint, Rect xcliprect, int brightne
 			int key = -1;
 			Matrix3D mtx = Locomotion->Draw_Matrix(&key);
 			mtx.Translate_X(Class->TurretOffset / 8);
-			double sec = SecondaryFacing.Current().As_Radian32();
-			double pri = PrimaryFacing.Current().As_Radian32();
+			double sec = pFacing.SecondaryFacing.Current().As_Radian32();
+			double pri = pFacing.PrimaryFacing.Current().As_Radian32();
 			mtx.Rotate_Z(sec - pri);
 
 			/*
@@ -2957,7 +3003,7 @@ void UnitClass::Unit_Draw_Shape(Point2D xdrawpoint, Rect xcliprect, int brightne
 			Vector3 flh = Vector3(Get_Class_Weapon_Data()->FireFLH.X / -8, 0, Get_Class_Weapon_Data()->FireFLH.Z / -8);
 			nmtx.Translate(-flh);
 
-			FacingClass face = BarrelPitch;
+			FacingClass face = pFacing.BarrelPitch;
 			if (PrimaryWeapon != NULL && PrimaryWeapon->Bullet->IsInvisible) {
 				Dir256 dir256 = face.Current().As_Dir256();
 				if (dir256 > DIR_E && dir256 <= DIR_S) {
@@ -2972,8 +3018,8 @@ void UnitClass::Unit_Draw_Shape(Point2D xdrawpoint, Rect xcliprect, int brightne
 			nmtx.Rotate_Y(-facing.As_Radian32());
 			nmtx.Translate(flh);
 			nmtx.Translate(trans);
-			if (SecondaryFacing.Current().As_Dir4() > 0) {
-				DirType dir = SecondaryFacing.Current();
+			if (pFacing.SecondaryFacing.Current().As_Dir4() > 0) {
+				DirType dir = pFacing.SecondaryFacing.Current();
 				barrel_above_turret = true;
 				if (dir.As_Dir4() >= 3) {
 					barrel_above_turret = false;
@@ -3000,7 +3046,7 @@ void UnitClass::Unit_Draw_Shape(Point2D xdrawpoint, Rect xcliprect, int brightne
 			turretframe = FACING_COUNT * Class->WalkFrames;
 		}
 
-		turretframe += Shape_Facing_Index(SecondaryFacing.Current(), Class->TurretFacings);
+		turretframe += Shape_Facing_Index(pFacing.SecondaryFacing.Current(), Class->TurretFacings);
 		Draw_Object(shapefile, turretframe, pt, srect, DIR_N, 256, 0, ZGRAD_GROUND, false, brightness, NULL, Point2D(0, 0), ShapeFlags_Type(SHAPE_NOTRANS|SHAPE_ALPHA|SHAPE_ZGRAD));
 
 		/*
@@ -3064,6 +3110,8 @@ void UnitClass::Draw_It(Point2D const & point, Rect const & cliprect) const
 	*/
 	if (Visual_Character(false, NULL) != VISUAL_HIDDEN) {
 
+		auto [pFacing, pTargetingLaser] = g_EntityReg->Require_Many<FacingComponent, TargetingLaserComponent>(EObject);
+
 		TacticalMap->Add_To_Selectables((ObjectClass *)this, adjusted_point);
 		int height = HeightAGL;
 		CellClass * cptr = &Map[Get_Coord()];
@@ -3081,7 +3129,7 @@ void UnitClass::Draw_It(Point2D const & point, Rect const & cliprect) const
 
 		if (Class->IsToHarvest && IsHarvesting && !Locomotion->Is_Moving_Now()) {
 			Point2D pixel;
-			FacingType face = (FacingType)PrimaryFacing.Current().As_Dir8();
+			FacingType face = (FacingType)pFacing.PrimaryFacing.Current().As_Dir8();
 			TacticalMap->Coord_To_Pixel(Move_Coord(Render_Coord(), face, 150), pixel);
 			Draw_Shape(*LogicalSurface, *AnimDrawer, harvesting_shape, (Frame + TotalFramesWalked) % 15, pixel, cliprect, ShapeFlags_Type(SHAPE_CENTER|SHAPE_ALPHA|SHAPE_ZGRAD), NULL, Get_Z_Adjust() - 2, ZGRAD_GROUND, brightness);
 		}
@@ -3124,7 +3172,7 @@ void UnitClass::Draw_It(Point2D const & point, Rect const & cliprect) const
 
 		BASECLASS::Draw_It(raw_point, cliprect);
 
-		if (TargetingLaserTimer != 0) {
+		if (pTargetingLaser.TargetingLaserTimer != 0) {
 			Draw_Target_Laser();
 		}
 	}
@@ -3161,18 +3209,19 @@ bool UnitClass::Harvesting(void)
 	} else {
 		harvest = (Weed_Load() < 1 && ptr->Land_Type() == LAND_WEEDS && ptr->OverlayData >= OVERLAYDATA_FIRST_SOLID_VEIN);
 	}
+	auto [pStage, pStorage] = g_EntityReg->Require_Many<StageClass, StorageClass>(EObject);
 
 	if (harvest) {
 		if (Class->IsToVeinHarvest) {
 
 			if (Class->IsToVeinHarvest) {
 				ptr->Reduce_Weed();
-				Storage.Increase_Amount(1, 0);
+				pStorage.Increase_Amount(1, 0);
 				if (Weed_Load() < 1) {
-					Storage.Increase_Amount(1, 0);
+					pStorage.Increase_Amount(1, 0);
 				}
-				Set_Stage(0);
-				Set_Rate(Rule->HarvesterLoadRate * 3);
+				pStage.Set_Stage(0);
+				pStage.Set_Rate(Rule->HarvesterLoadRate * 3);
 			}
 
 		} else {
@@ -3184,14 +3233,14 @@ bool UnitClass::Harvesting(void)
 			**	than the harvester can carry.
 			*/
 			TiberiumType tib = ptr->Tiberium_Type_Here();
-			int reducer = std::min(1, Class->Capacity - Storage.Get_Total_Amount());
+			int reducer = std::min(1, Class->Capacity - pStorage.Get_Total_Amount());
 			reducer = ptr->Reduce_Tiberium(reducer);
 			if (reducer <= 0) {
 				return(false);
 			}
-			Storage.Increase_Amount(reducer, tib);
-			Set_Stage(0);
-			Set_Rate(Rule->HarvesterLoadRate);
+			pStorage.Increase_Amount(reducer, tib);
+			pStage.Set_Stage(0);
+			pStage.Set_Rate(Rule->HarvesterLoadRate);
 		}
 
 	} else {
@@ -3202,8 +3251,8 @@ bool UnitClass::Harvesting(void)
 		**	by this logic routine. Bail with a failure and thus cause a branch to
 		**	a better suited logic processor.
 		*/
-		Set_Stage(0);
-		Set_Rate(0);
+		pStage.Set_Stage(0);
+		pStage.Set_Rate(0);
 		return(false);
 	}
 
@@ -3239,6 +3288,7 @@ int UnitClass::Do_MISSION_UNLOAD(void)
 	FacingType	dir;
 	Cell		cell;
 	BuildingClass * building;
+	auto [pStage, pFacing, pStorage, pCargo] =g_EntityReg->Require_Many<StageClass , FacingComponent, StorageClass, CargoClass>(EObject);
 
 	if (Class->Max_Passengers() > 0) {
 		/// derives from RA's UNIT_TRUCK
@@ -3248,7 +3298,7 @@ int UnitClass::Do_MISSION_UNLOAD(void)
 					return(10);
 				}
 				dir = Desired_Load_Dir(NULL, cell);
-				if (Cargo.How_Many() && cell != CELL_NONE) {
+				if (pCargo.How_Many() && cell != CELL_NONE) {
 					Locomotion->Do_Turn(DirType(dir));
 					Status = MANEUVERING;
 					return(1);
@@ -3265,12 +3315,13 @@ int UnitClass::Do_MISSION_UNLOAD(void)
 				break;
 
 			case UNLOADING:
-				if (Cargo.How_Many()) {
-					FootClass * passenger = Cargo.Detach_Object();
+				if (pCargo.How_Many()) {
+					FootClass * passenger = pCargo.Detach_Object();
 
 					if (passenger != NULL) {
 						/// The 8 grid wrap is deferred until each facing is tested.
-						FacingType toface = (FacingType)(DirType((DirType(DIR_S)-DirType(1)).As_Int()) + PrimaryFacing.Current()).Round_To_8();
+						FacingType toface = (FacingType)(DirType((DirType(DIR_S)-DirType(1)).As_Int())
+							+ pFacing.PrimaryFacing.Current()).Round_To_8();
 						bool placed = false;
 						Cell newcell;
 						Cell destcell;
@@ -3318,7 +3369,7 @@ int UnitClass::Do_MISSION_UNLOAD(void)
 							**	If the attached unit could NOT be deployed, then re-attach
 							**	it and then bail out of this deploy process.
 							*/
-							Cargo.Attach(passenger);
+							pCargo.Attach(passenger);
 							passenger->Hidden();
 							Status = CLOSING_DOOR;
 						}
@@ -3351,7 +3402,7 @@ int UnitClass::Do_MISSION_UNLOAD(void)
 			return(1);
 		}
 
-		if (PrimaryFacing.Current().As_Dir256() != DIR_E) {
+		if (pFacing.PrimaryFacing.Current().As_Dir256() != DIR_E) {
 			if (!IsRotating) {
 				Locomotion->Do_Turn(DirType(DIR_E));
 			}
@@ -3360,8 +3411,8 @@ int UnitClass::Do_MISSION_UNLOAD(void)
 
 		if (!IsDumping) {
 			IsDumping = true;
-			Set_Stage(0);
-			Set_Rate(1);
+			pStage.Set_Stage(0);
+			pStage.Set_Rate(1);
 
 			if (Class->IsToHarvest) {
 				building = Map[Adjacent_Cell(PositionCell, FACING_W)].Cell_Building();
@@ -3424,11 +3475,11 @@ int UnitClass::Do_MISSION_UNLOAD(void)
 
 				case 3:
 					building = Map[Adjacent_Cell(PositionCell, FACING_W)].Cell_Building();
-					if (Fetch_Stage() >= Rule->HarvesterDumpRate * TICKS_PER_MINUTE) {
+					if (pStage.Fetch_Stage() >= Rule->HarvesterDumpRate * TICKS_PER_MINUTE) {
 						bool dumped = false;
-						int slot = Storage.First_Used_Slot();
+						int slot = pStorage.First_Used_Slot();
 						if (slot != -1) {
-							int amount = Storage.Decrease_Amount(1, slot);
+							int amount = pStorage.Decrease_Amount(1, slot);
 							if (amount > 0) {
 								dumped = true;
 								if (Class->IsToVeinHarvest) {
@@ -3436,7 +3487,7 @@ int UnitClass::Do_MISSION_UNLOAD(void)
 								} else {
 									House->Harvested(amount, (TiberiumType)slot, INCOME_HARVESTED);
 								}
-								Set_Stage(0);
+								pStage.Set_Stage(0);
 							}
 						}
 						if (!dumped) {
@@ -3525,9 +3576,11 @@ int UnitClass::Queue_Wait_Distance(BuildingClass * dock) const
 	TechnoClass * holder = dock->Contact_With_Whom();
 	if (holder != NULL && holder->RTTI == RTTI_UNIT) {
 		UnitClass * incumbent = (UnitClass *)holder;
-		frames = incumbent->Storage.Get_Total_Amount() * perunit;
+		auto pStorage = g_EntityReg->Require<StorageClass>(incumbent->EObject);
+
+		frames = pStorage->Get_Total_Amount() * perunit;
 		if (incumbent->IsDumping) {
-			frames -= incumbent->Fetch_Stage();
+			frames -= g_EntityReg->Require<StageClass>(incumbent->EObject)->Fetch_Stage();
 		} else {
 			frames += DriveLocomotionClass::Travel_Frames(incumbent->Class->MaxSpeed, incumbent->Distance(dock));
 		}
@@ -3536,7 +3589,7 @@ int UnitClass::Queue_Wait_Distance(BuildingClass * dock) const
 	for (int index = 0; index < Units.Count(); index++) {
 		UnitClass * waiter = Units[index];
 		if (waiter != this && waiter->QueuedDock == dock && waiter->Mission == MISSION_HARVEST) {
-			frames += waiter->Storage.Get_Total_Amount() * perunit;
+			frames += g_EntityReg->Require<StorageClass>(waiter->EObject)->Get_Total_Amount() * perunit;
 		}
 	}
 
@@ -3602,6 +3655,8 @@ int UnitClass::Do_MISSION_HARVEST(void)
 				continue;
 			}
 
+	auto pStage = g_EntityReg->Require<StageClass>(EObject);
+
 	switch (Status) {
 
 		/*
@@ -3644,8 +3699,8 @@ int UnitClass::Do_MISSION_HARVEST(void)
 				}
 				if (ok) {
 					IsHarvesting = true;
-					Set_Rate(2);
-					Set_Stage(0);
+					pStage->Set_Rate(2);
+					pStage->Set_Stage(0);
 					Status = HARVESTING;
 					return(1);
 				} else {
@@ -3684,12 +3739,12 @@ int UnitClass::Do_MISSION_HARVEST(void)
 		**	Harvest at current location until full or Tiberium exhausted.
 		*/
 		case HARVESTING:
-			if (Fetch_Rate() == 0) {
-				Set_Stage(0);
-				Set_Rate(Rule->HarvesterLoadRate);
+			if (pStage->Fetch_Rate() == 0) {
+				pStage->Set_Stage(0);
+				pStage->Set_Rate(Rule->HarvesterLoadRate);
 			}
 
-			if (Fetch_Stage() < ARRAY_SIZE(Harvester_Load_List)+1) return(1);
+			if (pStage->Fetch_Stage() < ARRAY_SIZE(Harvester_Load_List) + 1) return (1);
 			if (!Harvesting()) {
 				IsHarvesting = false;
 				if ((Class->IsToHarvest && Tiberium_Load() == 1) || (Class->IsToVeinHarvest && Weed_Load() == 1)) {
@@ -4139,14 +4194,15 @@ MoveType UnitClass::Can_Enter_Cell(CellClass const * cellptr, FacingType dir, in
 			}
 
 			FootClass *foot = dynamic_cast<FootClass *>(obj);
+			auto pOFacing = g_EntityReg->Require<FacingComponent>(obj->EObject);
+			auto pFacing = g_EntityReg->Require<FacingComponent>(EObject);
 
-			bool is_moving = foot != NULL &&
-					(foot->NavCom || foot->PrimaryFacing.Is_Rotating() || foot->Locomotion->Is_Moving());
+			bool is_moving = foot != NULL && (foot->NavCom || pOFacing->PrimaryFacing.Is_Rotating() || foot->Locomotion->Is_Moving());
 
 			if (House->Is_Ally(obj)) {
 				if (is_moving) {
-					int face = PrimaryFacing.Current().As_Dir8();
-					DirType d = ((FootClass const *)obj)->PrimaryFacing.Current().Right_180();
+					int face = pFacing->PrimaryFacing.Current().As_Dir8();
+					DirType d = pOFacing->PrimaryFacing.Current().Right_180();
 					int techface = d.As_Dir8();
 					DirType direction = ::Direction(PositionCoord, ((ObjectClass *)obj)->PositionCoord);
 					if (face == techface && Distance(((ObjectClass *)obj)->Center_Coord()) <= 2 * CELL_LEPTON - 1 && direction.As_Dir8() == face) {
@@ -4175,7 +4231,7 @@ MoveType UnitClass::Can_Enter_Cell(CellClass const * cellptr, FacingType dir, in
 				**	call.
 				*/
 				TechnoClass * tech = Dynamic_Cast<TechnoClass *>(obj);
-				if (tech == NULL || tech->Cloak != CLOAKED) {
+				if (tech == NULL || g_EntityReg->Require<CloakComponent>(tech->EObject)->Cloak != CLOAKED) {
 
 					/*
 					**	If this unit can crush infantry, and there is an enemy infantry in the
@@ -4375,7 +4431,9 @@ ActionType UnitClass::What_Action(ObjectClass const * object, bool disallow_forc
 			**	perform any self action.
 			*/
 			if (Class->Max_Passengers() > 0) {
-				if (Cargo.How_Many() == 0) {
+				auto pCargo = g_EntityReg->Require<CargoClass>(EObject);
+
+				if (pCargo->How_Many() == 0) {
 					action = ACTION_NO_DEPLOY;
 				} else {
 					bool can_deploy = false;
@@ -4383,7 +4441,7 @@ ActionType UnitClass::What_Action(ObjectClass const * object, bool disallow_forc
 						can_deploy = true;
 					} else {
 						CellClass * cellptr = &Map[(Coord const &)PositionCoord];
-						ObjectClass * object = Cargo.Next_To_Unload();
+						ObjectClass * object = pCargo->Next_To_Unload();
 						if (object == NULL || Rule->Ground[cellptr->Land_Type()].Cost[object->TClass->Speed] >= 0.01) {
 							can_deploy = true;
 						}
@@ -4425,7 +4483,8 @@ ActionType UnitClass::What_Action(ObjectClass const * object, bool disallow_forc
 	if (House->Is_Player_Commanded() && action == ACTION_SELECT && object->RTTI == RTTI_BUILDING) {
 		BuildingClass * building = (BuildingClass *)object;
 		if (building != NULL && building->House->Is_Ally(this) && House->Is_Ally(building->House)) {
-			if (building->Class->IsCanUnitRepair && ((UnitClass *)this)->Transmit_Message(RADIO_CAN_LOAD, building) == RADIO_ROGER && !building->In_Radio_Contact() && !building->Cargo.Is_Something_Attached()) {
+			if (building->Class->IsCanUnitRepair && ((UnitClass *)this)->Transmit_Message(RADIO_CAN_LOAD, building) == RADIO_ROGER
+				&& !building->In_Radio_Contact() && !g_EntityReg->Require<CargoClass>(building->EObject)->Is_Something_Attached()) {
 				action = ACTION_MOVE;
 			}
 		}
@@ -4627,7 +4686,7 @@ int UnitClass::Do_MISSION_MOVE(void)
 	/*
 	**	Always make sure that that transport door is closed if the vehicle is moving.
 	*/
-	if (!Door.Is_Door_Closed()) {
+	if (!g_EntityReg->Require<DoorClass>(EObject)->Is_Door_Closed()) {
 		APC_Close_Door();
 	}
 
@@ -4648,7 +4707,7 @@ int UnitClass::Do_MISSION_PATROL(void)
 	/*
 	**	Always make sure that that transport door is closed if the vehicle is moving.
 	*/
-	if (!Door.Is_Door_Closed()) {
+	if (!g_EntityReg->Require<DoorClass>(EObject)->Is_Door_Closed()) {
 		APC_Close_Door();
 	}
 
@@ -4681,12 +4740,14 @@ FacingType UnitClass::Desired_Load_Dir(ObjectClass * passenger, Cell & moveto) c
 	**	Determine the ideal facing that provides the least resistance. This would be the direction
 	**	of the potential passenger or the current transport facing if it is going to unload.
 	*/
+	auto pFacing = g_EntityReg->Require<FacingComponent>(EObject);
+
 	FacingType face = FACING_N;
 	FacingType faceto;
 	if (passenger != NULL) {
 		faceto = (FacingType)Direction(passenger).As_Dir256();
 	} else {
-		faceto = (FacingType)(PrimaryFacing.Current().Right_180()).As_Dir256();
+		faceto = (FacingType)(pFacing->PrimaryFacing.Current().Right_180()).As_Dir256();
 	}
 	int desired = (int)(signed char)faceto;
 
@@ -4750,7 +4811,7 @@ FacingType UnitClass::Desired_Load_Dir(ObjectClass * passenger, Cell & moveto) c
 	}
 
 	if (Class->IsTrain) {
-		facing = PrimaryFacing.Current().As_Dir8();
+		facing = pFacing->PrimaryFacing.Current().As_Dir8();
 	}
 
 	return(facing);
@@ -4829,7 +4890,7 @@ int UnitClass::Pip_Count(void) const
 {
 	switch (Class->PipScale) {
 		case PIPSCALE_TIBERIUM:
-			return((int)(Storage.Get_Total_Amount() / (double)Class->Capacity * Class->Max_Pips() + 0.5));
+		return ((int)(g_EntityReg->Require<StorageClass>(EObject)->Get_Total_Amount() / (double)Class->Capacity * Class->Max_Pips() + 0.5));
 
 		case PIPSCALE_CHARGE:
 			return((int)((Charge / (double)Class->MaxCharge) * Class->Max_Pips() + 0.5));
@@ -4856,7 +4917,7 @@ int UnitClass::Pip_Count(void) const
  *=============================================================================================*/
 void UnitClass::APC_Close_Door(void)
 {
-	Door.Close_Door(Class->DeployTime);
+	g_EntityReg->Require<DoorClass>(EObject)->Close_Door(Class->DeployTime);
 }
 
 
@@ -4877,7 +4938,7 @@ void UnitClass::APC_Close_Door(void)
 void UnitClass::APC_Open_Door(void)
 {
 	if (!Locomotion->Is_Moving() && !IsRotating) {
-		Door.Open_Door(Class->DeployTime);
+		g_EntityReg->Require<DoorClass>(EObject)->Open_Door(Class->DeployTime);
 	}
 }
 
@@ -4976,7 +5037,7 @@ int UnitClass::Do_MISSION_REPAIR(void)
 DirType UnitClass::Fire_Direction(void) const
 {
 	if (Class->IsTurretEquipped) {
-		return(SecondaryFacing.Current());
+		return (g_EntityReg->Require<FacingComponent>(EObject)->SecondaryFacing.Current());
 	}
 
 	return(BASECLASS::Fire_Direction());
@@ -5051,10 +5112,12 @@ FireErrorType UnitClass::Can_Fire(AbstractClass * target, int which) const
 			/*
 			**	Determine if the turret facing isn't too far off of facing the target.
 			*/
+			auto pFacing = g_EntityReg->Require<FacingComponent>(EObject);
+
 			if (Class->IsTurretEquipped) {
-				turret = SecondaryFacing.Current();
+				turret = pFacing->SecondaryFacing.Current();
 			} else {
-				turret = PrimaryFacing.Current();
+				turret = pFacing->PrimaryFacing.Current();
 			}
 			DirType rot = (weapon->Bullet->ROT ? DIR_STEP_16 : DIR_STEP_32);
 			if (rot < (turret - Direction(target))) {
@@ -5165,7 +5228,7 @@ ObjectTypeClass const * UnitClass::Class_Of(void) const
 double UnitClass::Tiberium_Load(void) const
 {
 	if (Class->IsToHarvest) {
-		return(Storage.Get_Total_Amount() / (double)Class->Capacity);
+		return (g_EntityReg->Require<StorageClass>(EObject)->Get_Total_Amount() / (double)Class->Capacity);
 	}
 	return(0.0);
 }
@@ -5781,7 +5844,7 @@ void UnitClass::Read_INI(CCINIClass const & ini)
 
 					char * token = strtok(NULL, ",");
 					if (token != NULL) {
-						unit->Veterancy.From_Integer(atoi(token));
+						g_EntityReg->Require<VeterancyClass>(unit->EObject)->From_Integer(atoi(token));
 					}
 
 					token = strtok(NULL, ",");
@@ -5886,7 +5949,8 @@ void UnitClass::Write_INI(CCINIClass & ini)
 			{
 			char	uname[10];
 			char	buf[128];
-
+			auto [pFacing, pVet] = g_EntityReg->Require_Many<FacingComponent, VeterancyClass>(unit->EObject);
+			;
 			sprintf(uname, "%d", index);
 			sprintf(buf, "%s,%s,%d,%d,%d,%d,%s,%s,%d,%d,%d,%d,%d,%d",
 				(char const *)unit->House->Class->IniName,
@@ -5894,10 +5958,9 @@ void UnitClass::Write_INI(CCINIClass & ini)
 				(int)(unit->HealthRatio*256),
 				unit->PositionCell.X,
 				unit->PositionCell.Y,
-				unit->PrimaryFacing.Current().As_Dir256(),
+				pFacing.PrimaryFacing.Current().As_Dir256(),
 				MissionClass::Mission_Name(unit->Mission),
-				(unit->Tag != NULL && unit->Tag->Class != NULL) ? (char const *)unit->Tag->Class->IniName : "None",
-				unit->Veterancy.To_Integer(),
+				(unit->Tag != NULL && unit->Tag->Class != NULL) ? (char const *)unit->Tag->Class->IniName : "None", pVet.To_Integer(),
 				unit->Group, unit->Flags.Has(ObjectFlags::IsOnBridge),
 				(unit->FollowingMe != NULL) ? Units.ID(unit->FollowingMe) : -1,
 				unit->IsTeamRecruitable,
@@ -5926,7 +5989,7 @@ void UnitClass::Write_INI(CCINIClass & ini)
  *=============================================================================================*/
 int UnitClass::Credit_Load(void) const
 {
-	return(Storage.Get_Total_Value());
+	return (g_EntityReg->Require<StorageClass>(EObject)->Get_Total_Value());
 }
 
 
@@ -6016,7 +6079,9 @@ void UnitClass::Scatter(Coord const & threat, bool forced, bool nokidding)
 	*/
 	if (!Current_Mission_Control().IsScatter && !forced) return;
 
-	if (PrimaryFacing.Is_Rotating()) return;
+	auto pFacing = g_EntityReg->Require<FacingComponent>(EObject);
+
+	if (pFacing->PrimaryFacing.Is_Rotating()) return;
 
 	if (NavCom != NULL && !nokidding) return;
 
@@ -6042,7 +6107,7 @@ void UnitClass::Scatter(Coord const & threat, bool forced, bool nokidding)
 				toface = Dir_Facing(::Direction(threat, PositionCoord));
 				toface = Facing_Add(toface, Random_Pick(FACING_0, FACING_90)-FACING_45);
 			} else {
-				toface = (PrimaryFacing.Current().As_Dir8());
+				toface = (pFacing->PrimaryFacing.Current().As_Dir8());
 				toface = Facing_Add(toface, Random_Pick(FACING_0, FACING_90)-FACING_45);
 			}
 
@@ -6147,7 +6212,7 @@ int UnitClass::Do_MISSION_GUARD_AREA(void)
 /// <returns>bool; May the unit begin moving?</returns>
 bool UnitClass::Is_Ready_To_Move(void) const
 {
-	if (Door.Is_Ready_To_Open()) {
+	if (g_EntityReg->Require<DoorClass>(EObject)->Is_Ready_To_Open()) {
 		return(true);
 	}
 
@@ -6212,7 +6277,7 @@ bool UnitClass::Ready_To_Commence(void)
 		}
 	}
 
-	if (!Door.Is_Door_Closed()) {
+	if (!g_EntityReg->Require<DoorClass>(EObject)->Is_Door_Closed()) {
 		return(false);
 	}
 
@@ -6399,7 +6464,7 @@ int UnitClass::Do_MISSION_ATTACK(void)
 double UnitClass::Weed_Load(void) const
 {
 	if (Class->IsToVeinHarvest) {
-		return((double)Storage.Get_Total_Amount() / Class->Capacity);
+		return ((double)g_EntityReg->Require<StorageClass>(EObject)->Get_Total_Amount() / Class->Capacity);
 	}
 	return(0.0);
 }
@@ -6413,8 +6478,10 @@ double UnitClass::Weed_Load(void) const
 int UnitClass::Get_Max_Speed(void) const
 {
 	int speed = BASECLASS::Get_Max_Speed();
-	if (LimpetType.Any()) {
-		speed = (int)(speed * LimpetSpeedFactor);
+	auto pLimpet = g_EntityReg->Require<LimpetAttahedComponent>(EObject);
+
+	if (pLimpet->LimpetType.Any()) {
+		speed = (int)(speed * pLimpet->LimpetSpeedFactor);
 	}
 	return(speed);
 }
@@ -6830,10 +6897,12 @@ void UnitClass::Explode(void)
 		**	Harvesters explode with a force equal to the amount of
 		**	Tiberium they are carrying.
 		*/
-		if (Storage.Get_Total_Amount() > 0 && Rule->IsExplosiveHarvester && !Scen->Special.IsHarvesterImmune) {
+		auto pStorage = g_EntityReg->Require<StorageClass>(EObject);
+
+		if (pStorage->Get_Total_Amount() > 0 && Rule->IsExplosiveHarvester && !Scen->Special.IsHarvesterImmune) {
 			int power = 0;
 			for (int i = 0; i < Tiberiums.Count(); i++) {
-				power += Storage.Get_Amount(i) * Tiberiums[i]->Power;
+				power += pStorage->Get_Amount(i) * Tiberiums[i]->Power;
 			}
 			Wide_Area_Damage(PositionCoord, CELL_LEPTON * 1.5, power, this, Rule->C4Warhead);
 		}
@@ -6897,9 +6966,11 @@ char const * UnitClass::Full_Name(void) const
 /// <returns>Returns with the direction the unit is currently aiming.</returns>
 DirType UnitClass::Turret_Facing(void) const
 {
+	auto pFacing = g_EntityReg->Require<FacingComponent>(EObject);
+
 	if (Class->IsTurretEquipped) {
-		return(SecondaryFacing.Current());
+		return (pFacing->SecondaryFacing.Current());
 	} else {
-		return(PrimaryFacing.Current());
+		return (pFacing->PrimaryFacing.Current());
 	}
 }

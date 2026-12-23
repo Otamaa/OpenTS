@@ -36,6 +36,7 @@ class BounceClass
 		{
 
 		}
+		~BounceClass() = default;
 
 		void Init(Coord const & coord, double elasticity, double, double min_speed, double max_speed);
 		void Init(Coord const & coord, double elasticity, double gravity, double max_velocity, Vector3 const & velocity, double rotation);

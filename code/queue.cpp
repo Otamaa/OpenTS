@@ -3589,7 +3589,9 @@ static void Compute_Game_CRC(void)
 	//------------------------------------------------------------------------
 	for (i = 0; i < Infantry.Count(); i++) {
 		infp = (InfantryClass *)Infantry[i];
-		Add_CRC (&GameCRC, (int)infp->PositionCoord.As_Int() + (int)infp->PrimaryFacing.Current().As_Dir256());
+		auto pFacing = g_EntityReg->Require<FacingComponent>(infp->EObject);
+
+		Add_CRC(&GameCRC, (int)infp->PositionCoord.As_Int() + (int)pFacing->PrimaryFacing.Current().As_Dir256());
 	}
 
 	//------------------------------------------------------------------------
@@ -3597,8 +3599,9 @@ static void Compute_Game_CRC(void)
 	//------------------------------------------------------------------------
 	for (i = 0; i < Units.Count(); i++) {
 		unitp = (UnitClass *)Units[i];
-		Add_CRC (&GameCRC, (int)unitp->PositionCoord.As_Int() + (int)unitp->PrimaryFacing.Current().As_Dir256() +
-			(int)unitp->SecondaryFacing.Current().As_Dir256());
+		auto pFacing = g_EntityReg->Require<FacingComponent>(unitp->EObject);
+
+		Add_CRC(&GameCRC, (int)unitp->PositionCoord.As_Int() + (int)pFacing->PrimaryFacing.Current().As_Dir256() + (int)pFacing->SecondaryFacing.Current().As_Dir256());
 	}
 
 	//------------------------------------------------------------------------
@@ -3606,7 +3609,8 @@ static void Compute_Game_CRC(void)
 	//------------------------------------------------------------------------
 	for (i = 0; i < Buildings.Count(); i++) {
 		bldgp = (BuildingClass *)Buildings[i];
-		Add_CRC (&GameCRC, (int)bldgp->PositionCoord.As_Int() + (int)bldgp->PrimaryFacing.Current().As_Dir256());
+		auto pFacing = g_EntityReg->Require<FacingComponent>(bldgp->EObject);
+		Add_CRC(&GameCRC, (int)bldgp->PositionCoord.As_Int() + (int)pFacing->PrimaryFacing.Current().As_Dir256());
 	}
 
 	//------------------------------------------------------------------------

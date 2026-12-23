@@ -87,7 +87,7 @@ AbilityType Ability_From_Name(const char *name)
 /// </summary>
 VeterancyClass::VeterancyClass(PromotedCallback callback) :
 	On_Unit_Promoted_Callback(std::move(callback)),
-	Experience(0)
+	Experience(0.0)
 {
 }
 
@@ -95,9 +95,9 @@ VeterancyClass::VeterancyClass(PromotedCallback callback) :
 /// <summary>
 /// Destructor for the veterancy tracker.
 /// </summary>
-VeterancyClass::~VeterancyClass(void)
-{
-}
+//VeterancyClass::~VeterancyClass(void)
+//{
+//}
 
 
 /// <summary>
@@ -132,9 +132,10 @@ void VeterancyClass::Set_Experience(double value, bool silent)
 /// <param name="value">The point value of the victim.</param>
 void VeterancyClass::Made_A_Kill(int cost, int value)
 {
-	double experience_earned = value / (cost * Rule->VeteranRatio);	
+	double experience_earned = value / (cost * Rule->VeteranRatio);
 	Set_Experience(Experience + experience_earned);
 }
+
 
 
 /// <summary>

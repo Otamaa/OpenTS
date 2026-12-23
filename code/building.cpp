@@ -241,7 +241,7 @@ enum SAMState {
  *   08/07/1995 JLB : Fixed act like value to match expected value.                            *
  *=============================================================================================*/
 BuildingClass::BuildingClass(BuildingTypeClass const * type, HouseClass * house) :
-	BASECLASS(house),
+	BASECLASS(house, AbstractIndex::Building),
 	Class((BuildingTypeClass* )type),
 	IsToRebuild(false),
 	IsToRepair(false),
@@ -289,16 +289,12 @@ BuildingClass::BuildingClass(BuildingTypeClass const * type, HouseClass * house)
 	PrimaryCategories(0),
 	IsUndeploying(false)
 {
-	EObject = g_EntityReg->Create(AbstractIndex::Building, true);
 	Create_ID();
 
 	for (int i = 0; i < BUILDING_UPGRADE_MAX; i++) {
 		Upgrades[i] = NULL;
 	}
 
-	if (Class != NULL) {
-		BarrelPitch.Set_Desired(Class->StartPitch);
-	}
 	BuildingStage.Set_Stage(0);
 
 	Buildings.Add(this);
@@ -310,13 +306,6 @@ BuildingClass::BuildingClass(BuildingTypeClass const * type, HouseClass * house)
 	FactoryPtrTracker.Add(this);
 	AnimPtrTracker.Add(this);
 	TargetTracker.Add_Index(Fetch_ID(), this);
-
-	if (Class != NULL) {
-		if (Class->IsCanUnitRepair) {
-			UnitRepairFacilities.Add(this);
-		}
-		IsCloakable = Class->IsCloakable;
-	}
 }
 
 
@@ -415,8 +404,9 @@ BuildingClass::~BuildingClass(void)
  *=============================================================================================*/
 RadioMessageType BuildingClass::Receive_Message(RadioClass * from, RadioMessageType message, intptr_t & param)
 {
-	switch (message) {
+	auto pCargo = g_EntityReg->Require<CargoClass>(EObject);
 
+	switch (message) {
 		/*
 		**	This message is received as a request to attach/load/dock with this building.
 		**	Verify that this is allowed and return the appropriate response.
@@ -434,13 +424,16 @@ RadioMessageType BuildingClass::Receive_Message(RadioClass * from, RadioMessageT
 				}
 				return(RADIO_NEGATIVE);
 			}
+
 			if ((Class->IsArmory || Class->IsHospital) && from->RTTI == RTTI_INFANTRY) {
 				if (Ammo == 0) {
 					return(RADIO_NEGATIVE);
 				}
 
 				auto infantry = from->As_InfantryClass();
-				if (Class->IsArmory && infantry->Veterancy.Is_Elite()) {
+				auto pIVet = g_EntityReg->Require<VeterancyClass>(infantry->EObject);
+
+				if (Class->IsArmory && g_EntityReg->Require<VeterancyClass>(infantry->EObject)->Is_Elite()) {
 					return(RADIO_NEGATIVE);
 				}
 				auto str = g_EntityReg->Get<HealthComponent>(infantry->EObject);
@@ -461,11 +454,11 @@ RadioMessageType BuildingClass::Receive_Message(RadioClass * from, RadioMessageT
 			if (!ScenarioInit && In_Radio_Contact() && Contact_With_Whom() != from) return RADIO_NEGATIVE;
 
 			if (Class->IsDockUnload && from->RTTI == RTTI_UNIT && ((UnitClass *)from)->Class->IsToHarvest &&
-				((UnitClass *)from)->House->Is_Ally(House) && (ScenarioInit || !Cargo.Is_Something_Attached())) {
+				((UnitClass *)from)->House->Is_Ally(House) && (ScenarioInit || !pCargo->Is_Something_Attached())) {
 				return(RADIO_ROGER);
 			}
 			if (Class->IsWeeder && from->RTTI == RTTI_UNIT && ((UnitClass *)from)->Class->IsToVeinHarvest &&
-				((UnitClass *)from)->House->Is_Ally(House) && (ScenarioInit || !Cargo.Is_Something_Attached())) {
+				((UnitClass *)from)->House->Is_Ally(House) && (ScenarioInit || !pCargo->Is_Something_Attached())) {
 				return(RADIO_ROGER);
 			}
 			return(RADIO_STATIC);
@@ -625,7 +618,11 @@ RadioMessageType BuildingClass::Receive_Message(RadioClass * from, RadioMessageT
 		**	state of the building.
 		*/
 		case RADIO_ARE_REFINERY:
-			if (Cargo.Is_Something_Attached() || In_Radio_Contact() || Flags.Has(ObjectFlags::IsInLimbo) || House != from->Owner_HouseClass() || (!Class->IsRefinery && !Class->IsCanUnitRepair && !Class->IsWeeder)) {
+			if (pCargo->Is_Something_Attached()
+				|| In_Radio_Contact()
+				|| Flags.Has(ObjectFlags::IsInLimbo)
+				|| House != from->Owner_HouseClass()
+				|| (!Class->IsRefinery && !Class->IsCanUnitRepair && !Class->IsWeeder)) {
 				return(RADIO_NEGATIVE);
 			}
 			return(RADIO_ROGER);
@@ -801,7 +798,7 @@ void BuildingClass::Editor_Draw_It(Point2D const & xdrawpoint, Rect const & xcli
 
 	if (Class->IsInvisibleInGame) return;
 
-	if (Mission != MISSION_OPEN || Door.Is_Door_Closed()) {
+	if (Mission != MISSION_OPEN || g_EntityReg->Require<DoorClass>(EObject)->Is_Door_Closed()) {
 
 		if (Mission == MISSION_UNLOAD) {
 			if (Class->DeployingAnim != NULL) {
@@ -881,17 +878,18 @@ void BuildingClass::Draw_It(Point2D const & xdrawpoint, Rect const & xcliprect) 
 
 	Point2D zdrawpoint = BUILDING_DEPTH_NORTH_CORNER;
 	int zadjust = Class->NormalZAdjust;
+	auto pDoor = g_EntityReg->Require<DoorClass>(EObject);
 
-	if (Mission == MISSION_OPEN && !Door.Is_Ready_To_Open()) {
+	if (Mission == MISSION_OPEN && !pDoor->Is_Ready_To_Open()) {
 
-		int shapenum = int(Door.Percent_Complete() * Class->GateStages);
-		if (Door.Is_Door_Closing()) {
+		int shapenum = int(pDoor->Percent_Complete() * Class->GateStages);
+		if (pDoor->Is_Door_Closing()) {
 			shapenum = Class->GateStages - shapenum;
 		}
-		if (Door.Is_Door_Closed()) {
+		if (pDoor->Is_Door_Closed()) {
 			shapenum = 0;
 		}
-		if (Door.Is_Door_Open()) {
+		if (pDoor->Is_Door_Open()) {
 			shapenum = Class->GateStages - 1;
 		}
 		if (shapenum >= Class->GateStages) {
@@ -979,8 +977,9 @@ void BuildingClass::Draw_Extras(Point2D & xy, Rect & rect)
 	 * If a vehicle is currently exiting through the factory door, draw it through
 	 * the door opening.
 	 */
-	if (Mission == MISSION_UNLOAD
-		&& (Door.Is_Door_Opening() || Door.Is_Door_Open() || Door.Is_Door_Closed() || Door.Is_Door_Closing())
+	auto [pDoor, pStage , pFacing] = g_EntityReg->Require_Many<DoorClass, StageClass, FacingComponent>(EObject);
+
+	if (Mission == MISSION_UNLOAD && (pDoor.Is_Door_Opening() || pDoor.Is_Door_Open() || pDoor.Is_Door_Closed() || pDoor.Is_Door_Closing())
 		&& IsTethered) {
 
 		if (In_Radio_Contact() && !Contact_With_Whom()->Flags.Has(ObjectFlags::IsInLimbo) && Contact_With_Whom()->RTTI != RTTI_BUILDING) {
@@ -1002,13 +1001,13 @@ void BuildingClass::Draw_Extras(Point2D & xy, Rect & rect)
 	 */
 	if (Mission == MISSION_UNLOAD && Class->DoorAnim != NULL) {
 
-		if (Door.Is_Door_Closed() || Door.Is_Door_Opening() || Door.Is_Door_Closing() || Door.Is_Door_Open()) {
+		if (pDoor.Is_Door_Closed() || pDoor.Is_Door_Opening() || pDoor.Is_Door_Closing() || pDoor.Is_Door_Open()) {
 
-			int shapenum = (int)(Door.Percent_Complete() * Class->DoorStages);
-			if (Door.Is_Door_Closing()) {
+			int shapenum = (int)(pDoor.Percent_Complete() * Class->DoorStages);
+			if (pDoor.Is_Door_Closing()) {
 				shapenum = Class->DoorStages - shapenum;
 			}
-			if (Door.Is_Door_Closed()) {
+			if (pDoor.Is_Door_Closed()) {
 				shapenum = 0;
 			}
 			if (shapenum >= Class->DoorStages) {
@@ -1025,7 +1024,7 @@ void BuildingClass::Draw_Extras(Point2D & xy, Rect & rect)
 			int zadjust = -5 - Tactical::Z_Lepton_To_Pixel(Height);
 			Techno_Draw_Object(Class->DoorAnim, shapenum, xy, rect, DIR_N, 256, zadjust, ZGRAD_GROUND, false, Map[cell].Brightness);
 
-			if (Door.Is_Door_Closing() && shapenum == 0) {
+			if (pDoor.Is_Door_Closing() && shapenum == 0) {
 				Flags.Set<true>(ObjectFlags::IsToDisplay);
 			}
 		}
@@ -1034,11 +1033,11 @@ void BuildingClass::Draw_Extras(Point2D & xy, Rect & rect)
 	if (Class->IsTurretAnimAVoxel) {
 
 		bool construction = false;
-		if ((CurrentMission == MISSION_CONSTRUCTION || MissionQueue == MISSION_CONSTRUCTION) && Fetch_Stage() < Class->Anims[BSTATE_CONSTRUCTION].Count + Class->Anims[BSTATE_CONSTRUCTION].Start - 1) {
+		if ((CurrentMission == MISSION_CONSTRUCTION || MissionQueue == MISSION_CONSTRUCTION) && pStage.Fetch_Stage() < Class->Anims[BSTATE_CONSTRUCTION].Count + Class->Anims[BSTATE_CONSTRUCTION].Start - 1) {
 			construction = true;
 		}
 
-		if ((CurrentMission != MISSION_DECONSTRUCTION || Fetch_Stage() <= 0) && !construction || Class->IsArtillary) {
+		if ((CurrentMission != MISSION_DECONSTRUCTION || pStage.Fetch_Stage() <= 0) && !construction || Class->IsArtillary) {
 
 			int key = UseVoxelCache ? 0 : -1;
 
@@ -1046,12 +1045,12 @@ void BuildingClass::Draw_Extras(Point2D & xy, Rect & rect)
 			matrix.Make_Identity();
 
 			if (key != 0 && key != -1) {
-				PrimaryFacing.Current();
+				pFacing.PrimaryFacing.Current();
 			}
 
 			if (Class->AuxVoxel.VoxLib != NULL) {
 
-				matrix.Rotate_Z(PrimaryFacing.Current().As_Radian32());
+				matrix.Rotate_Z(pFacing.PrimaryFacing.Current().As_Radian32());
 				matrix.Translate_X(Class->TurretOffset / 8);
 
 				/*
@@ -1073,7 +1072,7 @@ void BuildingClass::Draw_Extras(Point2D & xy, Rect & rect)
 					flh = Vector3(Get_Class_Weapon_Data(0)->FireFLH.X / 8, 0, Get_Class_Weapon_Data(0)->FireFLH.Z / 8);
 				}
 
-				barrel_matrix.Rotate_Y(-(BarrelPitch.Current().As_Radian32()));
+				barrel_matrix.Rotate_Y(-(pFacing.BarrelPitch.Current().As_Radian32()));
 				barrel_matrix.Translate(flh);
 				barrel_matrix.Translate(vec2);
 
@@ -1081,7 +1080,7 @@ void BuildingClass::Draw_Extras(Point2D & xy, Rect & rect)
 
 				VoxelDataStruct * voxl;
 				bool draw_barrel;
-				if (PrimaryFacing.Current().As_Dir4() <= 0 || PrimaryFacing.Current().As_Dir4() >= 3) {
+				if (pFacing.PrimaryFacing.Current().As_Dir4() <= 0 || pFacing.PrimaryFacing.Current().As_Dir4() >= 3) {
 					draw_barrel = false;
 					voxl = &Class->AuxVoxel2;
 					if (voxl->VoxLib != NULL && voxl->MotLib != NULL) {
@@ -1105,7 +1104,7 @@ void BuildingClass::Draw_Extras(Point2D & xy, Rect & rect)
 				Vector3 vec2 = Vector3(matrix.Get_X_Translation(), matrix.Get_Y_Translation(), matrix.Get_Z_Translation());
 				matrix.Translate(-vec2);
 
-				matrix.Rotate_Z(PrimaryFacing.Current().As_Radian32());
+				matrix.Rotate_Z(pFacing.PrimaryFacing.Current().As_Radian32());
 
 				Vector3 flh;
 				if (Class->TurretNotExportedOnGround) {
@@ -1115,7 +1114,7 @@ void BuildingClass::Draw_Extras(Point2D & xy, Rect & rect)
 					flh = Vector3(Get_Class_Weapon_Data(0)->FireFLH.X / 8, 0, Get_Class_Weapon_Data(0)->FireFLH.Z / 8);
 				}
 
-				matrix.Rotate_Y(-(BarrelPitch.Current().As_Radian32()));
+				matrix.Rotate_Y(-(pFacing.BarrelPitch.Current().As_Radian32()));
 				matrix.Translate(flh);
 				matrix.Translate(vec2);
 
@@ -1126,18 +1125,18 @@ void BuildingClass::Draw_Extras(Point2D & xy, Rect & rect)
 	} else if (Class->IsBarrelAnimAVoxel) {
 
 		bool construction = false;
-		if ((CurrentMission == MISSION_CONSTRUCTION || MissionQueue == MISSION_CONSTRUCTION) && Fetch_Stage() < Class->Anims[BSTATE_CONSTRUCTION].Count + Class->Anims[BSTATE_CONSTRUCTION].Start - 1) {
+		if ((CurrentMission == MISSION_CONSTRUCTION || MissionQueue == MISSION_CONSTRUCTION) && pStage.Fetch_Stage() < Class->Anims[BSTATE_CONSTRUCTION].Count + Class->Anims[BSTATE_CONSTRUCTION].Start - 1) {
 			construction = true;
 		}
 
-		if ((CurrentMission != MISSION_DECONSTRUCTION || Fetch_Stage() <= 0) && !construction) {
+		if ((CurrentMission != MISSION_DECONSTRUCTION || pStage.Fetch_Stage() <= 0) && !construction) {
 
 			static int _dir_adjust = 28;
 			static bool _make_visible = true;
 
 			Matrix3D matrix = Get_Barrel_Matrix();
 
-			int dir = (_dir_adjust + PrimaryFacing.Current().As_Dir32()) % (FACING_COUNT * 4);
+			int dir = (_dir_adjust + pFacing.PrimaryFacing.Current().As_Dir32()) % (FACING_COUNT * 4);
 			bool in_front = (dir <= 16);
 			AnimClass * anim = Anims[BANIM_TURRET];
 
@@ -1304,7 +1303,7 @@ DirType BuildingClass::Barrel_Pitch(AbstractClass * target) const
 			return(dir);
 
 		} else {
-			return(BarrelPitch.Current());
+			return (g_EntityReg->Require<FacingComponent>(EObject)->BarrelPitch.Current());
 		}
 
 	} else if (Class->IsEMPulseCannon) {
@@ -1372,7 +1371,7 @@ int BuildingClass::Set_Turret_Frame(void)
 			if (Class->IsHasChargeAnim) {
 				stage = BuildingStage.Fetch_Stage();
 			} else {
-				DirType dir = PrimaryFacing.Current();
+				DirType dir = g_EntityReg->Require<FacingComponent>(EObject)->PrimaryFacing.Current();
 				stage = BASECLASS::BodyShape[dir.As_Dir32()];
 				reset_step = true;
 			}
@@ -1434,7 +1433,7 @@ void BuildingClass::Set_Turret_Index(int index)
  *=============================================================================================*/
 int BuildingClass::Shape_Number(void) const
 {
-	int shapenum = Fetch_Stage();
+	int shapenum = g_EntityReg->Require<StageClass>(EObject)->Fetch_Stage();
 
 	if (Class->IsLaserFence) {
 		return(LaserFenceFrame);
@@ -1721,15 +1720,17 @@ void BuildingClass::AI(void)
 	**	decides to change the animation state of the building.
 	*/
 	if (QueueBState != BSTATE_NONE) {
+		auto pStage = g_EntityReg->Require<StageClass>(EObject);
+
 		if (BState != QueueBState) {
 			BState = QueueBState;
 			BuildingTypeClass::AnimControlType const * ctrl = Fetch_Anim_Control();
 			if (BState == BSTATE_CONSTRUCTION || BState == BSTATE_IDLE) {
-				Set_Rate(Options.Normalize_Delay(ctrl->Rate));
+				pStage->Set_Rate(Options.Normalize_Delay(ctrl->Rate));
 			} else {
-				Set_Rate(ctrl->Rate);
+				pStage->Set_Rate(ctrl->Rate);
 			}
-			Set_Stage(ctrl->Start);
+			pStage->Set_Stage(ctrl->Start);
 		}
 		QueueBState = BSTATE_NONE;
 	}
@@ -2067,9 +2068,11 @@ bool BuildingClass::Unlimbo(Coord const & coord, Dir256 dir)
 			Map.Flag_To_Redraw();
 		}
 
-		if (Class->NaturalParticleSystem != NULL && ParticleSystems[ATTACHED_PARTICLE_NATURAL] == NULL) {
+		auto pSys = g_EntityReg->Require<VisualParticleComponent>(EObject);
+
+		if (Class->NaturalParticleSystem != NULL && pSys->ParticleSys[ATTACHED_PARTICLE_NATURAL] == NULL) {
 			Coord sysloc = Class->NaturalParticleLocation;
-			ParticleSystems[ATTACHED_PARTICLE_NATURAL] = new ParticleSystemClass(Class->NaturalParticleSystem, sysloc + PositionCoord, &Map[(Coord const &)PositionCoord], NULL);
+			pSys->ParticleSys[ATTACHED_PARTICLE_NATURAL] = new ParticleSystemClass(Class->NaturalParticleSystem, sysloc + PositionCoord, &Map[(Coord const &)PositionCoord], NULL);
 		}
 
 		if (Class == Rule->WallTower) {
@@ -2210,9 +2213,11 @@ void BuildingClass::Do_Destruction(TechnoClass *last_contact, TechnoClass *sourc
 		}
 	}
 
-	while (Storage.Get_Total_Amount() != 0) {
-		int slot = Storage.First_Used_Slot();
-		Storage.Decrease_Amount(1, slot);
+	auto [pStorage, pStage] = g_EntityReg->Require_Many<StorageClass, StageClass>(EObject);
+
+	while (pStorage.Get_Total_Amount() != 0) {
+		int slot = pStorage.First_Used_Slot();
+		pStorage.Decrease_Amount(1, slot);
 		House->Tiberium.Decrease_Amount(1, slot);
 		Coord coord = Coord_Scatter(PositionCoord, Random_Pick(CELL_LEPTON, 3 * CELL_LEPTON), true);
 		Map[coord].Place_Tiberium((TiberiumType)slot, 1);
@@ -2227,7 +2232,7 @@ void BuildingClass::Do_Destruction(TechnoClass *last_contact, TechnoClass *sourc
 
 	if (Mission == MISSION_DECONSTRUCTION || Class->IsExploding) {
 		CountDown = 0;
-		Set_Rate(0);
+		pStage.Set_Rate(0);
 	} else {
 		CountDown = 8;
 	}
@@ -2299,6 +2304,8 @@ ResultType HealthComponent::Take_Damage(BuildingClass * pObject, HealthComponent
 			if (!pObject->Flags.Has(ObjectFlags::IsActive)) {
 				return(res);
 			}
+			auto pSys = g_EntityReg->Require<VisualParticleComponent>(pObject->EObject);
+
 			switch (res) {
 
 				case RESULT_ALREADY_DESTROYED:
@@ -2333,8 +2340,8 @@ ResultType HealthComponent::Take_Damage(BuildingClass * pObject, HealthComponent
 					break;
 
 				case RESULT_HALF:
-					if (ParticleSystems[2] != NULL) {
-						ParticleSystems[2]->SpawnFrames *= 1.5f;
+					if (pSys->ParticleSys[ATTACHED_PARTICLE_NATURAL] != NULL) {
+						pSys->ParticleSys[ATTACHED_PARTICLE_NATURAL]->SpawnFrames *= 1.5f;
 					}
 					// Fall into next case.
 
@@ -2440,8 +2447,10 @@ ResultType HealthComponent::Take_Damage(BuildingClass * pObject, HealthComponent
 					**	Generate a random rotation effect since there is nothing else that this
 					**	building can do.
 					*/
-					if (!pObject->PrimaryFacing.Is_Rotating()) {
-						pObject->PrimaryFacing.Set_Desired(Random_Dir(DIR_N, DIR_MAX));
+					auto pFacing = g_EntityReg->Require<FacingComponent>(pObject->EObject);
+
+					if (!pFacing->PrimaryFacing.Is_Rotating()) {
+						pFacing->PrimaryFacing.Set_Desired(Random_Dir(DIR_N, DIR_MAX));
 					}
 				}
 			}
@@ -2469,6 +2478,8 @@ ResultType HealthComponent::Take_Damage(BuildingClass * pObject, HealthComponent
 void BuildingClass::Init(void)
 {
 	BASECLASS::Init();
+	auto pFacing = g_EntityReg->Require<FacingComponent>(EObject);
+
 	if (House != NULL) {
 		WhoLastHurtMe = House->Class->House;
 		House->Tracking_Add(this);
@@ -2477,7 +2488,9 @@ void BuildingClass::Init(void)
 		g_EntityReg->Add<HealthComponent>(EObject, Class->MaxStrength);
 
 		Ammo = Class->MaxAmmo;
-		PrimaryFacing.Set_ROT(Class->ROT);
+
+		pFacing->BarrelPitch.Set_Desired(Class->StartPitch);
+		pFacing->PrimaryFacing.Set_ROT(Class->ROT);
 
 		/*
 		**	If the building could never be built, then it can never be sold either. This
@@ -2488,6 +2501,11 @@ void BuildingClass::Init(void)
 		} else {
 			HasBuildupData  = true;
 		}
+
+		if (Class->IsCanUnitRepair) {
+			UnitRepairFacilities.Add(this);
+		}
+		IsCloakable = Class->IsCloakable;
 	}
 }
 
@@ -3400,7 +3418,7 @@ ExitResultType BuildingClass::Exit_From_Refinery(TechnoClass * base)
 
 		ScenarioInitScope scenarioinit;
 		if (base->Unlimbo(Coord(Adjacent_Cell(cell, FACING_S), 0), DIR_SW)) {
-			base->PrimaryFacing.Set(DirType(DIR_S));
+			g_EntityReg->Require<FacingComponent>(base->EObject)->PrimaryFacing.Set(DirType(DIR_S));
 			base->Assign_Mission(MISSION_HARVEST);
 			return(EXIT_LEFT);
 		}
@@ -3804,7 +3822,7 @@ DirType BuildingClass::Turret_Facing(void) const
 	if (!Is_Turret_Equipped() && TarCom != NULL) {
 		return(::Direction(Center_Coord(), TarCom->Center_Coord()));
 	}
-	return(PrimaryFacing.Current());
+	return (g_EntityReg->Require<FacingComponent>(EObject)->PrimaryFacing.Current());
 }
 
 
@@ -4357,8 +4375,10 @@ void BuildingClass::Begin_Mode(BStateType bstate)
 		if (Class->IsRegulated && bstate != BSTATE_CONSTRUCTION) {
 			rate = Options.Normalize_Delay(rate);
 		}
-		Set_Rate(rate);
-		Set_Stage(ctrl->Start);
+		auto pStage = g_EntityReg->Require<StageClass>(EObject);
+
+		pStage->Set_Rate(rate);
+		pStage->Set_Stage(ctrl->Start);
 	}
 }
 
@@ -4474,9 +4494,11 @@ FireErrorType BuildingClass::Can_Fire(AbstractClass * target, int which) const
 		**	temporarily postponed.
 		*/
 		if (Is_Turret_Equipped()) {
+			auto pFacing = g_EntityReg->Require<FacingComponent>(EObject);
+
 			DirType towards = Aim_Direction(target);
 			DirType by = Class->IsTurretAnimAVoxel ? DIR_MIN : DIR_STEP_32;
-			if (!PrimaryFacing.Current().Is_Complete_Turn(towards, by)) {
+			if (!pFacing->PrimaryFacing.Current().Is_Complete_Turn(towards, by)) {
 				return(FIRE_FACING);
 			}
 
@@ -4616,7 +4638,8 @@ bool BuildingClass::Captured(HouseClass * newowner)
 		/*
 		**	If there is something loaded, then it gets captured as well.
 		*/
-		TechnoClass * tech = Cargo.Next_To_Unload();
+
+		TechnoClass * tech = g_EntityReg->Require<CargoClass>(EObject)->Next_To_Unload();
 		if (tech) tech->Captured(newowner);
 
 		/*
@@ -5090,7 +5113,7 @@ int BuildingClass::Do_MISSION_CONSTRUCTION(void)
 				Grand_Opening();
 				Assign_Mission(MISSION_GUARD);
 				if (!Class->IsLaserFence) {
-					PrimaryFacing.Set(Class->StartFace);
+					g_EntityReg->Require<FacingComponent>(EObject)->PrimaryFacing.Set(Class->StartFace);
 				}
 			}
 			break;
@@ -5150,6 +5173,9 @@ int BuildingClass::Do_MISSION_DECONSTRUCTION(void)
 		HOLDING,
 		DURING
 	};
+
+	auto pFacing = g_EntityReg->Require<FacingComponent>(EObject);
+
 	switch (Status) {
 		case INITIAL:
 
@@ -5190,9 +5216,10 @@ int BuildingClass::Do_MISSION_DECONSTRUCTION(void)
 			 * A juggernaut must rotate back to its starting facing before the
 			 * deconstruction can proceed.
 			 */
-			if (Class->IsJuggernaut && (BarrelPitch.Current() != Class->StartPitch || PrimaryFacing.Current() != Class->StartFace)) {
-				BarrelPitch.Set_Desired(Class->StartPitch);
-				PrimaryFacing.Set_Desired(Class->StartFace);
+
+			if (Class->IsJuggernaut && (pFacing->BarrelPitch.Current() != Class->StartPitch || pFacing->PrimaryFacing.Current() != Class->StartFace)) {
+				pFacing->BarrelPitch.Set_Desired(Class->StartPitch);
+				pFacing->PrimaryFacing.Set_Desired(Class->StartFace);
 				return(1);
 			}
 
@@ -5205,9 +5232,9 @@ int BuildingClass::Do_MISSION_DECONSTRUCTION(void)
 				Toggle_Laser_Fence_Post(false);
 			}
 
-			if (Class->IsJuggernaut && (BarrelPitch.Current() != Class->StartPitch || PrimaryFacing.Current() != Class->StartFace)) {
-				BarrelPitch.Set_Desired(Class->StartPitch);
-				PrimaryFacing.Set_Desired(Class->StartFace);
+			if (Class->IsJuggernaut && (pFacing->BarrelPitch.Current() != Class->StartPitch || pFacing->PrimaryFacing.Current() != Class->StartFace)) {
+				pFacing->BarrelPitch.Set_Desired(Class->StartPitch);
+				pFacing->PrimaryFacing.Set_Desired(Class->StartFace);
 				return(1);
 			}
 
@@ -5300,9 +5327,9 @@ int BuildingClass::Do_MISSION_DECONSTRUCTION(void)
 
 				if (IsUndeploying && (!Class->IsConstructionYard || (Session.Type != GAME_NORMAL && Session.Options.MCVRedeploy))) {
 
-					if (Class->IsArtillary && (BarrelPitch.Current() != Class->StartPitch || PrimaryFacing.Current() != Class->StartFace)) {
-						BarrelPitch.Set_Desired(Class->StartPitch);
-						PrimaryFacing.Set_Desired(Class->StartFace);
+					if (Class->IsArtillary && (pFacing->BarrelPitch.Current() != Class->StartPitch || pFacing->PrimaryFacing.Current() != Class->StartFace)) {
+						pFacing->BarrelPitch.Set_Desired(Class->StartPitch);
+						pFacing->PrimaryFacing.Set_Desired(Class->StartFace);
 						return(1);
 					}
 
@@ -5359,12 +5386,15 @@ int BuildingClass::Do_MISSION_DECONSTRUCTION(void)
 							unit->ActLike = ActLike;
 							unit->Group = Group;
 							ControlGroups.Transfer(this, unit);
-							unit->Veterancy.Set_Experience(Veterancy.Get_Experience(), false);
-							unit->LimpetType = LimpetType;
-							unit->LimpetSpeedFactor = LimpetSpeedFactor;
+							auto [pUVet, pULim, pUFacing] = g_EntityReg->Require_Many<VeterancyClass, LimpetAttahedComponent, FacingComponent>(unit->EObject);
+							auto [pVet, pLim] = g_EntityReg->Require_Many<VeterancyClass, LimpetAttahedComponent>(EObject);
+
+							pUVet.Set_Experience(pVet.Get_Experience(), false);
+							pULim.LimpetType = pLim.LimpetType;
+							pULim.LimpetSpeedFactor = pLim.LimpetSpeedFactor;
 
 							if (Class->IsArtillary || Class->IsJuggernaut) {
-								unit->BarrelPitch.Set(Class->StartPitch);
+								pUFacing.BarrelPitch.Set(Class->StartPitch);
 							}
 
 							/*
@@ -5436,7 +5466,8 @@ int BuildingClass::Do_MISSION_DECONSTRUCTION(void)
 					//House->Stole(-Refund_Amount());
 					Limbo();
 
-					StorageClass *storage = &Storage;
+
+					StorageClass *storage = g_EntityReg->Require<StorageClass>(EObject);
 					int i = storage->First_Used_Slot();
 					while (i != -1) {
 						int amount = storage->Decrease_Amount(storage->Get_Amount(i), i);
@@ -5485,6 +5516,7 @@ int BuildingClass::Do_MISSION_DECONSTRUCTION(void)
 int BuildingClass::Do_MISSION_ATTACK(void)
 {
 	AircraftClass *air;
+	auto pFacing = g_EntityReg->Require<FacingComponent>(EObject);
 
 	if (Class->IsSAM) {
 		switch (Status) {
@@ -5506,11 +5538,11 @@ int BuildingClass::Do_MISSION_ATTACK(void)
 					Commence();
 					return(1);
 				} else {
-					if (!PrimaryFacing.Is_Rotating()) {
-						if (DIR_STEP_8 >= (PrimaryFacing.Current() - Aim_Direction(TarCom))) {
+					if (!pFacing->PrimaryFacing.Is_Rotating()) {
+						if (DIR_STEP_8 >= (pFacing->PrimaryFacing.Current() - Aim_Direction(TarCom))) {
 							Status = SAM_FIRING;
 						} else {
-							PrimaryFacing.Set_Desired(Aim_Direction(TarCom));
+							pFacing->PrimaryFacing.Set_Desired(Aim_Direction(TarCom));
 						}
 					}
 				}
@@ -5569,8 +5601,8 @@ int BuildingClass::Do_MISSION_ATTACK(void)
 	if (fire == FIRE_FACING && Is_Turret_Equipped()) {
 		DirType dir = Aim_Direction(TarCom);
 		DirType dir2(Class->IsTurretAnimAVoxel ? DIR_MIN : DIR_STEP_32);
-		if (dir2 < (PrimaryFacing.Current() - dir) && Class->IsTurretAnimAVoxel && DIR_STEP_128 >= (PrimaryFacing.Current() - dir)) {
-			PrimaryFacing.Set(dir);
+		if (dir2 < (pFacing->PrimaryFacing.Current() - dir) && Class->IsTurretAnimAVoxel && DIR_STEP_128 >= (pFacing->PrimaryFacing.Current() - dir)) {
+			pFacing->PrimaryFacing.Set(dir);
 			fire = Can_Fire(TarCom, primary);
 		}
 	}
@@ -5587,13 +5619,13 @@ int BuildingClass::Do_MISSION_ATTACK(void)
 
 		case FIRE_FACING:
 			if (TarCom != NULL) {
-				PrimaryFacing.Set_Desired(Aim_Direction(TarCom));
+				pFacing->PrimaryFacing.Set_Desired(Aim_Direction(TarCom));
 			}
 			return(2);
 
 		case FIRE_REARM:
 			if (TarCom != NULL) {
-				PrimaryFacing.Set_Desired(Aim_Direction(TarCom));
+				pFacing->PrimaryFacing.Set_Desired(Aim_Direction(TarCom));
 			}
 			return(2);
 
@@ -5623,7 +5655,7 @@ int BuildingClass::Do_MISSION_ATTACK(void)
 			break;
 	}
 	if (TarCom != NULL) {
-		PrimaryFacing.Set_Desired(Aim_Direction(TarCom));
+		pFacing->PrimaryFacing.Set_Desired(Aim_Direction(TarCom));
 		return(1);
 	}
 
@@ -5785,7 +5817,8 @@ int BuildingClass::Do_MISSION_REPAIR(void)
 						}
 						if (IsOwnedByPlayer) Speak(VOX_UNIT_REPAIRED);
 					}
-					Exit_Object(Cargo.Detach_Object());
+
+					Exit_Object(g_EntityReg->Require<CargoClass>(EObject)->Detach_Object());
 					Assign_Mission(MISSION_GUARD);
 				}
 				return(1);
@@ -5814,14 +5847,17 @@ int BuildingClass::Do_MISSION_REPAIR(void)
 
 			case DURING:
 				BuildingStage.Graphic_Logic();
+
 				if (BuildingStage.Fetch_Stage() >= (Rule->IRepairRate * TICKS_PER_MINUTE)) {
 					FootClass *contact = (FootClass *)Contact_With_Whom();
-					if (contact->Veterancy.Is_Dumbass()) {
-						contact->Veterancy.Set_Veteran();
+					auto pContVet = g_EntityReg->Require<VeterancyClass>(contact->EObject);
+
+					if (pContVet->Is_Dumbass()) {
+						pContVet->Set_Veteran();
 					} else {
-						contact->Veterancy.Set_Elite();
+						pContVet->Set_Elite();
 					}
-					Exit_Object(Cargo.Detach_Object());
+					Exit_Object(g_EntityReg->Require<CargoClass>(EObject)->Detach_Object());
 					Assign_Mission(MISSION_GUARD);
 				}
 
@@ -6085,6 +6121,7 @@ int BuildingClass::Do_MISSION_REPAIR(void)
 		}
 		return(3);
 	}
+
 	return(TICKS_PER_SECOND);
 }
 
@@ -6212,16 +6249,18 @@ int BuildingClass::Do_MISSION_MISSILE(void)
 			DONE
 		};
 
+		auto pFacing = g_EntityReg->Require<FacingComponent>(EObject);
+
 		switch (Status) {
 			case INITIAL: {
 					DirType aim_direction = Aim_Direction(&Map[House->EMPDest]);
 					DirType barrel_pitch = Barrel_Pitch(&Map[House->EMPDest]);
 
-					if (DIR_MIN < (PrimaryFacing.Current() - aim_direction)) {
-						PrimaryFacing.Set_Desired(aim_direction);
+					if (DIR_MIN < (pFacing->PrimaryFacing.Current() - aim_direction)) {
+						pFacing->PrimaryFacing.Set_Desired(aim_direction);
 					} else {
-						if (DIR_MIN < (BarrelPitch.Current() - barrel_pitch)) {
-							BarrelPitch.Set_Desired(barrel_pitch);
+						if (DIR_MIN < (pFacing->BarrelPitch.Current() - barrel_pitch)) {
+							pFacing->BarrelPitch.Set_Desired(barrel_pitch);
 						} else {
 							Status = EM_PULSE;
 						}
@@ -6240,7 +6279,7 @@ int BuildingClass::Do_MISSION_MISSILE(void)
 					CellClass * targ2 = &Map[House->EMPDest];
 
 					if (!Debug_Map && House->EMPDest != CELL_NONE) {
-						BarrelPitch.Set_Desired(Barrel_Pitch(targ));
+						pFacing->BarrelPitch.Set_Desired(Barrel_Pitch(targ));
 
 						Coord fire = Fire_Coord(0);
 						Map.Get_Height_GL(House->EMPDest); /// result discarded
@@ -6297,7 +6336,7 @@ int BuildingClass::Do_MISSION_MISSILE(void)
 				return(4 * TICKS_PER_SECOND);
 
 			case DONE:
-				BarrelPitch.Set_Desired(DIR_E);
+				pFacing->BarrelPitch.Set_Desired(DIR_E);
 				Begin_Mode(BSTATE_IDLE);	// keep the door closed.
 				Assign_Mission(MISSION_GUARD);
 				return(4 * TICKS_PER_SECOND);
@@ -6415,7 +6454,7 @@ int BuildingClass::Pip_Count(void) const
 			}
 
 			if (Class->Capacity > 0) {
-				return(int(Class->Max_Pips() * Storage.Get_Total_Amount() / Class->Capacity));
+				return (int(Class->Max_Pips() * g_EntityReg->Require<StorageClass>(EObject)->Get_Total_Amount() / Class->Capacity));
 			}
 			return(int(Class->Max_Pips() * House->Tiberium_Fraction()));
 	}
@@ -6467,11 +6506,13 @@ void BuildingClass::Death_Announcement(TechnoClass const * source) const
  *=============================================================================================*/
 DirType BuildingClass::Fire_Direction(void) const
 {
+	auto pFacing = g_EntityReg->Require<FacingComponent>(EObject);
+
 	if (TarCom == NULL) {
-		return((Dir256)DirType(PrimaryFacing.Current()).Round_To_256());
+		return ((Dir256)DirType(pFacing->PrimaryFacing.Current()).Round_To_256());
 	}
 	if (Is_Turret_Equipped() && !Class->IsTurretAnimAVoxel) {
-		return(PrimaryFacing.Current().As_Dir32());
+		return (pFacing->PrimaryFacing.Current().As_Dir32());
 	}
 	return(Aim_Direction(TarCom));
 }
@@ -6507,6 +6548,8 @@ int BuildingClass::Do_MISSION_UNLOAD(void)
 			CLOSE
 		};
 		UnitClass * unit;
+		auto pDoor = g_EntityReg->Require<DoorClass>(EObject);
+
 		switch (Status) {
 			/*
 			**	Start the door opening.
@@ -6517,7 +6560,7 @@ int BuildingClass::Do_MISSION_UNLOAD(void)
 					unit->Assign_Mission(MISSION_GUARD);
 					unit->Commence();
 				}
-				Door.Open_Door(Class->DeployTime);
+				pDoor->Open_Door(Class->DeployTime);
 				Status = CLEAR_BIB;
 				Flags.Set<true>(ObjectFlags::IsToDisplay);
 				Begin_Anim(BANIM_PRODUCTION, false);
@@ -6540,7 +6583,7 @@ int BuildingClass::Do_MISSION_UNLOAD(void)
 			**	unit to drive out.
 			*/
 			case OPEN:
-				if (Door.Is_Door_Open()) {
+				if (pDoor->Is_Door_Open()) {
 					unit = (UnitClass *)Contact_With_Whom();
 					if (unit) {
 						unit->Assign_Mission(MISSION_MOVE);
@@ -6574,7 +6617,7 @@ int BuildingClass::Do_MISSION_UNLOAD(void)
 						unit->Set_Speed(0.5);
 						Status = LEAVE;
 					} else {
-						Door.Close_Door(Class->DeployTime);
+						pDoor->Close_Door(Class->DeployTime);
 						Status = CLOSE;
 					}
 				}
@@ -6585,7 +6628,7 @@ int BuildingClass::Do_MISSION_UNLOAD(void)
 			*/
 			case LEAVE:
 				if (!IsTethered) {
-					Door.Close_Door(Class->DeployTime);
+					pDoor->Close_Door(Class->DeployTime);
 					Status = CLOSE;
 				}
 				break;
@@ -6594,7 +6637,7 @@ int BuildingClass::Do_MISSION_UNLOAD(void)
 			**	Wait while the door closes.
 			*/
 			case CLOSE:
-				if (Door.Is_Door_Closed()) {
+				if (pDoor->Is_Door_Closed()) {
 					Enter_Idle_Mode();
 					Flags.Set<true>(ObjectFlags::IsToDisplay);
 				}
@@ -6660,18 +6703,20 @@ int BuildingClass::Do_MISSION_OPEN(void)
 			CLOSING,
 			CLOSED
 		};
+		auto pDoor = g_EntityReg->Require<DoorClass>(EObject);
+
 		switch (Status) {
 			case START_OPENING:
-				if (Door.Is_Door_Open()) {
+				if (pDoor->Is_Door_Open()) {
 					GateTimer = int(Class->GateCloseDelay * TICKS_PER_MINUTE);
 					Status = OPEN;
 					break;
 				}
-				if (!Door.Is_Door_Opening()) {
-					if (Door.Is_Door_Closing()) {
-						Door.Reverse();
+				if (!pDoor->Is_Door_Opening()) {
+					if (pDoor->Is_Door_Closing()) {
+						pDoor->Reverse();
 					} else {
-						Door.Open_Door(Class->DeployTime);
+						pDoor->Open_Door(Class->DeployTime);
 
 						VocType gate_down_sound = Class->GateDownSound != VOC_NONE ? Class->GateDownSound : Rule->GateDownSound;
 						Sound_Effect(gate_down_sound, PositionCoord);
@@ -6685,7 +6730,7 @@ int BuildingClass::Do_MISSION_OPEN(void)
 				return(0);
 
 			case START_CLOSING: {
-				Door.Close_Door(Class->DeployTime);
+				pDoor->Close_Door(Class->DeployTime);
 				Status = CLOSING;
 
 				VocType gate_up_sound = Class->GateUpSound != VOC_NONE ? Class->GateUpSound : Rule->GateUpSound;
@@ -6704,19 +6749,19 @@ int BuildingClass::Do_MISSION_OPEN(void)
 				break;
 
 			case OPENING:
-				if (Door.Is_Door_Open()) {
+				if (pDoor->Is_Door_Open()) {
 					Status = OPEN;
 				}
 				// fall through
 
 			case CLOSING:
-				if (Door.Is_Door_Closed()) {
+				if (pDoor->Is_Door_Closed()) {
 					Enter_Idle_Mode();
 					Status = CLOSED;
 					Flags.Set<true>(ObjectFlags::IsToDisplay);
 				}
-				if (!Door.Is_Ready_To_Open()) {
-					int stage = int(Door.Percent_Complete() * Class->GateStages);
+				if (!pDoor->Is_Ready_To_Open()) {
+					int stage = int(pDoor->Percent_Complete() * Class->GateStages);
 					if (stage != GateFrame) {
 						GateFrame = stage;
 						Flags.Set<true>(ObjectFlags::IsToDisplay);
@@ -7437,7 +7482,9 @@ void BuildingClass::Write_INI(CCINIClass & ini)
 	} else {
 		tag_name = "None";
 	}
-	Dir256 facing = PrimaryFacing.Current().As_Dir256();
+	auto pFacing = g_EntityReg->Require<FacingComponent>(EObject);
+
+	Dir256 facing = pFacing->PrimaryFacing.Current().As_Dir256();
 	sprintf(buf, "%s,%s,%d,%d,%d,%d,%s,%d,%d,%d,%d,%d",
 		(char const *)House->Class->IniName,
 		(char const *)Class->IniName,
@@ -7544,7 +7591,7 @@ void BuildingClass::Charging_AI(void)
 						if (BuildingStage.Fetch_Stage() >= (Anims[BANIM_TURRET] != NULL ? Anims[BANIM_TURRET]->Class->Sequence().LoopEnd : 12)) {
 							IsCharged = true;
 							IsCharging = false;
-							Set_Rate(0);
+							g_EntityReg->Require<StageClass>(EObject)->Set_Rate(0);
 							BuildingStage.Set_Rate(0);
 						}
 //					}
@@ -7640,9 +7687,10 @@ void BuildingClass::Repair_AI(void)
 			}
 
 			Set_Anim_Damage_State(HealthRatio <= Rule->ConditionYellow);
+			auto pSys = g_EntityReg->Require<VisualParticleComponent>(EObject);
 
-			if (HealthRatio > Rule->ConditionYellow && ParticleSystems[ATTACHED_PARTICLE_DAMAGE] != NULL) {
-				ParticleSystems[ATTACHED_PARTICLE_DAMAGE]->Delete_Me();
+			if (HealthRatio > Rule->ConditionYellow && pSys->ParticleSys[ATTACHED_PARTICLE_DAMAGE] != NULL) {
+				pSys->ParticleSys[ATTACHED_PARTICLE_DAMAGE]->Delete_Me();
 			}
 
 			if (Anims[BANIM_ACTIVE_ONE] == NULL) {
@@ -7774,7 +7822,9 @@ void BuildingClass::Produce_Cash_Startup(void)
  *=============================================================================================*/
 void BuildingClass::Animation_AI(void)
 {
-	bool stagechange = Graphic_Logic();
+	auto [pStage , pStorage] = g_EntityReg->Require_Many<StageClass,StorageClass>(EObject);
+
+	bool stagechange = pStage.Graphic_Logic();
 	bool toloop = false;
 
 	Update_Anim_Appearance();
@@ -7788,7 +7838,7 @@ void BuildingClass::Animation_AI(void)
 	if (Class->IsSiloDamage) {
 		int amount = 0;
 		if (Class->Capacity > 0) {
-			amount = (int)((double)(4 * Storage.Get_Total_Amount()) / Class->Capacity + 0.5);
+			amount = (int)((double)(4 * pStorage.Get_Total_Amount()) / Class->Capacity + 0.5);
 		}
 		int stage = amount < 0 ? 0 : (amount > 3 ? 3 : amount);
 		AnimClass * anim = Anims[BANIM_SPECIAL_ONE];
@@ -7821,7 +7871,9 @@ void BuildingClass::Animation_AI(void)
 			**	the building graphic before the last frame is replaced by the first frame of
 			**	the loop.
 			*/
-			if (Fetch_Stage() == ctrl->Start+ctrl->Count-1  || (ArchiveTarget == NULL && Class->UndeploysInto != NULL && Mission == MISSION_DECONSTRUCTION && Fetch_Stage() == (42-19))) {
+
+			if (pStage.Fetch_Stage() == ctrl->Start + ctrl->Count - 1
+				|| (ArchiveTarget == NULL && Class->UndeploysInto != NULL && Mission == MISSION_DECONSTRUCTION && pStage.Fetch_Stage() == (42 - 19))) {
 				IsReadyToCommence = true;
 			}
 
@@ -7829,12 +7881,12 @@ void BuildingClass::Animation_AI(void)
 			**	If the animation advances beyond the last frame, then start the animation
 			**	sequence over from the beginning.
 			*/
-			if (Fetch_Stage() >= ctrl->Start+ctrl->Count) {
+			if (pStage.Fetch_Stage() >= ctrl->Start+ctrl->Count) {
 				toloop = true;
 			}
 			Flags.Set<true>(ObjectFlags::IsToDisplay);
 		} else {
-			if (BState == BSTATE_NONE || Fetch_Rate() == 0) {
+			if (BState == BSTATE_NONE || pStage.Fetch_Rate() == 0) {
 				IsReadyToCommence = true;
 			}
 		}
@@ -7852,11 +7904,11 @@ void BuildingClass::Animation_AI(void)
 	if (toloop) {
 		BuildingTypeClass::AnimControlType const * ctrl = Fetch_Anim_Control();
 		if (BState == BSTATE_CONSTRUCTION || BState == BSTATE_IDLE) {
-			Set_Rate(Options.Normalize_Delay(ctrl->Rate));
+			pStage.Set_Rate(Options.Normalize_Delay(ctrl->Rate));
 		} else {
-			Set_Rate(ctrl->Rate);
+			pStage.Set_Rate(ctrl->Rate);
 		}
-		Set_Stage(ctrl->Start);
+		pStage.Set_Stage(ctrl->Start);
 		Mark(MARK_CHANGE);
 	}
 }
@@ -7926,14 +7978,15 @@ void const * BuildingClass::Get_Image_Data(void) const
 /// <returns>bool; Was the upgrade accepted?</returns>
 bool BuildingClass::Add_Upgrade(void)
 {
-	auto str = g_EntityReg->Get<HealthComponent>(EObject);
+	auto [str , pSys] = g_EntityReg->Require_Many<HealthComponent,VisualParticleComponent>(EObject);
 
-	if (str->Strength != Class->MaxStrength) {
-		str->Strength = Class->MaxStrength;
+	if (str.Strength != Class->MaxStrength) {
+		str.Strength = Class->MaxStrength;
 		Set_Anim_Damage_State(false);
 		if (HealthRatio > Rule->ConditionYellow) {
-			if (ParticleSystems[ATTACHED_PARTICLE_DAMAGE]) {
-				ParticleSystems[ATTACHED_PARTICLE_DAMAGE]->Delete_Me();
+			if (pSys.ParticleSys[ATTACHED_PARTICLE_DAMAGE]) {
+				pSys.ParticleSys[ATTACHED_PARTICLE_DAMAGE]->Delete_Me();
+				pSys.ParticleSys[ATTACHED_PARTICLE_DAMAGE] = NULL;
 			}
 		}
 		for (BAnimType i = BANIM_ACTIVE_ONE; i <= BANIM_ACTIVE_FOUR; i++) {
@@ -8357,7 +8410,9 @@ bool BuildingClass::Open_Gate(void)
 		return(true);
 	}
 
-	if (Mission == MISSION_OPEN && !Door.Is_Door_Closing() && !Door.Is_Door_Closed()) {
+	auto pDoor = g_EntityReg->Require<DoorClass>(EObject);
+
+	if (Mission == MISSION_OPEN && !pDoor->Is_Door_Closing() && !pDoor->Is_Door_Closed()) {
 		return(Is_Gate_Open());
 	}
 
@@ -8381,7 +8436,7 @@ bool BuildingClass::Is_Gate_Open(void) const
 		return(true);
 	}
 
-	if (Mission == MISSION_OPEN && Door.Is_Door_Open()) {
+	if (Mission == MISSION_OPEN && g_EntityReg->Require<DoorClass>(EObject)->Is_Door_Open()) {
 		return(true);
 	}
 
@@ -8552,7 +8607,9 @@ void BuildingClass::Update_Laser_Fence_Connections(int explode)
 			BuildingClass * building = Map[adjacent].Cell_Building();
 			if (building != NULL && building->Class->IsLaserFence) {
 				if (Owner() == building->Owner()) {
-					if ((building->PrimaryFacing.Current().As_Axis()) == (dir & 3)) {
+					auto pFacing = g_EntityReg->Require<FacingComponent>(building->EObject);
+
+					if ((pFacing->PrimaryFacing.Current().As_Axis()) == (dir & 3)) {
 						LaserFenceFrame |= _facing_bits[i];
 						Disconnect_Laser_Fence(dir, do_explode);
 					}
@@ -8606,7 +8663,9 @@ BuildingClass * BuildingClass::Find_Laser_Fence_Post(FacingType dir, bool connec
 			if (!connected) break;
 			if (!building->Class->IsLaserFence)	break;
 			if (Owner() != building->Owner()) break;
-			if ((building->PrimaryFacing.Current().As_Axis()) != (int)face) break;
+			auto pFacing = g_EntityReg->Require<FacingComponent>(building->EObject);
+
+			if ((pFacing->PrimaryFacing.Current().As_Axis()) != (int)face) break;
 		}
 	}
 
@@ -8717,7 +8776,10 @@ void BuildingClass::Disconnect_Laser_Fence(FacingType dir, bool explode)
 			if (building != NULL) {
 				if (!building->Class->IsLaserFence) return;
 				if (Owner() != building->Owner()) return;
-				if ((building->PrimaryFacing.Current().As_Axis()) != (int)face) return;
+
+				auto pFacing = g_EntityReg->Require<FacingComponent>(building->EObject);
+
+				if ((pFacing->PrimaryFacing.Current().As_Axis()) != (int)face) return;
 
 				if (explode) {
 					HealthComponent::Kill_Selector<true>(building, nullptr);
@@ -8743,7 +8805,9 @@ void BuildingClass::Unlimbo_Laser_Fence_Helper(Cell const & cell)
 	if (cptr != NULL) {
 		BuildingClass * fence = cptr->Cell_Building();
 		if (fence != NULL && fence->Class->IsLaserFence) {
-			int facing = fence->PrimaryFacing.Current().As_Axis();
+			auto pFacing = g_EntityReg->Require<FacingComponent>(fence->EObject);
+			int facing = pFacing->PrimaryFacing.Current().As_Axis();
+
 			BuildingClass * building = NULL;
 			Cell old_cell = cell;
 
@@ -8823,7 +8887,9 @@ void BuildingClass::Toggle_Laser_Fence_Post(bool force)
 			if (building == NULL) continue;
 			if (!building->Class->IsLaserFence) continue;
 			if (Owner() != building->Owner()) continue;
-			if ((building->PrimaryFacing.Current().As_Axis()) != face) continue;
+
+			auto pFacing = g_EntityReg->Require<FacingComponent>(building->EObject);
+			if ((pFacing->PrimaryFacing.Current().As_Axis()) != face) continue;
 
 			BuildingClass * first = building;
 			BuildingClass * last = building;
@@ -8898,7 +8964,9 @@ void BuildingClass::Toggle_Laser_Fence_Post(bool force)
 				if (index >= range) break;
 				if (!building->Class->IsLaserFence) break;
 				if (Owner() != building->Owner()) break;
-				if ((building->PrimaryFacing.Current().As_Axis()) != face) break;
+
+				auto pBFacing = g_EntityReg->Require<FacingComponent>(building->EObject);
+				if ((pBFacing->PrimaryFacing.Current().As_Axis()) != face) break;
 
 				last = building;
 				if (building == first) {
@@ -9409,8 +9477,9 @@ void BuildingClass::Cloaking_AI(bool fast)
 	}
 
 	Cell center = Center_Coord().As_Cell();
+	auto [pCloak , pSys] = g_EntityReg->Require_Many<CloakComponent, VisualParticleComponent>(EObject);
 
-	if (Cloak == CLOAKING) {
+	if (pCloak.Cloak == CLOAKING) {
 		if (TranslucencyLevel < 15) {
 			TranslucencyLevel++;
 			if (TranslucencyLevel == 1 || TranslucencyLevel == 6 || TranslucencyLevel == 11) {
@@ -9418,15 +9487,14 @@ void BuildingClass::Cloaking_AI(bool fast)
 			}
 			Set_Anim_Translucency(TranslucencyLevel);
 			if (TranslucencyLevel == 15) {
-				Cloak = CLOAKED;
-				if (ParticleSystems[ATTACHED_PARTICLE_NATURAL] != NULL) {
-					delete ParticleSystems[ATTACHED_PARTICLE_NATURAL];
-					ParticleSystems[ATTACHED_PARTICLE_NATURAL] = NULL;
+				pCloak.Cloak = CLOAKED;
+				if (pSys.ParticleSys[ATTACHED_PARTICLE_NATURAL] != NULL) {
+					delete pSys.ParticleSys[ATTACHED_PARTICLE_NATURAL];
+					pSys.ParticleSys[ATTACHED_PARTICLE_NATURAL] = NULL;
 				}
 			}
 		}
-	}
-	else if (Cloak == UNCLOAKING) {
+	} else if (pCloak.Cloak == UNCLOAKING) {
 		if (TranslucencyLevel >= 0) {
 			if (TranslucencyLevel > 0) {
 				TranslucencyLevel--;
@@ -9436,20 +9504,20 @@ void BuildingClass::Cloaking_AI(bool fast)
 			}
 			Set_Anim_Translucency(TranslucencyLevel);
 			if (TranslucencyLevel == 0) {
-				Cloak = UNCLOAKED;
-				if (ParticleSystems[ATTACHED_PARTICLE_NATURAL] == NULL && Class->NaturalParticleLocation != COORD_NONE) {
+				pCloak.Cloak = UNCLOAKED;
+				if (pSys.ParticleSys[ATTACHED_PARTICLE_NATURAL] == NULL && Class->NaturalParticleLocation != COORD_NONE) {
 					Coord coord = Coord(Class->NaturalParticleLocation);
-					ParticleSystems[ATTACHED_PARTICLE_NATURAL] = new ParticleSystemClass(Class->NaturalParticleSystem, PositionCoord + coord, &Map[Get_Coord()], NULL);
+					pSys.ParticleSys[ATTACHED_PARTICLE_NATURAL] = new ParticleSystemClass(Class->NaturalParticleSystem, PositionCoord + coord, &Map[Get_Coord()], NULL);
 				}
 			}
 		}
 	}
 
-	if (Cloak == CLOAKED && Should_Uncloak()) {
+	if (pCloak.Cloak == CLOAKED && Should_Uncloak()) {
 		Do_Uncloak();
 	}
 
-	if (Cloak == UNCLOAKED && Is_Ready_To_Cloak()) {
+	if (pCloak.Cloak == UNCLOAKED && Is_Ready_To_Cloak()) {
 		Do_Cloak();
 	}
 
@@ -10026,8 +10094,10 @@ int BuildingClass::Anti_Infantry_Defense_Value(void)
 void BuildingClass::Radar_Track(void)
 {
 	const FOUNDATION_LIST & list = Map.Get_Foundation(Class);
+	auto pRadar = g_EntityReg->Require<RadarVisibilityComponent>(EObject);
+
 	for (int i = 0; i < list.Count(); i++) {
-		Point2D pt = list[i] + RadarPos;
+		Point2D pt = list[i] + pRadar->RadarPos;
 		Map.Radar_Track(this, pt);
 	}
 	IsRadarTracked = true;
@@ -10042,8 +10112,10 @@ void BuildingClass::Radar_Track(void)
 void BuildingClass::Radar_Untrack(void)
 {
 	const FOUNDATION_LIST & list = Map.Get_Foundation(Class);
+	auto pRadar = g_EntityReg->Require<RadarVisibilityComponent>(EObject);
+
 	for (int i = 0; i < list.Count(); i++) {
-		Point2D pt = list[i] + RadarPos;
+		Point2D pt = list[i] + pRadar->RadarPos;
 		Map.Radar_Untrack(this, pt);
 	}
 	IsRadarTracked = false;
@@ -10058,8 +10130,10 @@ void BuildingClass::Radar_Untrack(void)
 void BuildingClass::Plot_On_Radar(void) const
 {
 	const FOUNDATION_LIST & list = Map.Get_Foundation(Class);
+	auto pRadar = g_EntityReg->Require<RadarVisibilityComponent>(EObject);
+
 	for (int i = 0; i < list.Count(); i++) {
-		Point2D pt = list[i] + RadarPos;
+		Point2D pt = list[i] + pRadar->RadarPos;
 		Map.Radar_Pixel(pt);
 	}
 }
@@ -10180,7 +10254,7 @@ void BuildingClass::Clicked_As_Target(int count)
 /// <returns>Returns with the brightness to actually draw the building with.</returns>
 int BuildingClass::Apparent_Brightness(int brightness) const
 {
-	if ((FlashCount & 2) == 2) {
+	if ((g_EntityReg->Require<FlasherClass>(EObject)->FlashCount & 2) == 2) {
 		return(brightness > 1500 ? brightness - 500 : brightness + 500);
 	}
 	return(brightness);
@@ -10209,7 +10283,7 @@ bool BuildingClass::Is_Radar_Visible(DetectedType & detected) const
 		int width = Class->Width() * CELL_LEPTON_W - CELL_LEPTON;
 		bool shrouded = Map.Is_Shrouded(PositionCoord) && Map.Is_Shrouded(PositionCoord + Coord(width, height)) && MainWindow;
 
-		if (Cloak != CLOAKED && TranslucencyLevel != 15 && !IsFogged && !shrouded) {
+		if (g_EntityReg->Require<CloakComponent>(EObject)->Cloak != CLOAKED && TranslucencyLevel != 15 && !IsFogged && !shrouded) {
 			return(true);
 		}
 		if (!Is_Sensed_By_Player()) {
@@ -10273,10 +10347,11 @@ void BuildingClass::Sell_All_Upgrades(void)
 int BuildingClass::Get_Collateral_Damage(void) const
 {
 	int damage = 0;
+	auto pStorage = g_EntityReg->Require<StorageClass>(EObject);
 
-	if (Storage.Get_Total_Amount() > 0) {
+	if (pStorage->Get_Total_Amount() > 0) {
 		for (int i = 0; i < Tiberiums.Count(); i++) {
-			damage += Storage.Get_Amount(i) * Tiberiums[i]->Power;
+			damage += pStorage->Get_Amount(i) * Tiberiums[i]->Power;
 		}
 	}
 	damage += BASECLASS::Get_Collateral_Damage();
@@ -10509,6 +10584,8 @@ void BuildingClass::Make_Fogged(DynamicVectorClass<FoggedObjectClass *> * fogged
 /// <returns>Returns with the matrix that positions the barrel on the building.</returns>
 Matrix3D BuildingClass::Get_Barrel_Matrix(void) const
 {
+	auto pFacing = g_EntityReg->Require<FacingComponent>(EObject);
+
 	Matrix3D matrix;
 	matrix.Make_Identity();
 
@@ -10516,13 +10593,13 @@ Matrix3D BuildingClass::Get_Barrel_Matrix(void) const
 	matrix.Translate_Y(Class->VoxelBarrelOffsetToBuildingPivotPoint.Y);
 	matrix.Translate_Z(Class->VoxelBarrelOffsetToBuildingPivotPoint.Z);
 
-	matrix.Rotate_Z(PrimaryFacing.Current().As_Radian32());
+	matrix.Rotate_Z(pFacing->PrimaryFacing.Current().As_Radian32());
 
 	matrix.Translate_X(Class->VoxelBarrelOffsetToRotatePivotPoint.X);
 	matrix.Translate_Y(Class->VoxelBarrelOffsetToRotatePivotPoint.Y);
 	matrix.Translate_Z(Class->VoxelBarrelOffsetToRotatePivotPoint.Z);
 
-	matrix.Rotate_Y(-(BarrelPitch.Current().As_Radian32()));
+	matrix.Rotate_Y(-(pFacing->BarrelPitch.Current().As_Radian32()));
 
 	matrix.Translate_X(Class->VoxelBarrelOffsetToPitchPivotPoint.X);
 	matrix.Translate_Y(Class->VoxelBarrelOffsetToPitchPivotPoint.Y);

@@ -125,7 +125,7 @@ class FootClass : public TechnoClass
 		**	This is the override speed adjuster. Normally, this is a fixed point
 		**	value of 0x0100, but it can be modified by crate powerups.
 		*/
-		double SpeedBias;
+		//double SpeedBias;
 
 		/*
 		 * This is the list of intermediate travel legs (bridge entry/exit and zone
@@ -372,7 +372,7 @@ class FootClass : public TechnoClass
 		/*---------------------------------------------------------------------
 		**	Constructors, Destructors, and overloaded operators.
 		*/
-		FootClass(HouseClass * house);
+		FootClass(HouseClass * house, AbstractIndex absid);
 		virtual ~FootClass(void) override;
 
 		virtual void Serialize(SaveStreamClass & stream) override;

@@ -307,7 +307,9 @@ bool DriveLocomotionClass::Is_Moving(void)
 /// <returns>bool; Is the unit moving right now?</returns>
 bool DriveLocomotionClass::Is_Moving_Now(void)
 {
-	if (LinkedTo->PrimaryFacing.Is_Rotating()) {
+	auto pFacing = g_EntityReg->Require<FacingComponent>(LinkedTo->EObject);
+
+	if (pFacing->PrimaryFacing.Is_Rotating()) {
 		return(true);
 	}
 	if (Is_Moving() && HeadToCoord != COORD_NONE && LinkedTo->Current_Speed() > 0) {
@@ -401,7 +403,9 @@ BOOL DriveLocomotionClass::Is_Angled(void) const
 {
 	float percent = Get_Slope_Ratio();
 	if (percent == 1.0) {
-		if ((float)fabs(LinkedTo->AngleRotatedSideways) < 0.005 && (float)fabs(LinkedTo->AngleRotatedForwards) < 0.005) {
+		auto pPos = g_EntityReg->Require<PositionManipulatorComponent>(LinkedTo->EObject);
+
+		if ((float)fabs(pPos->AngleRotatedSideways) < 0.005 && (float)fabs(pPos->AngleRotatedForwards) < 0.005) {
 			return(true);
 		}
 	}
@@ -429,11 +433,13 @@ Matrix3D DriveLocomotionClass::Draw_Matrix(int *key)
 		float val = LinkedTo->TClass->VoxelCenterY;
 		float val2 = LinkedTo->TClass->VoxelCenterX;
 
-		float fcos = DetMath::cos(LinkedTo->AngleRotatedForwards);
-		float fsin = DetMath::sin(LinkedTo->AngleRotatedForwards);
+		auto pPos = g_EntityReg->Require<PositionManipulatorComponent>(LinkedTo->EObject);
 
-		float scos = DetMath::cos(LinkedTo->AngleRotatedSideways);
-		float ssin = DetMath::sin(LinkedTo->AngleRotatedSideways);
+		float fcos = DetMath::cos(pPos->AngleRotatedForwards);
+		float fsin = DetMath::sin(pPos->AngleRotatedForwards);
+
+		float scos = DetMath::cos(pPos->AngleRotatedSideways);
+		float ssin = DetMath::sin(pPos->AngleRotatedSideways);
 
 		int num = fabs(ssin) * val + fabs(fsin) * val2;
 
@@ -441,18 +447,18 @@ Matrix3D DriveLocomotionClass::Draw_Matrix(int *key)
 		int x_offset = x_shift;
 		int y_shift = (int)(val - (float)(int)(scos * val));
 		int y_offset = y_shift;
-		if (LinkedTo->AngleRotatedForwards < 0.0f) {
+		if (pPos->AngleRotatedForwards < 0.0f) {
 			x_offset = -x_shift;
 		}
-		if (LinkedTo->AngleRotatedSideways > 0.0f) {
+		if (pPos->AngleRotatedSideways > 0.0f) {
 			y_offset = -y_shift;
 		}
 
 		m1.Translate_Z(num);
 		m2.Translate_X(x_offset);
 		m2.Translate_Y(y_offset);
-		m2.Rotate_X(LinkedTo->AngleRotatedSideways);
-		m2.Rotate_Y(LinkedTo->AngleRotatedForwards);
+		m2.Rotate_X(pPos->AngleRotatedSideways);
+		m2.Rotate_Y(pPos->AngleRotatedForwards);
 
 		if (key) {
 			*key = -1;
@@ -550,7 +556,7 @@ bool DriveLocomotionClass::Process(void)
 			/*
 			**	For tracked units that are rotating in place, perform the rotation now.
 			*/
-			if (LinkedTo->PrimaryFacing.Is_Rotating()) {
+			if (g_EntityReg->Require<FacingComponent>(LinkedTo->EObject)->PrimaryFacing.Is_Rotating()) {
 				IsRotating = true;
 			} else {
 
@@ -836,7 +842,7 @@ void DriveLocomotionClass::Do_Turn(DirType coord)
 			PrimaryFacing.Set_Desired(dir);
 		}
 #else
-			LinkedTo->PrimaryFacing.Set_Desired(dir);
+			g_EntityReg->Require<FacingComponent>(LinkedTo->EObject)->PrimaryFacing.Set_Desired(dir);
 //			IsRotating = true;
 #endif
 	//}
@@ -1059,7 +1065,7 @@ bool DriveLocomotionClass::While_Moving(bool just_started)
 						if (IsRocking && (LinkedTo->TClass->IsCrusher || LinkedTo->Has_Ability(ABILITY_CRUSHER)) && otype->HeapID == OVERLAY_SANDBAG_WALL) {
 							LinkedTo->IsCrushing = true;
 							if (LinkedTo->TClass->IsTiltsWhenCrushes) {
-								LinkedTo->RockingForwardsPerFrame = -0.02f;
+								g_EntityReg->Require<PositionManipulatorComponent>(LinkedTo->EObject)->RockingForwardsPerFrame = -0.02f;
 							}
 						}
 					}
@@ -1077,7 +1083,7 @@ bool DriveLocomotionClass::While_Moving(bool just_started)
 				LinkedTo->HeightAGL = 0;
 				LinkedTo->Flags.SetWith(ObjectFlags::IsDown, down);
 
-				LinkedTo->PrimaryFacing.Set(dir);
+				g_EntityReg->Require<FacingComponent>(LinkedTo->EObject)->PrimaryFacing.Set(dir);
 
 				/*
 				**	See if "per cell" processing is necessary.
@@ -1348,6 +1354,7 @@ bool DriveLocomotionClass::Start_Of_Move(bool & stop_processing, bool retry, boo
 			}
 		}
 	}
+	auto pFacing = g_EntityReg->Require<FacingComponent>(LinkedTo->EObject);
 
 	/*
 	**	If the path is invalid at this point, then generate one. If
@@ -1390,9 +1397,10 @@ bool DriveLocomotionClass::Start_Of_Move(bool & stop_processing, bool retry, boo
 					**	blocked by a friendly temporary blockage, then cause that blockage
 					**	to scatter.
 					*/
-					Cell cell = Adjacent_Cell(LinkedTo->Center_Coord().As_Cell(), LinkedTo->PrimaryFacing.Current().As_Dir8());
+
+					Cell cell = Adjacent_Cell(LinkedTo->Center_Coord().As_Cell(), pFacing->PrimaryFacing.Current().As_Dir8());
 					if (Map.In_Local_Radar(cell)) {
-						MoveType ok = LinkedTo->Can_Enter_Cell(&Map[cell], LinkedTo->PrimaryFacing.Current().As_Dir8(), LinkedTo->Get_Cell_Height());
+						MoveType ok = LinkedTo->Can_Enter_Cell(&Map[cell], pFacing->PrimaryFacing.Current().As_Dir8(), LinkedTo->Get_Cell_Height());
 						if (ok == MOVE_CLOSED_GATE) {
 							Incoming(cell);
 						} else if (ok == MOVE_TEMP) {
@@ -1538,7 +1546,7 @@ bool DriveLocomotionClass::Start_Of_Move(bool & stop_processing, bool retry, boo
 	**	Set the facing correctly if it isn't already correct. This
 	**	means starting a rotation track if necessary.
 	*/
-	if (DIR_MIN < LinkedTo->PrimaryFacing.Current() - DirType(facing)) {
+	if (DIR_MIN < pFacing->PrimaryFacing.Current() - DirType(facing)) {
 
 		/*
 		**	Request a change of facing.

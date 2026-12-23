@@ -1353,8 +1353,7 @@ int TeamClass::Recruit(int typeindex)
 						**	are added by default.
 						*/
 						// copy, safe against modification
-						const auto passengers = best->Cargo.Passengers();
-						for (FootClass * passenger : passengers) {
+						for (FootClass * passenger : g_EntityReg->Require<CargoClass>(best->EObject)->Passengers()) {
 							Add(passenger);
 						}
 					}
@@ -2759,7 +2758,7 @@ void TeamClass::TMission_LOAD(TeamMissionClass * mission, bool)
 	** only be one transport in the team.
 	*/
 	while (unit != NULL) {
-		if (unit->Techno_Type_Class()->Max_Passengers() > 0 && unit->Cargo.Total_Size() < unit->Techno_Type_Class()->Max_Passengers()) {
+		if (unit->Techno_Type_Class()->Max_Passengers() > 0 && g_EntityReg->Require<CargoClass>(unit->EObject)->Total_Size() < unit->Techno_Type_Class()->Max_Passengers()) {
 			if ((!transportisaircraft && unit->Fetch_RTTI() == RTTI_UNIT) || (transportisaircraft && unit->Fetch_RTTI() == RTTI_AIRCRAFT)) {
 				trans = unit;
 				break;
@@ -3081,7 +3080,7 @@ void TeamClass::TMission_FORCE_FACING(TeamMissionClass * mission, bool)
 		if (unit->Locomotion->Is_Moving()) {
 			is_complete = false;
 		} else {
-			if (unit->PrimaryFacing.Current() != mission->Data.Facing) {
+			if (g_EntityReg->Require<FacingComponent>(unit->EObject)->PrimaryFacing.Current() != mission->Data.Facing) {
 				unit->Locomotion->Do_Turn(DirType(mission->Data.Facing));
 			}
 		}
@@ -3405,7 +3404,7 @@ void TeamClass::TMission_FULLY_LOADED(TeamMissionClass * mission, bool)
 {
 	FootClass *unit = Member;
 	while (unit != NULL) {
-		if (unit->TClass->Max_Passengers() > unit->Cargo.Total_Size()) {
+		if (unit->TClass->Max_Passengers() > g_EntityReg->Require<CargoClass>(unit->EObject)->Total_Size()) {
 			return;
 		}
 		unit = unit->Member;
@@ -3753,7 +3752,7 @@ void TeamClass::TMission_UNLOAD(TeamMissionClass * mission, bool)
 			**	if the unit is a minelayer, with mines in it, and the cell it's
 			**	on doesn't have a building (read: mine) in it already.
 			*/
-			if (unit->Cargo.Is_Something_Attached()) {
+			if (g_EntityReg->Require<CargoClass>(unit->EObject)->Is_Something_Attached()) {
 				/*
 				**	Passenger-carrying vehicles will always return false until
 				**	they've unloaded all passengers.
@@ -3898,7 +3897,7 @@ void TeamClass::Flash(int count)
 {
 	FootClass *unit = Member;
 	while (unit != NULL) {
-		unit->FlashCount = count;
+		g_EntityReg->Require<FlasherClass>(unit->EObject)->FlashCount = count;
 		unit = unit->Member;
 	}
 }

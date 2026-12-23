@@ -119,7 +119,7 @@
  *   12/31/1994 JLB : Removed range parameter (not needed).                                    *
  *=============================================================================================*/
 BulletClass::BulletClass(void) :
-	BASECLASS(),
+	BASECLASS(AbstractIndex::Bullet),
 	Class(NULL),
 	Payback(NULL),
 	IsInaccurate(false),
@@ -135,7 +135,6 @@ BulletClass::BulletClass(void) :
 	AnimFrame(0),
 	AnimRate(0)
 {
-	EObject = g_EntityReg->Create(AbstractIndex::Bullet, true);
 	Create_ID();
 	Bullets.Add(this);
 	g_EntityReg->Add<HealthComponent>(EObject, 255);

@@ -112,7 +112,7 @@ static bool _Pop_Group_Out_Of_Object(FootClass * group, TechnoClass * object)
 			*/
 			case RTTI_UNIT:
 			case RTTI_AIRCRAFT:
-				object->Cargo.Attach((FootClass *)todo);
+				g_EntityReg->Require<CargoClass>(object->EObject)->Attach((FootClass *)todo);
 				todo->Hidden();
 				object->Assign_Mission(MISSION_UNLOAD);
 				++quantity;
@@ -216,22 +216,23 @@ static FootClass * _Create_Group(TeamTypeClass const * teamtype)
 			ScenarioInit--;
 
 			if (temp != NULL) {
+				auto[pStorage, pVet] = g_EntityReg->Require_Many<StorageClass, VeterancyClass>(object->EObject);
 
 				if (tclass->Capacity > 0 && teamtype->IsFull) {
-					temp->Storage.Increase_Amount(tclass->Capacity, 0);
+					pStorage.Increase_Amount(tclass->Capacity, 0);
 				}
 
 				switch (teamtype->VeteranLevel) {
 					case 0:
-						temp->Veterancy.Set_Dumbass();
+						pVet.Set_Dumbass();
 						break;
 					case 1:
 						break;
 					case 2:
-						temp->Veterancy.Set_Veteran(false);
+						pVet.Set_Veteran(false);
 						break;
 					case 3:
-						temp->Veterancy.Set_Elite(false);
+						pVet.Set_Elite(false);
 						break;
 				}
 
@@ -304,8 +305,7 @@ static FootClass * _Create_Group(TeamTypeClass const * teamtype)
 				break;
 			}
 		}
-
-		carrier->Cargo.Attach_Group(object);
+		g_EntityReg->Require<CargoClass>(carrier->EObject)->Attach_Group(object);
 
 		/*
 		**	HACK ALERT! If the this team has an unload mission, then flag the transport

@@ -145,7 +145,7 @@ void MechLocomotionClass::Do_Turn(DirType coord)
 {
 	assert(LinkedTo->IsActive);
 
-	LinkedTo->PrimaryFacing.Set_Desired(coord);
+	g_EntityReg->Require<FacingComponent>(LinkedTo->EObject)->PrimaryFacing.Set_Desired(coord);
 }
 
 
@@ -172,9 +172,11 @@ void MechLocomotionClass::Force_Immediate_Destination(Coord coord)
 /// one it chose turns out to be unusable?</param>
 void MechLocomotionClass::Movement_AI(bool continue_moving)
 {
-	if (LinkedTo->PrimaryFacing.Is_Rotating()) {
+	if (g_EntityReg->Require<FacingComponent>(LinkedTo->EObject)->PrimaryFacing.Is_Rotating()) {
 		return;
 	}
+
+	auto [pFacing , pRock] = g_EntityReg->Require_Many<FacingComponent, PositionManipulatorComponent>(LinkedTo->EObject);
 
 	if (HeadToCoord == COORD_NONE) {
 		if (DestinationCoord != COORD_NONE) {
@@ -435,7 +437,7 @@ void MechLocomotionClass::Movement_AI(bool continue_moving)
 						if ((LinkedTo->TClass->IsCrusher || LinkedTo->Has_Ability(ABILITY_CRUSHER)) && otype->HeapID == OVERLAY_SANDBAG_WALL) {
 							LinkedTo->IsCrushing = true;
 							if (LinkedTo->TClass->IsTiltsWhenCrushes) {
-								LinkedTo->RockingForwardsPerFrame = -0.01f;
+								pRock.RockingForwardsPerFrame = -0.01f;
 							}
 						}
 					}
@@ -446,7 +448,7 @@ void MechLocomotionClass::Movement_AI(bool continue_moving)
 					DirType face = ::Direction(LinkedTo->Center_Coord(), HeadToCoord);
 					Do_Turn(face);
 
-					if (!LinkedTo->PrimaryFacing.Is_Rotating()) {
+					if (!pFacing.PrimaryFacing.Is_Rotating()) {
 						LinkedTo->Set_Speed(1.0);
 						LinkedTo->IsNewNavCom = false;
 					}
@@ -526,7 +528,7 @@ void MechLocomotionClass::Movement_AI(bool continue_moving)
 								LinkedTo->IsCrushing = true;
 
 								if (LinkedTo->TClass->IsTiltsWhenCrushes) {
-									LinkedTo->RockingForwardsPerFrame = -0.01f;
+									pRock.RockingForwardsPerFrame = -0.01f;
 								}
 							}
 						}
@@ -548,7 +550,7 @@ void MechLocomotionClass::Movement_AI(bool continue_moving)
 		DirType desired_facing = ::Direction(LinkedTo->Center_Coord(), HeadToCoord);
 		Do_Turn(desired_facing);
 
-		if (LinkedTo->PrimaryFacing.Is_Rotating()) {
+		if (pFacing.PrimaryFacing.Is_Rotating()) {
 			return;
 		}
 
@@ -680,7 +682,7 @@ LayerType MechLocomotionClass::In_Which_Layer(void)
 /// <returns>bool; Is the mech turning or walking right now?</returns>
 bool MechLocomotionClass::Is_Moving_Now(void)
 {
-	if (LinkedTo->PrimaryFacing.Is_Rotating()) {
+	if (g_EntityReg->Require<FacingComponent>(LinkedTo->EObject)->PrimaryFacing.Is_Rotating()) {
 		return(true);
 	}
 	if (Is_Moving() && HeadToCoord != COORD_NONE && LinkedTo->Current_Speed() > 0) {

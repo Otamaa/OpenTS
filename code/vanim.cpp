@@ -52,7 +52,7 @@
 /// <param name="coord">The coordinate to create the animation at.</param>
 /// <param name="house">The house that owns the animation, or NULL if it belongs to nobody.</param>
 VoxelAnimClass::VoxelAnimClass(VoxelAnimTypeClass const * type, Coord const & coord, HouseClass * house) :
-	BASECLASS(),
+	BASECLASS(AbstractIndex::VoxelAnim),
 	Class((VoxelAnimTypeClass *)type),
 	AttachedParticleSys(NULL),
 	House(house),
@@ -63,6 +63,7 @@ VoxelAnimClass::VoxelAnimClass(VoxelAnimTypeClass const * type, Coord const & co
 	Create_ID();
 	ECCounter = Class->Duration;
 	VoxelAnims.Add(this);
+	auto pBounce = g_EntityReg->Add<BounceClass>(EObject);
 
 	if (!Class->IsMeteor) {
 		Unlimbo(coord);
@@ -77,7 +78,7 @@ VoxelAnimClass::VoxelAnimClass(VoxelAnimTypeClass const * type, Coord const & co
 
 		Vector3 velocity(x, y, z);
 		double rotation = (abs(r1) % int(Class->MaxAngularVelocity - Class->MinAngularVelocity + 1.0)) + Class->MinAngularVelocity;
-		BounceClass::Init(center, Class->Elasticity, 1.4f, 0.0, velocity, rotation);
+		pBounce->Init(center, Class->Elasticity, 1.4f, 0.0, velocity, rotation);
 
 	} else {
 		Vector3 velocity((abs(Scen->RandomNumber) % int(Class->MaxXYVel + Class->MaxXYVel)) - Class->MaxXYVel,
@@ -95,7 +96,7 @@ VoxelAnimClass::VoxelAnimClass(VoxelAnimTypeClass const * type, Coord const & co
 		Coord ucoord(x, y, z);
 		Unlimbo(ucoord);
 		int rnd = Scen->RandomNumber;
-		BounceClass::Init(Center_Coord(), Class->Elasticity, 1.4f, 0.0, velocity, (abs(rnd) % int(Class->MaxAngularVelocity - Class->MinAngularVelocity + 1.0)) + Class->MinAngularVelocity);
+		pBounce->Init(Center_Coord(), Class->Elasticity, 1.4f, 0.0, velocity, (abs(rnd) % int(Class->MaxAngularVelocity - Class->MinAngularVelocity + 1.0)) + Class->MinAngularVelocity);
 	}
 
 	if (Class->StartSound != VOC_NONE) {
@@ -114,7 +115,7 @@ VoxelAnimClass::VoxelAnimClass(VoxelAnimTypeClass const * type, Coord const & co
 /// the saved state into.
 /// </summary>
 VoxelAnimClass::VoxelAnimClass(void) :
-	BASECLASS(),
+	BASECLASS(AbstractIndex::VoxelAnim),
 	Class(NULL),
 	AttachedParticleSys(NULL),
 	House(NULL),
@@ -207,7 +208,9 @@ void VoxelAnimClass::Draw_It(Point2D const & xpoint, Rect const & cliprect) cons
 				Rect fromrect;
 				int x, y;
 
-				matrix = BounceClass::Get_Matrix();
+				auto pBounce = g_EntityReg->Get<BounceClass>(EObject);
+
+				matrix = pBounce->Get_Matrix();
 				VoxelDrawSystem::Reset();
 				VoxelDrawSystem::Prep_For_Shadow(voxlib, Class->VoxelIndex, 0, VoxelCameraMatrix, matrix, VoxelShadowLightVector);
 
@@ -221,7 +224,7 @@ void VoxelAnimClass::Draw_It(Point2D const & xpoint, Rect const & cliprect) cons
 					Blit_Block(*LogicalSurface, *VoxelDrawer, *VoxelDrawSystem::Get_Surface(), fromrect, drawpoint, cliprect, 0, VoxelDrawer->Blitter_From_Flags(ShapeFlags_Type(SHAPE_DARKEN|SHAPE_ZGRAD)), -4 - TacticalMap->Z_Lepton_To_Pixel(z));
 				}
 
-				matrix = BounceClass::Get_Matrix();
+				matrix = pBounce->Get_Matrix();
 				VoxelDrawSystem::Precalculate_Light(voxlib, 0, 0, matrix, VoxelLightSource);
 				VoxelDrawSystem::Reset();
 				VoxelDrawSystem::Prep_For_Object(voxlib, Class->VoxelIndex, 0, VoxelCameraMatrix * matrix);
@@ -297,6 +300,8 @@ void VoxelAnimClass::AI(void)
 		ECCounter--;
 	}
 
+	auto pBounce = g_EntityReg->Get<BounceClass>(EObject);
+
 	/*
 	 * When the timer expires, perform the impact effects and remove the anim.
 	 */
@@ -310,11 +315,12 @@ void VoxelAnimClass::AI(void)
 		 * On solid ground (or on top of a bridge), play the expiration animation,
 		 * deal the blast damage, and play the expiration sound.
 		 */
+
 		if (!is_water || is_above_bridge) {
 			if (Class->ExpireAnim != NULL) {
-				new AnimClass(Class->ExpireAnim, Coord(MyCoord.X, MyCoord.Y, MyCoord.Z), 0, 1, ShapeFlags_Type(SHAPE_ZGRAD|SHAPE_WIN_REL|SHAPE_CENTER), -30);
-				Explosion_Damage(Get_Bounce_Coord(), Class->Damage, 0, Class->Warhead, 1);
-				Combat_Lighting(Get_Bounce_Coord(), Class->Damage, Class->Warhead, 0);
+				new AnimClass(Class->ExpireAnim, Coord(pBounce->MyCoord.X, pBounce->MyCoord.Y, pBounce->MyCoord.Z), 0, 1, ShapeFlags_Type(SHAPE_ZGRAD | SHAPE_WIN_REL | SHAPE_CENTER), -30);
+				Explosion_Damage(pBounce->Get_Bounce_Coord(), Class->Damage, 0, Class->Warhead, 1);
+				Combat_Lighting(pBounce->Get_Bounce_Coord(), Class->Damage, Class->Warhead, 0);
 			}
 			if (Class->ExpireSound != VOC_NONE) {
 				Sound_Effect(Class->ExpireSound, Coord(Position.X, Position.Y, Position.Z));
@@ -339,7 +345,7 @@ void VoxelAnimClass::AI(void)
 			Rect dirty(0, 0, 0, 0);
 
 			if (Class->IsMeteor) {
-				Coord impact = Get_Bounce_Coord();
+				Coord impact = pBounce->Get_Bounce_Coord();
 
 				/*
 				 * A meteor may spawn a random number of child voxel anims on impact.
@@ -415,7 +421,7 @@ void VoxelAnimClass::AI(void)
 			 * A non-meteor tiberium anim seeds a single cell of tiberium.
 			 */
 			} else if (Class->IsTiberium && !is_above_bridge) {
-				CellClass * cellptr = &Map[Get_Bounce_Coord()];
+				CellClass * cellptr = &Map[pBounce->Get_Bounce_Coord()];
 				if (cellptr->Can_Tiberium_Germinate(NULL)) {
 					TiberiumClass * tiberium = Tiberiums[Which_Tiberium_Type(OVERLAY_TIBERIUM2_01)];
 					int overlay = tiberium->Overlay->HeapID;
@@ -441,7 +447,7 @@ void VoxelAnimClass::AI(void)
 	 */
 	if (Class->TrailerAnim != NULL) {
 		if ((Frame % 2) == 0) {
-			new AnimClass(Class->TrailerAnim, Coord(MyCoord.X, MyCoord.Y, (MyCoord.Z * CELL_LEPTON_DIAG / (ISO_TILE_PIXEL_W * 0.8660254037844) + 0.5)), 1, 1, ShapeFlags_Type(SHAPE_WIN_REL|SHAPE_CENTER), 0);
+			new AnimClass(Class->TrailerAnim, Coord(pBounce->MyCoord.X, pBounce->MyCoord.Y, (pBounce->MyCoord.Z * CELL_LEPTON_DIAG / (ISO_TILE_PIXEL_W * 0.8660254037844) + 0.5)), 1, 1, ShapeFlags_Type(SHAPE_WIN_REL | SHAPE_CENTER), 0);
 		}
 	}
 
@@ -449,9 +455,9 @@ void VoxelAnimClass::AI(void)
 	 * Advance the physics. BOUNCE_IMPACT means the anim just struck the ground
 	 * this frame; BOUNCE_SETTLED means it has come to rest.
 	 */
-	BounceResultType bounce_result = BounceClass::AI();
+	BounceResultType bounce_result = pBounce->AI();
 	if (Class->IsMeteor) {
-		Velocity.Z = Velocity.Z + Gravity;
+		pBounce->Velocity.Z = pBounce->Velocity.Z + pBounce->Gravity;
 	}
 
 	switch (bounce_result) {
@@ -472,9 +478,9 @@ void VoxelAnimClass::AI(void)
 					Sound_Effect(Class->BounceSound, Coord(Position.X, Position.Y, Position.Z));
 				}
 				if (Class->Warhead != NULL) {
-					for (ObjectClass * occupier = Map[Get_Bounce_Coord()].Cell_Occupier(); occupier != NULL; occupier = occupier->Next) {
+					for (ObjectClass * occupier = Map[pBounce->Get_Bounce_Coord()].Cell_Occupier(); occupier != NULL; occupier = occupier->Next) {
 						Coord occoord = occupier->PositionCoord;
-						Coord mycoord = Get_Bounce_Coord();
+						Coord mycoord = pBounce->Get_Bounce_Coord();
 						int lepton = abs(mycoord.X - occoord.X) + abs(mycoord.Y - occoord.Y);
 						if (lepton <= Class->DamageRadius) {
 							int damage = Class->Damage;
@@ -491,7 +497,7 @@ void VoxelAnimClass::AI(void)
 			break;
 	}
 
-	PositionCoord = Get_Bounce_Coord();
+	PositionCoord = pBounce->Get_Bounce_Coord();
 }
 
 
@@ -514,8 +520,6 @@ LayerType VoxelAnimClass::In_Which_Layer(void) const
 void VoxelAnimClass::Serialize(SaveStreamClass & stream)
 {
 	BASECLASS::Serialize(stream);
-	BounceClass::Serialize(stream);
-
 	stream.Serialize(Class);
 	stream.Serialize(AttachedParticleSys);
 	stream.Serialize(House);
@@ -545,15 +549,17 @@ void VoxelAnimClass::Compute_CRC(CRCEngine & crc) const
 	crc(IsInvisible);
 	crc(ECCounter);
 
-	crc(Elasticity);
-	crc(Gravity);
-	crc(MaxVelocity);
-	crc(MyCoord.X);
-	crc(MyCoord.Y);
-	crc(MyCoord.Z);
-	crc(Velocity.X);
-	crc(Velocity.Y);
-	crc(Velocity.Z);
+	auto pBounce = g_EntityReg->Get<BounceClass>(EObject);
+
+	crc(pBounce->Elasticity);
+	crc(pBounce->Gravity);
+	crc(pBounce->MaxVelocity);
+	crc(pBounce->MyCoord.X);
+	crc(pBounce->MyCoord.Y);
+	crc(pBounce->MyCoord.Z);
+	crc(pBounce->Velocity.X);
+	crc(pBounce->Velocity.Y);
+	crc(pBounce->Velocity.Z);
 }
 
 

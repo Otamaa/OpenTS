@@ -240,8 +240,9 @@ CDTimerClass<SystemTimerClass> TechnoClass::TalkBubbleTimer;
  * HISTORY:                                                                                    *
  *   12/09/1994 JLB : Created.                                                                 *
  *=============================================================================================*/
-TechnoClass::TechnoClass(HouseClass * house) :
-	BASECLASS(),
+TechnoClass::TechnoClass(HouseClass * house, AbstractIndex absid) :
+	BASECLASS(absid),
+
 	IsUseless(false),
 	IsTickedOff(false),
 	IsCloakable(false),
@@ -254,43 +255,23 @@ TechnoClass::TechnoClass(HouseClass * house) :
 	IsOwnedByPlayer(false),
 	DiscoveredBy(),
 	IsALemon(false),
-	ArmorBias(1),
-	FirepowerBias(1),
 	IdleTimer(0),
 	SpiedBy(),
 	ArchivedTarget(NULL),
 	House(house),
-	Cloak(UNCLOAKED),
 	TarCom(NULL),
 	SuspendedTarCom(NULL),
-	PrimaryFacing(),
-	SecondaryFacing(),
 	Arm(0),
 	Ammo(-1),
 	PurchasePrice(0),
 	ActLike(HOUSE_NONE),
-	Cargo(),
-	Veterancy([this](bool silent) { On_Promoted(silent); }),
-	RadarFlashTimer(),
-	RadarPos(0,0),
 	Group(-1),
-	CloakingDevice(),
-	CloakDelay(),
 	PredatorOffset(0),
-	PitchAngle(0),
 	Wave(NULL),
-	AngleRotatedSideways(0.0),
-	AngleRotatedForwards(0.0),
-	RockingSidewaysPerFrame(0.0),
-	RockingForwardsPerFrame(0.0),
 	EnteredByInfType(INFANTRY_NONE),
-	Storage(),
-	Door(),
-	BarrelPitch(3),
 	BurstIndex(0),
 	IsBurstResetPending(false),
 	BurstResetTimer(),
-	TargetingLaserTimer(),
 	SinkingYOffset(0),
 	IsSinking(false),
 	IsSinkingFromDeath(false),
@@ -304,9 +285,27 @@ TechnoClass::TechnoClass(HouseClass * house) :
 	IsOnPatrol(false),
 	IsOnWaypointPatrol(false),
 	NearbyObject(NULL),
-	StunDuration(0),
-	LimpetType()
+	StunDuration(0)
 {
+	g_EntityReg->Add<FlasherClass>(EObject);
+	g_EntityReg->Add<StageClass>(EObject);
+
+	//TODO : only use it for nessesarry one
+	g_EntityReg->Add<CargoClass>(EObject);
+	g_EntityReg->Add<VeterancyClass>(EObject, [this](bool silent) { On_Promoted(silent); });
+	g_EntityReg->Add<CrateMultiplierComponent>(EObject);
+	g_EntityReg->Add<RadarVisibilityComponent>(EObject);
+	g_EntityReg->Add<CloakComponent>(EObject);
+	g_EntityReg->Add<PositionManipulatorComponent>(EObject);
+	g_EntityReg->Add<DropshipPositionComponent>(EObject);
+	g_EntityReg->Add<VisualParticleComponent>(EObject);
+	g_EntityReg->Add<StorageClass>(EObject);
+	g_EntityReg->Add<DoorClass>(EObject);
+	g_EntityReg->Add<FacingComponent>(EObject);
+	g_EntityReg->Add<TargetingLaserComponent>(EObject);
+	g_EntityReg->Add<VisualParticleComponent>(EObject);
+	g_EntityReg->Add<LimpetAttahedComponent>(EObject);
+
 	if (house != NULL) {
 		ActLike = house->ActLike;
 	}
@@ -314,9 +313,6 @@ TechnoClass::TechnoClass(HouseClass * house) :
 	Technos.Add(this);
 	HousePtrTracker.Add(this);
 
-	for (int i = 0; i < ARRAY_SIZE(ParticleSystems); i++) {
-		ParticleSystems[i] = NULL;
-	}
 	SoundRandomSeed = Scen->RandomNumber();
 }
 
@@ -618,7 +614,7 @@ bool TechnoClass::May_Never_Hit(AbstractClass const * target) const
 /// </summary>
 TargetKindType TechnoClass::Target_Kind(void) const
 {
-	if (TClass->IsUnderwater && Cloak != UNCLOAKED && !In_Air()) {
+	if (TClass->IsUnderwater && g_EntityReg->Require<CloakComponent>(EObject)->Cloak != UNCLOAKED && !In_Air()) {
 		return(TARGET_KIND_SUBMERGED);
 	}
 	return(BASECLASS::Target_Kind());
@@ -790,7 +786,7 @@ Coord TechnoClass::Fire_Coord(int which) const
 	matrix.Make_Identity();
 	matrix.Rotate_Z(Turret_Facing().As_Radian32());
 	matrix.Translate(flhx + tclass->TurretOffset, flhy * (BurstIndex % 2 != 0 ? -1 : 1), flhz + weapon->BarrelThickness);
-	matrix.Rotate_Y(-BarrelPitch.Current().As_Radian32());
+	matrix.Rotate_Y(-g_EntityReg->Require<FacingComponent>(EObject)->BarrelPitch.Current().As_Radian32());
 	matrix.Translate(weapon->BarrelLength, 0, 0);
 
 	Vector3 firevec = matrix * Vector3(0, 0, 0);
@@ -824,7 +820,7 @@ Coord TechnoClass::Turret_Coord(int which) const
 
 	if (foot != NULL) {
 		matrix = foot->Locomotion->Draw_Matrix(NULL);
-		angle = PrimaryFacing.Current().As_Radian32();
+		angle = g_EntityReg->Require<FacingComponent>(EObject)->PrimaryFacing.Current().As_Radian32();
 	} else {
 		matrix.Make_Identity();
 	}
@@ -1226,11 +1222,14 @@ RadioMessageType TechnoClass::Receive_Message(RadioClass * from, RadioMessageTyp
 		**	Handle repair of this unit.
 		*/
 		case RADIO_REPAIR:
-			LimpetType.Clear();
-			LimpetSpeedFactor = 0;
+		{
+			auto [pLimpet, pFacing, pSys] = g_EntityReg->Require_Many<LimpetAttahedComponent, FacingComponent, VisualParticleComponent>(EObject);
+		
+			pLimpet.LimpetType.Clear();
+			pLimpet.LimpetSpeedFactor = 0;
 
-			PrimaryFacing.Set_ROT(TClass->ROT);
-			SecondaryFacing.Set_ROT(TClass->ROT);
+			pFacing.PrimaryFacing.Set_ROT(TClass->ROT);
+			pFacing.SecondaryFacing.Set_ROT(TClass->ROT);
 
 			/*
 			**	If it's a mine layer, re-arm him if he's empty. This always takes precedence
@@ -1263,8 +1262,9 @@ RadioMessageType TechnoClass::Receive_Message(RadioClass * from, RadioMessageTyp
 					pstr->Strength += step;
 
 					if (HealthRatio > Rule->ConditionYellow || HeightAGL < -10) {
-						if (ParticleSystems[ATTACHED_PARTICLE_DAMAGE]) {
-							ParticleSystems[ATTACHED_PARTICLE_DAMAGE]->Delete_Me();
+						if (pSys.ParticleSys[ATTACHED_PARTICLE_DAMAGE]) {
+							pSys.ParticleSys[ATTACHED_PARTICLE_DAMAGE]->Delete_Me();
+							pSys.ParticleSys[ATTACHED_PARTICLE_DAMAGE] = NULL;
 						}
 					}
 
@@ -1284,7 +1284,7 @@ RadioMessageType TechnoClass::Receive_Message(RadioClass * from, RadioMessageTyp
 				}
 			}
 			return(RADIO_NEGATIVE);
-
+		}
 		default:
 			break;
 	}
@@ -1402,7 +1402,7 @@ void TechnoClass::Draw_Post_Render(Point2D const & point, Rect const & cliprect)
 		if (RTTI == RTTI_BUILDING || (unit != NULL && unit->Class->IsCoreDefender)) {
 
 			int color = WHITE;
-			if (LimpetType.Any()) {
+			if (g_EntityReg->Require<LimpetAttahedComponent>(EObject)->LimpetType.Any()) {
 				color = YELLOW;
 			}
 			if (HeightAGL < -4) {
@@ -1528,7 +1528,7 @@ void TechnoClass::Draw_Pre_Render(Point2D const & point, Rect const & cliprect) 
 {
 	if (RTTI == RTTI_BUILDING && Flags.Has(ObjectFlags::IsSelected) && RTTI != RTTI_INFANTRY) {
 		int color = WHITE;
-		if (LimpetType.Any()) {
+		if (g_EntityReg->Require<LimpetAttahedComponent>(EObject)->LimpetType.Any()) {
 			color = YELLOW;
 		}
 		if (HeightAGL < -4) {
@@ -1556,7 +1556,7 @@ void TechnoClass::Draw_Pre_Render(Point2D const & point, Rect const & cliprect) 
 bool TechnoClass::Is_Decoration_Visible(void) const
 {
 	if (!IsOwnedByPlayer) {
-		if ((Cloak == CLOAKED && !Is_Sensed_By_Player()) || TClass->IsInvisible) {
+		if ((g_EntityReg->Require<CloakComponent>(EObject)->Cloak == CLOAKED && !Is_Sensed_By_Player()) || TClass->IsInvisible) {
 			return(false);
 		}
 	}
@@ -1692,7 +1692,9 @@ void TechnoClass::Draw_Health_Bar(Point2D const & xpoint, Rect const & cliprect)
 	} else {
 
 		bool powerup = false;
-		if (ArmorBias > 1.0 || FirepowerBias > 1.0 || (Is_Foot() && ((FootClass *)this)->SpeedBias > 1.0)) {
+		auto [pStat, pLimpet] = g_EntityReg->Require_Many<CrateMultiplierComponent, LimpetAttahedComponent>(EObject);
+
+		if (pStat.ArmorBias > 1.0 || pStat.FirepowerBias > 1.0 || (Is_Foot() && pStat.SpeedBias > 1.0)) {
 			powerup = true;
 		}
 
@@ -1707,7 +1709,7 @@ void TechnoClass::Draw_Health_Bar(Point2D const & xpoint, Rect const & cliprect)
 			health_bar_count = 8;
 		} else {
 			if (Flags.Has(ObjectFlags::IsSelected)) {
-				Draw_Shape(*LogicalSurface, *NormalDrawer, (ShapeSet const *)ObjectTypeClass::SelectShapes, (LimpetType.Any() ? 8 : 0) + (powerup ? 4 : 0) + 3, xpoint, cliprect, ShapeFlags_Type(SHAPE_ALPHA|SHAPE_WIN_REL|SHAPE_CENTER));
+				Draw_Shape(*LogicalSurface, *NormalDrawer, (ShapeSet const *)ObjectTypeClass::SelectShapes, (pLimpet.LimpetType.Any() ? 8 : 0) + (powerup ? 4 : 0) + 3, xpoint, cliprect, ShapeFlags_Type(SHAPE_ALPHA|SHAPE_WIN_REL|SHAPE_CENTER));
 			}
 			offset = UIControls.UnitHealthBarPos;
 			health_bar_count = 17;
@@ -1924,8 +1926,11 @@ bool TechnoClass::Unlimbo(Coord const & coord, Dir256 dir)
 		}
 
 		House->Tracking_Active_Add(this, false);
-		PrimaryFacing.Set(dir);
-		BarrelPitch.Set(DIR_E << 8);
+		auto[ pFacing , pRadar ] = g_EntityReg->Require_Many<FacingComponent, RadarVisibilityComponent>(EObject);
+
+		pFacing.PrimaryFacing.Set(dir);
+		pFacing.BarrelPitch.Set(DIR_E << 8);
+
 		Enter_Idle_Mode(true);
 		if (Ready_To_Commence()) {
 			Commence();
@@ -1941,7 +1946,7 @@ bool TechnoClass::Unlimbo(Coord const & coord, Dir256 dir)
 		HousesType owner = Owner();
 		Get_Cell_Ptr()->Adjust_Threat(owner, risk);
 
-		RadarPos = Map.Coord_To_Radar_Pixel(PositionCoord, true);
+		pRadar.RadarPos = Map.Coord_To_Radar_Pixel(PositionCoord, true);
 
 		if (ActLike == HOUSE_NONE) {
 			ActLike = House->ActLike;
@@ -2211,7 +2216,7 @@ bool TechnoClass::Evaluate_Object(ThreatType method, int mask, int range, Techno
 	/*
 	**	If the object is cloaked, then it isn't a legal target.
 	*/
-	if (object->Cloak == CLOAKED) {
+	if (g_EntityReg->Require<CloakComponent>(object->EObject)->Cloak == CLOAKED) {
 		if (!Map[object->Center_Coord()].Is_Sensed(House) && House != object->House) {
 			BEnd(BENCH_EVAL_OBJECT);
 			return(false);
@@ -3117,7 +3122,7 @@ HouseClass * TechnoClass::Owner_HouseClass(void) const
  *=============================================================================================*/
 void TechnoClass::Clicked_As_Target(int count)
 {
-	FlashCount = count;
+	g_EntityReg->Require<FlasherClass>(EObject) ->FlashCount = count;
 }
 
 
@@ -3174,9 +3179,12 @@ void TechnoClass::AI(void)
 	if (IsInRecoilState) {
 		IsInRecoilState = false;
 	}
+	auto [pFacing, pDoor, pCargo, pStage , pCloak , pFlasher] = g_EntityReg->Require_Many<
+		FacingComponent, DoorClass , CargoClass, StageClass ,CloakComponent, FlasherClass>
+		(EObject);
 
 	if (TarCom != NULL && PrimaryWeapon != NULL) {
-		BarrelPitch.Set_Desired(Barrel_Pitch(TarCom));
+		pFacing.BarrelPitch.Set_Desired(Barrel_Pitch(TarCom));
 		if (RTTI != RTTI_BUILDING || !PrimaryWeapon->IsLaser) {
 			Coord coord = Predict_Target_Coord() - Turret_Coord();
 			WeaponDataStruct const * wdata = Get_Class_Weapon_Data(0);
@@ -3188,20 +3196,20 @@ void TechnoClass::AI(void)
 			}
 			DirType dir;
 			if (Calculate_Projectile_Pitch(Should_Use_High_Arc(0), weapon->MaxSpeed, std::sqrt(coord.X * coord.X + coord.Y * coord.Y), coord.Z, gravity, dir)) {
-				BarrelPitch.Set_Desired(dir);
+				pFacing.BarrelPitch.Set_Desired(dir);
 			} else {
-				BarrelPitch.Set_Desired(DirType(DIR_E) - DirType(Dir256(TClass->FireAngle)));
+				pFacing.BarrelPitch.Set_Desired(DirType(DIR_E) - DirType(Dir256(TClass->FireAngle)));
 			}
 		}
 	} else {
 		if (RTTI != RTTI_BUILDING && Mission != MISSION_UNLOAD) {
-			BarrelPitch.Set_Desired(DirType(DIR_E) - DirType(Dir256(TClass->FireAngle)));
+			pFacing.BarrelPitch.Set_Desired(DirType(DIR_E) - DirType(Dir256(TClass->FireAngle)));
 		}
 	}
 
-	Door.AI();
+	pDoor.AI();
 
-	Cargo.AI();
+	pCargo.AI();
 
 	if (IsBurstResetPending && BurstResetTimer == 0) {
 		IsBurstResetPending = false;
@@ -3218,13 +3226,16 @@ void TechnoClass::AI(void)
 	**	If this is an object that heals itself (e.g., Mammoth Tank), then it will perform
 	**	the heal logic here.
 	*/
-	if (Should_Self_Heal_Now()) {
-		auto str = g_EntityReg->Get<HealthComponent>(EObject);
+	auto [str, pSys] = g_EntityReg->Require_Many<HealthComponent, VisualParticleComponent>(EObject);
 
-		str->Strength = std::min(str->Strength + TClass->Self_Heal_Step(), TClass->MaxStrength);
+
+	if (Should_Self_Heal_Now()) {
+
+		str.Strength = std::min(str.Strength + TClass->Self_Heal_Step(), TClass->MaxStrength);
 		if (HealthRatio > Rule->ConditionYellow || HeightAGL < -10) {
-			if (ParticleSystems[ATTACHED_PARTICLE_DAMAGE] != NULL) {
-				ParticleSystems[ATTACHED_PARTICLE_DAMAGE]->Delete_Me();
+			if (pSys.ParticleSys[ATTACHED_PARTICLE_DAMAGE] != NULL) {
+				pSys.ParticleSys[ATTACHED_PARTICLE_DAMAGE]->Delete_Me();
+				pSys.ParticleSys[ATTACHED_PARTICLE_DAMAGE] = NULL;
 			}
 		}
 	}
@@ -3234,13 +3245,13 @@ void TechnoClass::AI(void)
 	*/
 	Cloaking_AI();
 
-	if (Cloak == UNCLOAKED) {
+	if (pCloak.Cloak == UNCLOAKED) {
 		if (Map[Center_Coord()].Is_Cloaked(House)) {
 			Try_To_Cloak();
 		}
 	}
 
-	if (Cloak == CLOAKED) {
+	if (pCloak.Cloak == CLOAKED) {
 		if (!Map[Center_Coord()].Is_Cloaked(House)) {
 			Try_To_Cloak();
 		}
@@ -3306,22 +3317,22 @@ void TechnoClass::AI(void)
 	**	if the current animation process needs to change.
 	*/
 	if (RTTI != RTTI_BUILDING) {
-		StageClass::Graphic_Logic();
+		pStage.Graphic_Logic();
 	}
 
 	/*
 	**	If the object is flashing and a change of flash state has occurred, then mark the
 	**	object to be redrawn.
 	*/
-	unsigned int oldflash = FlashCount;
+	unsigned int oldflash = pFlasher.FlashCount;
 	bool was_flash_on = ((oldflash / 2) % 2) == 1;
 
-	if (FlasherClass::Process()) {
+	if (pFlasher.Process()) {
 		Mark(MARK_CHANGE);
 	}
 
-	if (oldflash != 0 && oldflash != FlashCount && RTTI == RTTI_BUILDING) {
-		if (was_flash_on != (((FlashCount / 2) % 2) == 1)) {
+	if (oldflash != 0 && oldflash != pFlasher.FlashCount && RTTI == RTTI_BUILDING) {
+		if (was_flash_on != (((pFlasher.FlashCount / 2) % 2) == 1)) {
 			TacticalMap->Register_Dirty_Area(Get_Render_Rect(), false);
 			((BuildingClass *)this)->Update_Anim_Appearance();
 		}
@@ -3336,10 +3347,10 @@ void TechnoClass::AI(void)
 			}
 		}
 
-		if (ParticleSystems[ATTACHED_PARTICLE_SPARK] == NULL && sparks.Count() > 0) {
+		if (pSys.ParticleSys[ATTACHED_PARTICLE_SPARK] == NULL && sparks.Count() > 0) {
 			double probability = HealthRatio < Rule->ConditionRed ? Rule->ConditionRedSparkingProbability : Rule->ConditionYellowSparkingProbability;
 			if (Random_Double(0.0, 1.0) < probability) {
-				ParticleSystems[ATTACHED_PARTICLE_SPARK] = new ParticleSystemClass(sparks[Random_Pick(0, sparks.Count() - 1)], Center_Coord() + TClass->DamageSmokeOffset, NULL, this);
+				pSys.ParticleSys[ATTACHED_PARTICLE_SPARK] = new ParticleSystemClass(sparks[Random_Pick(0, sparks.Count() - 1)], Center_Coord() + TClass->DamageSmokeOffset, NULL, this);
 			}
 		}
 	}
@@ -3409,11 +3420,13 @@ void TechnoClass::Cloaking_AI(bool)
 	**	If this object is uncloaked, but it can be cloaked and it thinks that it
 	**	is a good time do so, then begin cloaking.
 	*/
-	if (Cloak == UNCLOAKED) {
+	auto pCloak = g_EntityReg->Require<CloakComponent>(EObject);
+
+	if (pCloak->Cloak == UNCLOAKED) {
 		if ((Is_Allowed_To_Recloak() && !Is_Immobilized()) || Has_Ability(ABILITY_CLOAK)) {
 			RadioClass * radio = Contact_With_Whom();
 			if (radio == NULL || !(radio->RTTI == RTTI_BUILDING && ((BuildingClass *)radio)->Class->IsWeaponsFactory)) {
-				CloakingDevice.Graphic_Logic();
+				pCloak->CloakingDevice.Graphic_Logic();
 				if (Is_Ready_To_Cloak()) {
 					if (HealthRatio > Rule->ConditionRed) {
 						Do_Cloak();
@@ -3426,11 +3439,11 @@ void TechnoClass::Cloaking_AI(bool)
 			}
 		}
 	} else {
-		CloakingDevice.Graphic_Logic();
-		if (CloakingDevice.Fetch_Stage() < 0) {
-			CloakingDevice.Set_Stage(0);
+		pCloak->CloakingDevice.Graphic_Logic();
+		if (pCloak->CloakingDevice.Fetch_Stage() < 0) {
+			pCloak->CloakingDevice.Set_Stage(0);
 		}
-		switch (Cloak) {
+		switch (pCloak->Cloak) {
 			/*
 			**	Handle the uncloaking process. Always mark to redraw
 			**	the object and when cloaking is complete, stabilize into
@@ -3441,10 +3454,10 @@ void TechnoClass::Cloaking_AI(bool)
 				Mark(MARK_CHANGE);
 				switch (Visual_Character(true)) {
 					case VISUAL_NORMAL:
-						CloakingDevice.Set_Rate(0);
-						CloakingDevice.Set_Stage(0);	// re-start the stage counter
-						Cloak = UNCLOAKED;
-						CloakDelay = Rule->CloakDelay * TICKS_PER_MINUTE;
+						pCloak->CloakingDevice.Set_Rate(0);
+						pCloak->CloakingDevice.Set_Stage(0); // re-start the stage counter
+						pCloak->Cloak = UNCLOAKED;
+						pCloak->CloakDelay = Rule->CloakDelay * TICKS_PER_MINUTE;
 						Mark(MARK_CHANGE);
 						break;
 
@@ -3462,8 +3475,8 @@ void TechnoClass::Cloaking_AI(bool)
 			*/
 			case CLOAKING:
 				Mark(MARK_CHANGE);
-				if (!CloakingDevice.Fetch_Rate()) {
-					CloakingDevice.Set_Rate(1);
+				if (!pCloak->CloakingDevice.Fetch_Rate()) {
+					pCloak->CloakingDevice.Set_Rate(1);
 				}
 				switch (Visual_Character(true)) {
 					/*
@@ -3476,9 +3489,9 @@ void TechnoClass::Cloaking_AI(bool)
 						break;
 					case VISUAL_SHADOWY:
 					case VISUAL_HIDDEN:
-						Cloak = CLOAKED;
-						CloakingDevice.Set_Rate(0);
-						CloakingDevice.Set_Stage(0);
+						pCloak->Cloak = CLOAKED;
+						pCloak->CloakingDevice.Set_Rate(0);
+						pCloak->CloakingDevice.Set_Stage(0);
 						Mark(MARK_CHANGE);
 						/*
 						**	Special check to ensure that if the unit is carrying a captured
@@ -3574,7 +3587,9 @@ bool TechnoClass::Is_Ready_To_Cloak(void) const
 	/*
 	**	If it is already cloaked or in the process of cloaking, then it can't start cloaking.
 	*/
-	if (Cloak == CLOAKED) {
+	auto pCloak = g_EntityReg->Require<CloakComponent>(EObject);
+
+	if (pCloak->Cloak == CLOAKED) {
 		return(false);
 	}
 
@@ -3596,7 +3611,7 @@ bool TechnoClass::Is_Ready_To_Cloak(void) const
 	/*
 	**	Recloaking can only begin if the cloaking device is not already operating.
 	*/
-	if (RTTI != RTTI_BUILDING && CloakingDevice.Fetch_Stage() != 0) {
+	if (RTTI != RTTI_BUILDING && pCloak->CloakingDevice.Fetch_Stage() != 0) {
 		return(false);
 	}
 
@@ -3604,7 +3619,7 @@ bool TechnoClass::Is_Ready_To_Cloak(void) const
 	**	If the arbitrary cloak delay value is still counting down, then don't
 	**	allow recloaking just yet.
 	*/
-	if (CloakDelay != 0) {
+	if (pCloak->CloakDelay != 0) {
 		return(false);
 	}
 
@@ -3700,22 +3715,22 @@ FireErrorType TechnoClass::Can_Fire(AbstractClass * target, int which) const
 		&& !cellptr->Is_Sensed(House) && techno->House != House
 		&& (Combat_Damage() > 0 || !techno->House->Is_Ally(House)))	{
 
-		goto CANT_FIRE;
+		return (FIRE_CANT);
 	}
 
 	/*
 	**	A falling object is too busy falling to fire.
 	*/
 	if (Flags.Has(ObjectFlags::IsFalling)) {
-		goto CANT_FIRE;
+		return (FIRE_CANT);
 	}
 
 	if (Is_Immobilized()) {
 		if (RTTI != RTTI_UNIT) {
-			goto CANT_FIRE;
+			return (FIRE_CANT);
 		}
 		if (!((UnitClass*)this)->Class->IsLargeVisceroid && !((UnitClass*)this)->Class->IsSmallVisceroid) {
-			goto CANT_FIRE;
+			return (FIRE_CANT);
 		}
 	}
 
@@ -3724,26 +3739,27 @@ FireErrorType TechnoClass::Can_Fire(AbstractClass * target, int which) const
 	*/
 	weapon = Get_Class_Weapon_Data(which)->Weapon;
 	if (weapon == NULL || weapon->IsNeverUse) {
-		goto CANT_FIRE;
+		return (FIRE_CANT);
 	}
 
 	if (weapon->IsIonSensitive && IonStormClass::Is_Ion_Storm_Active()) {
-		goto CANT_FIRE;
+		return (FIRE_CANT);
 	}
+
+	auto pSys = g_EntityReg->Require<VisualParticleComponent>(EObject);
 
 	other_weapon = Get_Class_Weapon_Data(which == 0 ? 1 : 0)->Weapon;
 	if (other_weapon != NULL) {
-		if ((other_weapon->UseFireParticles && ParticleSystems[ATTACHED_PARTICLE_FIRE])
-			|| (other_weapon->IsRailgun && ParticleSystems[ATTACHED_PARTICLE_RAILGUN])
-			|| (other_weapon->UseSparkParticles && ParticleSystems[ATTACHED_PARTICLE_SPARK])
+		if ((other_weapon->UseFireParticles && pSys->ParticleSys[ATTACHED_PARTICLE_FIRE])
+			|| (other_weapon->IsRailgun && pSys->ParticleSys[ATTACHED_PARTICLE_RAILGUN])
+			|| (other_weapon->UseSparkParticles && pSys->ParticleSys[ATTACHED_PARTICLE_SPARK])
 			|| (other_weapon->IsSonic && Wave)) {
-
-			goto CANT_FIRE;
+			return (FIRE_CANT);
 		}
 	}
 
 	if (!weapon->Bullet->May_Hit(target->Target_Kind())) {
-		goto CANT_FIRE;
+		return (FIRE_CANT);
 	}
 
 	check_rearm = true;
@@ -3769,9 +3785,9 @@ FireErrorType TechnoClass::Can_Fire(AbstractClass * target, int which) const
 	*/
 	if (check_rearm && Arm != 0) return(FIRE_REARM);
 
-	if (weapon->UseFireParticles && ParticleSystems[ATTACHED_PARTICLE_FIRE]) return(FIRE_REARM);
-	if (weapon->IsRailgun && ParticleSystems[ATTACHED_PARTICLE_RAILGUN]) return(FIRE_REARM);
-	if (weapon->UseSparkParticles && ParticleSystems[ATTACHED_PARTICLE_SPARK]) return(FIRE_REARM);
+	if (weapon->UseFireParticles && pSys->ParticleSys[ATTACHED_PARTICLE_FIRE]) return (FIRE_REARM);
+	if (weapon->IsRailgun && pSys->ParticleSys[ATTACHED_PARTICLE_RAILGUN]) return (FIRE_REARM);
+	if (weapon->UseSparkParticles && pSys->ParticleSys[ATTACHED_PARTICLE_SPARK]) return (FIRE_REARM);
 	if (weapon->IsSonic && Wave) return(FIRE_REARM);
 
 	/*
@@ -3791,8 +3807,10 @@ FireErrorType TechnoClass::Can_Fire(AbstractClass * target, int which) const
 	/*
 	**	If cloaked, then firing is disabled.
 	*/
-	if (weapon->IsDecloakToFire && Cloak != UNCLOAKED) {
-		if (RTTI != RTTI_AIRCRAFT || Cloak == CLOAKED) {
+	auto pCloak = g_EntityReg->Require<CloakComponent>(EObject);
+
+	if (weapon->IsDecloakToFire && pCloak->Cloak != UNCLOAKED) {
+		if (RTTI != RTTI_AIRCRAFT || pCloak->Cloak == CLOAKED) {
 			return(FIRE_CLOAKED);
 		}
 	}
@@ -3802,8 +3820,6 @@ FireErrorType TechnoClass::Can_Fire(AbstractClass * target, int which) const
 	}
 	return(FIRE_OK);
 
-CANT_FIRE:
-	return(FIRE_CANT);
 }
 
 
@@ -3918,10 +3934,12 @@ void TechnoClass::Assign_Target(AbstractClass * target)
 		BurstResetTimer = 0;
 	}
 
-	if (ParticleSystems[ATTACHED_PARTICLE_FIRE]) {
+	auto pSys = g_EntityReg->Require<VisualParticleComponent>(EObject);
+
+	if (pSys->ParticleSys[ATTACHED_PARTICLE_FIRE]) {
 		if (!In_Range(target)) {
-			ParticleSystems[ATTACHED_PARTICLE_FIRE]->Delete_Me();
-			ParticleSystems[ATTACHED_PARTICLE_FIRE] = NULL;
+			pSys->ParticleSys[ATTACHED_PARTICLE_FIRE]->Delete_Me();
+			pSys->ParticleSys[ATTACHED_PARTICLE_FIRE] = NULL;
 		}
 	}
 }
@@ -3956,10 +3974,12 @@ int TechnoClass::Rearm_Delay(int which) const
 		return(1);
 	}
 
+	auto pSys = g_EntityReg->Require<VisualParticleComponent>(EObject);
+
 	if (weapon->IsSonic
-		|| (weapon->UseSparkParticles && ParticleSystems[ATTACHED_PARTICLE_SPARK])
-		|| (weapon->UseFireParticles && ParticleSystems[ATTACHED_PARTICLE_FIRE])
-		|| (weapon->IsRailgun && ParticleSystems[ATTACHED_PARTICLE_RAILGUN])) {
+		|| (weapon->UseSparkParticles && pSys->ParticleSys[ATTACHED_PARTICLE_SPARK])
+		|| (weapon->UseFireParticles && pSys->ParticleSys[ATTACHED_PARTICLE_FIRE])
+		|| (weapon->IsRailgun && pSys->ParticleSys[ATTACHED_PARTICLE_RAILGUN])) {
 
 		return(weapon->ROF);
 	}
@@ -4130,11 +4150,14 @@ BulletClass * TechnoClass::Fire_At(AbstractClass * target, int which)
 
 	if (weapon->WarheadPtr != NULL && weapon->WarheadPtr->LimpetFactor > 0 && target->Is_Techno() == true) {
 		TechnoClass * techno = (TechnoClass *)target;
-		if (!techno->LimpetType[House]) {
-			techno->LimpetType.Set(House);
-			techno->LimpetSpeedFactor = (double)(100 - weapon->WarheadPtr->LimpetFactor) / 100.0;
-			PrimaryFacing.Set_ROT((int)((double)TClass->ROT * techno->LimpetSpeedFactor));
-			SecondaryFacing.Set_ROT((int)((double)TClass->ROT * techno->LimpetSpeedFactor));
+		auto [pFacing, pLim] = g_EntityReg->Require_Many<FacingComponent, LimpetAttahedComponent>(techno->EObject);
+
+		if (!pLim.LimpetType[House]) {
+			pLim.LimpetType.Set(House);
+			pLim.LimpetSpeedFactor = (double)(100 - weapon->WarheadPtr->LimpetFactor) / 100.0;
+			pFacing.PrimaryFacing.Set_ROT((int)((double)TClass->ROT * pLim.LimpetSpeedFactor));
+			pFacing.SecondaryFacing.Set_ROT((int)((double)TClass->ROT * pLim.LimpetSpeedFactor));
+
 			if (weapon->Sound.Count() > 0) {
 				Sound_Effect((VocType)weapon->Sound.Pick(SoundRandomSeed));
 			}
@@ -4147,9 +4170,11 @@ BulletClass * TechnoClass::Fire_At(AbstractClass * target, int which)
 		return(NULL);
 	}
 
-	if ((weapon->UseFireParticles && ParticleSystems[ATTACHED_PARTICLE_FIRE])
-		|| (weapon->IsRailgun && ParticleSystems[ATTACHED_PARTICLE_RAILGUN])
-		|| (weapon->UseSparkParticles && ParticleSystems[ATTACHED_PARTICLE_SPARK])
+	auto pSys = g_EntityReg->Require<VisualParticleComponent>(EObject);
+
+	if ((weapon->UseFireParticles && pSys->ParticleSys[ATTACHED_PARTICLE_FIRE])
+		|| (weapon->IsRailgun && pSys->ParticleSys[ATTACHED_PARTICLE_RAILGUN])
+		|| (weapon->UseSparkParticles && pSys->ParticleSys[ATTACHED_PARTICLE_SPARK])
 		|| (weapon->IsSonic && Wave)) {
 
 		return(NULL);
@@ -4165,7 +4190,9 @@ BulletClass * TechnoClass::Fire_At(AbstractClass * target, int which)
 		target_coord = target->As_Coord();
 	}
 
-	BarrelPitch.Set_Desired(Barrel_Pitch(target));
+	auto [pFacing, pCrate] = g_EntityReg->Require_Many<FacingComponent, CrateMultiplierComponent>(EObject);
+
+	pFacing.BarrelPitch.Set_Desired(Barrel_Pitch(target));
 
 	/*
 	**	Get the location where the projectile should appear.
@@ -4182,7 +4209,7 @@ BulletClass * TechnoClass::Fire_At(AbstractClass * target, int which)
 		firepower = 0;
 	}
 	if (firepower > 0) {
-		firepower = (int)(House->FirepowerBias * FirepowerBias * weapon->Attack);
+		firepower = (int)(House->FirepowerBias * pCrate.FirepowerBias * weapon->Attack);
 		if (Has_Ability(ABILITY_FIREPOWER)) {
 			firepower = (int)((Rule->VeteranCombat + 1.0) * firepower);
 		}
@@ -4300,16 +4327,16 @@ BulletClass * TechnoClass::Fire_At(AbstractClass * target, int which)
 					}
 				}
 
-				if (weapon->UseFireParticles && ParticleSystems[ATTACHED_PARTICLE_FIRE] == NULL) {
-					ParticleSystems[ATTACHED_PARTICLE_FIRE] = new ParticleSystemClass(weapon->AttachedParticleSystem, Fire_Coord(which), target, this);
+				if (weapon->UseFireParticles && pSys->ParticleSys[ATTACHED_PARTICLE_FIRE] == NULL) {
+					pSys->ParticleSys[ATTACHED_PARTICLE_FIRE] = new ParticleSystemClass(weapon->AttachedParticleSystem, Fire_Coord(which), target, this);
 				}
-				if (weapon->UseSparkParticles && ParticleSystems[ATTACHED_PARTICLE_SPARK] == NULL) {
-					ParticleSystems[ATTACHED_PARTICLE_SPARK] = new ParticleSystemClass(weapon->AttachedParticleSystem, Fire_Coord(which), target, this);
+				if (weapon->UseSparkParticles && pSys->ParticleSys[ATTACHED_PARTICLE_SPARK] == NULL) {
+					pSys->ParticleSys[ATTACHED_PARTICLE_SPARK] = new ParticleSystemClass(weapon->AttachedParticleSystem, Fire_Coord(which), target, this);
 				}
-				if (weapon->IsRailgun && ParticleSystems[ATTACHED_PARTICLE_RAILGUN] == NULL) {
+				if (weapon->IsRailgun && pSys->ParticleSys[ATTACHED_PARTICLE_RAILGUN] == NULL) {
 					Coord start = Fire_Coord(which);
 					Coord end = Railgun_Beam_Damage(start, target, (WeaponTypeClass *)weapon);
-					ParticleSystems[ATTACHED_PARTICLE_RAILGUN] = new ParticleSystemClass(weapon->AttachedParticleSystem, start, NULL, this, end);
+					pSys->ParticleSys[ATTACHED_PARTICLE_RAILGUN] = new ParticleSystemClass(weapon->AttachedParticleSystem, start, NULL, this, end);
 				}
 
 				BurstIndex++;
@@ -4352,7 +4379,7 @@ BulletClass * TechnoClass::Fire_At(AbstractClass * target, int which)
 				}
 
 				if (TClass->IsTargetLaser && House->Is_Player_Control()) {
-					TargetingLaserTimer = UIControls.TargetLaserTime;
+					g_EntityReg->Require<TargetingLaserComponent>(EObject)->TargetingLaserTimer = UIControls.TargetLaserTime;
 				}
 
 				/*
@@ -4499,7 +4526,9 @@ ActionType TechnoClass::What_Action(ObjectClass const * object, bool disallow_fo
 
 		if (object == this && CurrentObject.Count() == 1 && House->Is_Ally(PlayerPtr) && Session.Type == GAME_NORMAL) {
 			UnitClass const * unit = dynamic_cast<UnitClass const *>(this);
-			if (unit != NULL && unit->Class->Max_Passengers() > 0 && unit->Cargo.How_Many() > 0) {
+
+			if (unit != NULL && unit->Class->Max_Passengers() > 0
+				&& g_EntityReg->Require<CargoClass>(unit->EObject)->How_Many() > 0) {
 				return(ACTION_SELF);
 			}
 			AircraftClass const * airc = dynamic_cast<AircraftClass const *>(this);
@@ -4912,7 +4941,8 @@ bool TechnoClass::Can_Repair(void) const
 	if (RTTI != RTTI_BUILDING) {
 		return(false);
 	}
-	return (TClass->IsRepairable && g_EntityReg->Get<HealthComponent>(EObject)->Strength != Class_Of()->MaxStrength || LimpetType.Any());
+	return (TClass->IsRepairable && g_EntityReg->Get<HealthComponent>(EObject)->Strength != Class_Of()->MaxStrength
+		||  g_EntityReg->Require<LimpetAttahedComponent>(EObject)->LimpetType.Any());
 }
 
 
@@ -5161,8 +5191,11 @@ ResultType HealthComponent::Take_Damage(TechnoClass * pObject, HealthComponent *
 	 * If not a forced damage condition, adjust damage according to the house and
 	 * object armor bias, veterancy armor bonus, and type-immunity.
 	 */
+	auto [pCrate, pRadar , pLim , pFacing , pStorage, pSys] =
+		g_EntityReg->Require_Many<CrateMultiplierComponent,RadarVisibilityComponent,LimpetAttahedComponent,FacingComponent, StorageClass, VisualParticleComponent>(pObject->EObject);
+
 	if (!forced && damage > 0) {
-		damage = (int)(1.0 / (pObject->House->ArmorBias * pObject->ArmorBias) * (double)damage);
+		damage = (int)(1.0 / (pObject->House->ArmorBias * pCrate.ArmorBias) * (double)damage);
 
 		if (pObject->Has_Ability(ABILITY_STRONGER)) {
 			damage = (int)(1.0 / (Rule->VeteranArmor + 1.0) * (double)damage);
@@ -5190,10 +5223,10 @@ ResultType HealthComponent::Take_Damage(TechnoClass * pObject, HealthComponent *
 	 * normal rate of turn for the turret and body.
 	 */
 	if (negative == true) {
-		pObject->LimpetType.Clear();
-		pObject->LimpetSpeedFactor = 0.0;
-		pObject->PrimaryFacing.Set_ROT(pObject->TClass->ROT);
-		pObject->SecondaryFacing.Set_ROT(pObject->TClass->ROT);
+		pLim.LimpetType.Clear();
+		pLim.LimpetSpeedFactor = 0.0;
+		pFacing.PrimaryFacing.Set_ROT(pObject->TClass->ROT);
+		pFacing.SecondaryFacing.Set_ROT(pObject->TClass->ROT);
 	}
 
 	ResultType result = HealthComponent::Take_Damage((ObjectClass*)pObject, pHealth, damage, distance, warhead, source, forced, no_crew);
@@ -5213,7 +5246,7 @@ ResultType HealthComponent::Take_Damage(TechnoClass * pObject, HealthComponent *
 	 * Any damage that was actually registered flashes this object on the radar.
 	 */
 	if (result != RESULT_NONE) {
-		pObject->RadarFlashTimer = Rule->RadarCombatFlashTime;
+		pRadar.RadarFlashTimer = Rule->RadarCombatFlashTime;
 	}
 
 	/*
@@ -5256,9 +5289,9 @@ ResultType HealthComponent::Take_Damage(TechnoClass * pObject, HealthComponent *
 			/*
 			 * Clean up the primary attached particle system.
 			 */
-			if (ParticleSystems[0] != NULL) {
-				ParticleSystems[0]->Delete_Me();
-				ParticleSystems[0] = NULL;
+			if (pSys.ParticleSys[ATTACHED_PARTICLE_FIRE] != NULL) {
+				pSys.ParticleSys[ATTACHED_PARTICLE_FIRE]->Delete_Me();
+				pSys.ParticleSys[ATTACHED_PARTICLE_FIRE] = NULL;
 			}
 
 			/*
@@ -5342,13 +5375,13 @@ ResultType HealthComponent::Take_Damage(TechnoClass * pObject, HealthComponent *
 				/*
 				 * A destroyed harvester scatters its tiberium cargo into the surrounding cells.
 				 */
-				if (pObject->Storage.Get_Total_Amount() <= 0 || pObject->RTTI == RTTI_BUILDING || Scen->Special.IsHarvesterImmune) {
+				if (pStorage.Get_Total_Amount() <= 0 || pObject->RTTI == RTTI_BUILDING || Scen->Special.IsHarvesterImmune) {
 					break;
 				}
 
 				static FacingType _scatter_facing[] = {FACING_NONE, FACING_E, FACING_NW, FACING_NE, FACING_S, FACING_SE, FACING_N, FACING_SW, FACING_W};
 
-				int amount = (int)((double)pObject->Storage.Get_Total_Amount() / (double)pObject->TClass->Capacity * 9.0);
+				int amount = (int)((double)pStorage.Get_Total_Amount() / (double)pObject->TClass->Capacity * 9.0);
 				Cell center = pObject->Center_Coord().As_Cell();
 				for (int index = 0; index < ARRAY_SIZE(_scatter_facing); index++) {
 					Cell cell = Adjacent_Cell(center, _scatter_facing[index]);
@@ -5405,8 +5438,8 @@ ResultType HealthComponent::Take_Damage(TechnoClass * pObject, HealthComponent *
 		pObject->Do_Shimmer();
 
 		if (pObject->HealthRatio > Rule->ConditionYellow) {
-			if (ParticleSystems[3] != NULL) {
-				ParticleSystems[3]->Delete_Me();
+			if (pSys.ParticleSys[ATTACHED_PARTICLE_DAMAGE] != NULL) {
+				pSys.ParticleSys[ATTACHED_PARTICLE_DAMAGE]->Delete_Me();
 			}
 		} else {
 			if (result == RESULT_HALF || result == RESULT_MAJOR) {
@@ -5419,9 +5452,9 @@ ResultType HealthComponent::Take_Damage(TechnoClass * pObject, HealthComponent *
 					}
 				}
 
-				if (ParticleSystems[3] == NULL && systems.Count() > 0 && pObject->HeightAGL > -10) {
+				if (pSys.ParticleSys[ATTACHED_PARTICLE_DAMAGE] == NULL && systems.Count() > 0 && pObject->HeightAGL > -10) {
 					Coord spawn = pObject->TClass->DamageSmokeOffset;
-					ParticleSystems[3] = new ParticleSystemClass(systems[Scen->RandomNumber(0, systems.Count() - 1)], pObject->Get_Coord() + spawn, NULL, pObject, COORD_NONE);
+					pSys.ParticleSys[ATTACHED_PARTICLE_DAMAGE] = new ParticleSystemClass(systems[Scen->RandomNumber(0, systems.Count() - 1)], pObject->Get_Coord() + spawn, NULL, pObject, COORD_NONE);
 				}
 			}
 		}
@@ -5525,7 +5558,7 @@ void TechnoClass::Record_The_Kill(TechnoClass * source)
 
 	if (source != NULL) {
 		if (source->TClass->IsTrainable && !House->Is_Ally(source)) {
-			source->Veterancy.Made_A_Kill(source->TClass->Cost_Of(House), points);
+			g_EntityReg->Require<VeterancyClass>(EObject)->Made_A_Kill(source->TClass->Cost_Of(House), points);
 		}
 
 		House->WhoLastHurtMe = source->Owner();
@@ -5639,13 +5672,15 @@ Cell TechnoClass::Nearby_Location(TechnoClass const * techno) const
  *=============================================================================================*/
 void TechnoClass::Do_Uncloak(bool silent)
 {
-	CloakDelay = Rule->CloakDelay * TICKS_PER_MINUTE;
+	auto pCloak = g_EntityReg->Require<CloakComponent>(EObject);
 
-	if (Cloak == CLOAKED || Cloak == CLOAKING) {
-		Cloak = UNCLOAKING;
-		CloakingDevice.Set_Stage(Rule->CloakingStages - 1);
-		CloakingDevice.Set_Rate(TClass->CloakingSpeed);
-		CloakingDevice.Set_Step(-1);
+	pCloak->CloakDelay = Rule->CloakDelay * TICKS_PER_MINUTE;
+
+	if (pCloak->Cloak == CLOAKED || pCloak->Cloak == CLOAKING) {
+		pCloak->Cloak = UNCLOAKING;
+		pCloak->CloakingDevice.Set_Stage(Rule->CloakingStages - 1);
+		pCloak->CloakingDevice.Set_Rate(TClass->CloakingSpeed);
+		pCloak->CloakingDevice.Set_Step(-1);
 		if (!silent) {
 			VocType uncloak_sound = TClass->UncloakSound != VOC_NONE ? TClass->UncloakSound : Rule->CloakSound;
 			Sound_Effect(uncloak_sound, PositionCoord);
@@ -5670,12 +5705,14 @@ void TechnoClass::Do_Uncloak(bool silent)
  *=============================================================================================*/
 void TechnoClass::Do_Cloak(bool silent)
 {
-	if (Cloak == UNCLOAKED || Cloak == UNCLOAKING) {
+	auto pCloak = g_EntityReg->Require<CloakComponent>(EObject);
+
+	if (pCloak->Cloak == UNCLOAKED || pCloak->Cloak == UNCLOAKING) {
 		Detach_For_Cloak();
-		Cloak = CLOAKING;
-		CloakingDevice.Set_Stage(0);
-		CloakingDevice.Set_Rate(TClass->CloakingSpeed);
-		CloakingDevice.Set_Step(1);
+		pCloak->Cloak = CLOAKING;
+		pCloak->CloakingDevice.Set_Stage(0);
+		pCloak->CloakingDevice.Set_Rate(TClass->CloakingSpeed);
+		pCloak->CloakingDevice.Set_Step(1);
 		if (!silent) {
 			VocType cloak_sound = TClass->CloakSound != VOC_NONE ? TClass->CloakSound : Rule->CloakSound;
 			Sound_Effect(cloak_sound, PositionCoord);
@@ -5740,13 +5777,15 @@ VisualType TechnoClass::Visual_Character(bool raw, HouseClass const * house) con
 	/*
 	**	When uncloaked or in map editor mode, always draw the object normally.
 	*/
-	if (Cloak == UNCLOAKED || Debug_Map || RTTI == RTTI_BUILDING) return(VISUAL_NORMAL);
+	auto pCloak = g_EntityReg->Require<CloakComponent>(EObject);
+
+	if (pCloak->Cloak == UNCLOAKED || Debug_Map || RTTI == RTTI_BUILDING) return (VISUAL_NORMAL);
 
 	/*
 	**	A cloaked unit will not be visible at all unless it is owned
 	**	by the player.
 	*/
-	if (Cloak == CLOAKED) {
+	if (pCloak->Cloak == CLOAKED) {
 		if (raw && house != NULL && Map[Get_Coord().As_Cell()].Is_Sensed(house)) return(VISUAL_SHADOWY);
 		if (!raw && !MainWindow) return(VISUAL_SHADOWY);
 		if (!raw && IsOwnedByPlayer) return(VISUAL_SHADOWY);
@@ -5755,7 +5794,7 @@ VisualType TechnoClass::Visual_Character(bool raw, HouseClass const * house) con
 		return(VISUAL_HIDDEN);
 	}
 
-	int stage = CloakingDevice.Fetch_Stage();
+	int stage = pCloak->CloakingDevice.Fetch_Stage();
 	if (stage <= 0) {
 		return(VISUAL_NORMAL);
 	}
@@ -6025,14 +6064,16 @@ int TechnoClass::Get_Z_Adjust(void) const
 		}
 	}
 
-	CellClass *ahead_right = &Map[Adjacent_Cell(cell, Facing_Add(PrimaryFacing.Current().As_Dir8(), FACING_45))];
-	CellClass *ahead_left = &Map[Adjacent_Cell(cell, Facing_Sub(PrimaryFacing.Current().As_Dir8(), FACING_45))];
+	auto pFace = g_EntityReg->Require<FacingComponent>(EObject);
 
-	CellClass *ahead = &Map[Adjacent_Cell(cell, Facing_Add(PrimaryFacing.Current().As_Dir8(), FACING_0))];
-	CellClass *behind = &Map[Adjacent_Cell(cell, Facing_Sub(PrimaryFacing.Current().As_Dir8(), FACING_180))];
+	CellClass * ahead_right = &Map[Adjacent_Cell(cell, Facing_Add(pFace->PrimaryFacing.Current().As_Dir8(), FACING_45))];
+	CellClass * ahead_left = &Map[Adjacent_Cell(cell, Facing_Sub(pFace->PrimaryFacing.Current().As_Dir8(), FACING_45))];
 
-	CellClass *behind_right = &Map[Adjacent_Cell(cell, Facing_Add(PrimaryFacing.Current().As_Dir8(), FACING_135))];
-	CellClass *behind_left = &Map[Adjacent_Cell(cell, Facing_Sub(PrimaryFacing.Current().As_Dir8(), FACING_135))];
+	CellClass * ahead = &Map[Adjacent_Cell(cell, Facing_Add(pFace->PrimaryFacing.Current().As_Dir8(), FACING_0))];
+	CellClass * behind = &Map[Adjacent_Cell(cell, Facing_Sub(pFace->PrimaryFacing.Current().As_Dir8(), FACING_180))];
+
+	CellClass * behind_right = &Map[Adjacent_Cell(cell, Facing_Add(pFace->PrimaryFacing.Current().As_Dir8(), FACING_135))];
+	CellClass * behind_left = &Map[Adjacent_Cell(cell, Facing_Sub(pFace->PrimaryFacing.Current().As_Dir8(), FACING_135))];
 
 	if (ahead_right != NULL && ahead_left != NULL && ahead != NULL) {
 
@@ -6047,12 +6088,11 @@ int TechnoClass::Get_Z_Adjust(void) const
 						return(zadjust + _techno_zadj_ramp1);
 					}
 
-					if (PrimaryFacing.Current().As_Dir8() == FACING_W || PrimaryFacing.Current().As_Dir8() == FACING_N) {
+					if (pFace->PrimaryFacing.Current().As_Dir8() == FACING_W || pFace->PrimaryFacing.Current().As_Dir8() == FACING_N) {
 						cptrs[0] = behind;
 						cptrs[1] = behind_right;
 						cptrs[2] = behind_left;
-					}
-					else if (PrimaryFacing.Current().As_Dir8() == FACING_S || PrimaryFacing.Current().As_Dir8() == FACING_E) {
+					} else if (pFace->PrimaryFacing.Current().As_Dir8() == FACING_S || pFace->PrimaryFacing.Current().As_Dir8() == FACING_E) {
 						cptrs[0] = ahead_right;
 						cptrs[1] = ahead_left;
 						cptrs[2] = ahead;
@@ -6178,7 +6218,7 @@ void TechnoClass::Techno_Draw_Object(ShapeSet const * shapefile, int shapenum, P
 
 				case VISUAL_RIPPLE:
 					visible = true;
-					if (CloakingDevice.Fetch_Stage()) {
+					if (g_EntityReg->Require<CloakComponent>(EObject) ->CloakingDevice.Fetch_Stage()) {
 						shadowy = false;
 					}
 					break;
@@ -6338,7 +6378,7 @@ void TechnoClass::Draw_Voxel(VoxelDataStruct const & voxeldata, int frame, int k
 		switch (Visual_Character()) {
 			case VISUAL_RIPPLE:
 				{
-					int stage = CloakingDevice.Fetch_Stage();
+					int stage = g_EntityReg->Require<CloakComponent>(EObject)->CloakingDevice.Fetch_Stage();
 					visible = true;
 					predator = true;
 					if (stage == 0) {
@@ -6425,7 +6465,7 @@ void TechnoClass::Draw_Voxel(VoxelDataStruct const & voxeldata, int frame, int k
 /// <param name="force_cache">Force rendering even when a cache key is supplied.</param>
 void TechnoClass::Techno_Draw_Voxel_Shadow(VoxelDataStruct const & voxeldata, int layer_index, int key, VoxelIndexClass * cache, Rect const & cliprect, Point2D const & point, Matrix3D const & matrix, bool force_cache) const
 {
-	if (Cloak != UNCLOAKED || voxeldata.VoxLib->Load_Failed()) {
+	if (g_EntityReg->Require<CloakComponent>(EObject)->Cloak != UNCLOAKED || voxeldata.VoxLib->Load_Failed()) {
 		return;
 	}
 
@@ -6598,7 +6638,7 @@ void TechnoClass::Techno_Blit_Voxel(StaticBufferClass::Entry const & entry, Poin
 void TechnoClass::Calculate_Sinking_Offset(short height, int y)
 {
 	SinkingYOffset = TacticalMap->TacPixelY + height + y - 10;
-	FacingType dir = PrimaryFacing.Current().As_Dir8();
+	FacingType dir = g_EntityReg->Require<FacingComponent>(EObject)->PrimaryFacing.Current().As_Dir8();
 	if (dir == FACING_N || dir == FACING_W) {
 		SinkingYOffset -= 8;
 	} else if (dir == FACING_NW) {
@@ -6633,7 +6673,7 @@ void TechnoClass::Detach(AbstractClass const * target, bool all)
 	BASECLASS::Detach(target, all);
 
 	if (all) {
-		Cargo.Detach((FootClass *)target);
+		g_EntityReg->Require<CargoClass>(EObject)->Detach((FootClass *)target);
 	}
 
 	bool clear_target = true;
@@ -6670,9 +6710,11 @@ void TechnoClass::Detach(AbstractClass const * target, bool all)
 		House = NULL;
 	}
 
+	auto pSys = g_EntityReg->Require<VisualParticleComponent>(EObject);
+
 	for (int i = 0; i < ATTACHED_PARTICLE_COUNT; i++) {
-		if (ParticleSystems[i] == target) {
-			ParticleSystems[i] = NULL;
+		if (pSys->ParticleSys[i] == target) {
+			pSys->ParticleSys[i] = NULL;
 		}
 	}
 
@@ -6708,9 +6750,11 @@ void TechnoClass::Detach(AbstractClass const * target, bool all)
  *=============================================================================================*/
 void TechnoClass::Kill_Cargo(TechnoClass * source)
 {
-	while (FootClass * foot = Cargo.Next_To_Unload()) {
+	auto pCargo = g_EntityReg->Require<CargoClass>(EObject);
+
+	while (FootClass * foot = pCargo->Next_To_Unload()) {
 		foot->Remove_From_Team();
-		Cargo.Detach_Object();
+		pCargo->Detach_Object();
 		foot->Record_The_Kill(source);
 		delete foot;
 	}
@@ -6732,7 +6776,7 @@ bool TechnoClass::Can_Fit_Passenger(ObjectClass const * passenger) const
 	if (passenger->RTTI == RTTI_UNIT && !TClass->IsVehicleTransport) return(false);
 
 	return(ptype->Size <= TClass->SizeLimit &&
-		Cargo.Total_Size() + ptype->Size <= TClass->Max_Passengers());
+		g_EntityReg->Require<CargoClass>(EObject)->Total_Size() + ptype->Size <= TClass->Max_Passengers());
 }
 
 
@@ -6800,7 +6844,7 @@ int TechnoClass::Value(void) const
 	**	into the total value.
 	*/
 	if (Rule->Diff[House->Difficulty].IsContentScan || House->IQ >= Rule->IQContentScan) {
-		for (auto & pass : Cargo.Passengers()) {
+		for (auto & pass : g_EntityReg->Require<CargoClass>(EObject)->Passengers()) {
 			value += pass->Value();
 		}
 	}
@@ -7437,7 +7481,7 @@ int TechnoClass::Pip_Count(void) const
 	switch (TClass->PipScale) {
 
 		case PIPSCALE_PASSENGERS:
-			current = Cargo.Total_Size();
+			current = g_EntityReg->Require<CargoClass>(EObject)->Total_Size();
 			maximum = TClass->Max_Passengers();
 			valid = true;
 			break;
@@ -7706,14 +7750,16 @@ void TechnoClass::Draw_Insignia(Point2D const & bottomleft, Point2D const & cent
 		Draw_Shape(*LogicalSurface, *NormalDrawer, pips1, PIP_MEDIC, xy+Point2D(0,-8), rect, ShapeFlags_Type(SHAPE_CENTER|SHAPE_WIN_REL));
 	}
 
+	auto pVet = g_EntityReg->Require<VeterancyClass>(EObject);
+
 	PipEnum veterancy_shape = PIP_NONE;
-	if (Veterancy.Is_Veteran()) {
+	if (pVet->Is_Veteran()) {
 		veterancy_shape = PIP_VETERAN;
 	}
-	if (Veterancy.Is_Elite()) {
+	if (pVet->Is_Elite()) {
 		veterancy_shape = PIP_ELITE;
 	}
-	if (Veterancy.Is_Dumbass()) {
+	if (pVet->Is_Dumbass()) {
 		veterancy_shape = PIP_COUNT;
 	}
 	if (veterancy_shape != PIP_NONE) {
@@ -7770,7 +7816,8 @@ void TechnoClass::Draw_Pips(Point2D const & bottomleft, Point2D const & center, 
 		// TODO: Reconcile with RA2, which fills the row from its far end and draws a vehicle
 		// passenger as one blue pip followed by a red pip for each further unit of Size.
 		// ---- cargo pips ----
-		const auto & passengers = Cargo.Passengers();
+		auto pCargo = g_EntityReg->Require<CargoClass>(EObject);
+		const auto & passengers = pCargo->Passengers();
 
 		// back() is the passenger who unloads first, so walk in reverse.
 		auto current = passengers.rbegin();
@@ -7816,9 +7863,10 @@ void TechnoClass::Draw_Pips(Point2D const & bottomleft, Point2D const & center, 
 		**	various minerals it could have harvested.
 		*/
 		if (RTTI == RTTI_UNIT && TClass->PipScale == PIPSCALE_TIBERIUM) {
+			auto pStorage = g_EntityReg->Require<StorageClass>(EObject);
 
-			int iron = Storage.Get_Amount(0);
-			int nickel = Storage.Get_Total_Amount() - iron;
+			int iron = pStorage->Get_Amount(0);
+			int nickel = pStorage->Get_Total_Amount() - iron;
 			int greenpips   = TClass->Max_Pips() * (double(iron) / TClass->Capacity) + 0.5;
 			int bluepips  = TClass->Max_Pips() * (double(nickel) / TClass->Capacity) + 0.5;
 
@@ -8236,7 +8284,7 @@ void TechnoClass::Look(bool dontmap)
 
 			for (int index = 0; index < Houses.Count(); index++) {
 				HouseClass * limpet_owner = Houses[index];
-				if (limpet_owner != House && LimpetType[limpet_owner]) {
+				if (limpet_owner != House && g_EntityReg->Require<LimpetAttahedComponent>(EObject)->LimpetType[limpet_owner]) {
 					Map.Sight_From(PositionCoord, sight_range, limpet_owner, dontmap);
 				}
 			}
@@ -8263,7 +8311,9 @@ void TechnoClass::Rock(Coord const & coord, float force)
 		vec1.Z = pos.Z - coord.Z;
 		Vector3 vec2 = vec1;
 
-		float theta = PrimaryFacing.Current().As_Radian();
+		auto [pFacing , pRock] = g_EntityReg->Require_Many<FacingComponent, PositionManipulatorComponent>(EObject);
+
+		float theta = pFacing.PrimaryFacing.Current().As_Radian();
 		double sangle = DetMath::sin(theta);
 		double cangle = DetMath::cos(theta);
 
@@ -8289,8 +8339,8 @@ void TechnoClass::Rock(Coord const & coord, float force)
 			if (fabs(cangle * dist1 - sangle * dist2 - vec1.X) > 0.0002 || fabs(cangle * dist2 + sangle * dist1 - vec1.Y) > 0.0002) {
 				dist2 = -dist2;
 			}
-			RockingForwardsPerFrame = (float)((double)dist1 * scale / 2.0);
-			RockingSidewaysPerFrame = (float)-((double)dist2 * scale);
+			pRock.RockingForwardsPerFrame = (float)((double)dist1 * scale / 2.0);
+			pRock.RockingSidewaysPerFrame = (float)-((double)dist2 * scale);
 		}
 	}
 }
@@ -8305,75 +8355,77 @@ void TechnoClass::Rock(Coord const & coord, float force)
 /// </summary>
 void TechnoClass::Rocking_AI(void)
 {
-	bool sideways_was_positive = AngleRotatedSideways > 0.00002;
-	bool sideways_was_negative = AngleRotatedSideways < -0.00002;
+	auto [pFacing , pRock] = g_EntityReg->Require_Many<FacingComponent, PositionManipulatorComponent>(EObject);
+
+	bool sideways_was_positive = pRock.AngleRotatedSideways > 0.00002;
+	bool sideways_was_negative = pRock.AngleRotatedSideways < -0.00002;
 
 	if (IsSinking) {
 		if (IsSinkingFromDeath) {
-			float pitch = AngleRotatedForwards < 0.0f ? -AngleRotatedForwards : AngleRotatedForwards;
+			float pitch = pRock.AngleRotatedForwards < 0.0f ? -pRock.AngleRotatedForwards : pRock.AngleRotatedForwards;
 			if (pitch < (float)DEG_TO_RAD(45)) {
-				FacingType facing = PrimaryFacing.Current().As_Dir8();
+				FacingType facing = pFacing.PrimaryFacing.Current().As_Dir8();
 				if (facing != FACING_N && facing <= FACING_SW) {
-					AngleRotatedForwards += 0.01;
+					pRock.AngleRotatedForwards += 0.01;
 				} else {
-					AngleRotatedForwards -= 0.01;
+					pRock.AngleRotatedForwards -= 0.01;
 				}
 			}
-		} else if (AngleRotatedForwards < (float)DEG_TO_RAD(45)) {
-			AngleRotatedForwards += 0.03;
+		} else if (pRock.AngleRotatedForwards < (float)DEG_TO_RAD(45)) {
+			pRock.AngleRotatedForwards += 0.03;
 		}
 		return;
 	}
 
 	if (IsRocking) {
-		AngleRotatedForwards += RockingForwardsPerFrame;
-		AngleRotatedSideways += RockingSidewaysPerFrame;
+		pRock.AngleRotatedForwards += pRock.RockingForwardsPerFrame;
+		pRock.AngleRotatedSideways += pRock.RockingSidewaysPerFrame;
 		return;
 	}
 
-	if (RockingSidewaysPerFrame != 0.0f) {
+	if (pRock.RockingSidewaysPerFrame != 0.0f) {
 
-		AngleRotatedSideways += RockingSidewaysPerFrame;
+		pRock.AngleRotatedSideways += pRock.RockingSidewaysPerFrame;
 
 		float angle = (float)DEG_TO_RAD(45);
 
-		if (AngleRotatedSideways > angle) {
-			AngleRotatedSideways = angle;
-			RockingSidewaysPerFrame = 0.0f;
-		} else if (AngleRotatedSideways < -angle) {
-			AngleRotatedSideways = -angle;
-			RockingSidewaysPerFrame = 0.0f;
+		if (pRock.AngleRotatedSideways > angle) {
+			pRock.AngleRotatedSideways = angle;
+			pRock.RockingSidewaysPerFrame = 0.0f;
+		} else if (pRock.AngleRotatedSideways < -angle) {
+			pRock.AngleRotatedSideways = -angle;
+			pRock.RockingSidewaysPerFrame = 0.0f;
 		}
 
 		if (sideways_was_positive) {
-			if (RockingSidewaysPerFrame > 0.0f) {
-				RockingSidewaysPerFrame -= 0.002f;
+			if (pRock.RockingSidewaysPerFrame > 0.0f) {
+				pRock.RockingSidewaysPerFrame -= 0.002f;
 			} else {
-				RockingSidewaysPerFrame -= 0.0050000002374872565;
+				pRock.RockingSidewaysPerFrame -= 0.0050000002374872565;
 			}
 		} else {
-			if (RockingSidewaysPerFrame < 0.0f) {
-				RockingSidewaysPerFrame += 0.002f;
+			if (pRock.RockingSidewaysPerFrame < 0.0f) {
+				pRock.RockingSidewaysPerFrame += 0.002f;
 			} else {
-				RockingSidewaysPerFrame += 0.0050000002374872565;
+				pRock.RockingSidewaysPerFrame += 0.0050000002374872565;
 			}
 		}
 
 	} else {
-		AngleRotatedSideways = 0.0f;
+		pRock.AngleRotatedSideways = 0.0f;
 	}
 
-	if ((sideways_was_positive && AngleRotatedSideways < 0.00002) || (sideways_was_negative && AngleRotatedSideways > -0.00002)) {
-		RockingSidewaysPerFrame = 0.0f;
-		AngleRotatedSideways = 0.0f;
+	if ((sideways_was_positive && pRock.AngleRotatedSideways < 0.00002) || (sideways_was_negative && pRock.AngleRotatedSideways > -0.00002)) {
+		pRock.RockingSidewaysPerFrame = 0.0f;
+		pRock.AngleRotatedSideways = 0.0f;
 	}
 
-	bool forwards_was_positive = AngleRotatedForwards > 0.00002;
-	bool forwards_was_negative = AngleRotatedForwards < -0.00002;
+	bool forwards_was_positive = pRock.AngleRotatedForwards > 0.00002;
+	bool forwards_was_negative = pRock.AngleRotatedForwards < -0.00002;
 
-	if (RockingForwardsPerFrame != 0.0f) {
+	if (pRock.RockingForwardsPerFrame != 0.0f) {
 
-		AngleRotatedForwards += RockingForwardsPerFrame;
+		pRock.AngleRotatedForwards += pRock.RockingForwardsPerFrame;
 
 		float angle = (float)DEG_TO_RAD(45);
 
@@ -8382,34 +8434,34 @@ void TechnoClass::Rocking_AI(void)
 			angle = (float)DEG_TO_RAD(18);
 		}
 
-		if (AngleRotatedForwards > angle) {
-			AngleRotatedForwards = angle;
-			RockingForwardsPerFrame = 0.0f;
-		} else if (AngleRotatedForwards < -angle) {
-			AngleRotatedForwards = -angle;
-			RockingForwardsPerFrame = 0.0f;
+		if (pRock.AngleRotatedForwards > angle) {
+			pRock.AngleRotatedForwards = angle;
+			pRock.RockingForwardsPerFrame = 0.0f;
+		} else if (pRock.AngleRotatedForwards < -angle) {
+			pRock.AngleRotatedForwards = -angle;
+			pRock.RockingForwardsPerFrame = 0.0f;
 		}
 
 		if (forwards_was_positive) {
-			if (RockingForwardsPerFrame > 0.0f) {
-				RockingForwardsPerFrame -= 0.002f;
+			if (pRock.RockingForwardsPerFrame > 0.0f) {
+				pRock.RockingForwardsPerFrame -= 0.002f;
 			} else {
-				RockingForwardsPerFrame -= 0.0050000002374872565;
+				pRock.RockingForwardsPerFrame -= 0.0050000002374872565;
 			}
 		} else {
-			if (RockingForwardsPerFrame < 0.0f) {
-				RockingForwardsPerFrame += 0.002f;
+			if (pRock.RockingForwardsPerFrame < 0.0f) {
+				pRock.RockingForwardsPerFrame += 0.002f;
 			} else {
-				RockingForwardsPerFrame += 0.0050000002374872565;
+				pRock.RockingForwardsPerFrame += 0.0050000002374872565;
 			}
 		}
 	} else {
-		AngleRotatedForwards = 0.0f;
+		pRock.AngleRotatedForwards = 0.0f;
 	}
 
-	if ((forwards_was_positive && AngleRotatedForwards < 0.00002) || (forwards_was_negative && AngleRotatedForwards > -0.00002)) {
-		RockingForwardsPerFrame = 0.0f;
-		AngleRotatedForwards = 0.0f;
+	if ((forwards_was_positive && pRock.AngleRotatedForwards < 0.00002) || (forwards_was_negative && pRock.AngleRotatedForwards > -0.00002)) {
+		pRock.RockingForwardsPerFrame = 0.0f;
+		pRock.AngleRotatedForwards = 0.0f;
 	}
 }
 
@@ -8436,7 +8488,7 @@ Coord TechnoClass::Predict_Target_Coord(void) const
 				WeaponTypeClass const * weapon = PrimaryWeapon;
 				if (weapon != NULL) {
 					int travel = (distance / (weapon->MaxSpeed * 0.9) * speed);
-					double dir = unit->PrimaryFacing.Current().As_Radian();
+					double dir = g_EntityReg->Require<FacingComponent>(unit->EObject)->PrimaryFacing.Current().As_Radian();
 					coord.Y -= DetMath::sin(dir) * travel;
 					coord.X += DetMath::cos(dir) * travel;
 				}
@@ -8497,47 +8549,47 @@ bool TechnoClass::Should_Self_Heal_Now(void) const
 void TechnoClass::Serialize(SaveStreamClass & stream)
 {
 	BASECLASS::Serialize(stream);
-	FlasherClass::Serialize(stream);
-	StageClass::Serialize(stream);
+	//FlasherClass::Serialize(stream);
+	//StageClass::Serialize(stream);
 
 	stream.Serialize(ActLike);
-	stream.Serialize(Cargo);
-	stream.Serialize(Veterancy);
-	stream.Serialize(ArmorBias);
-	stream.Serialize(FirepowerBias);
+	//stream.Serialize(Cargo);
+	//stream.Serialize(Veterancy);
+	//stream.Serialize(ArmorBias);
+	//stream.Serialize(FirepowerBias);
 	stream.Serialize(IdleTimer);
-	stream.Serialize(RadarFlashTimer);
-	stream.Serialize(RadarPos);
+	//stream.Serialize(RadarFlashTimer);
+	//stream.Serialize(RadarPos);
 	stream.Serialize(SpiedBy);
 	stream.Serialize(Group);
 	stream.Serialize(ArchivedTarget);
 	stream.Serialize(House);
-	stream.Serialize(Cloak);
-	stream.Serialize(CloakingDevice);
-	stream.Serialize(CloakDelay);
+	//stream.Serialize(Cloak);
+	//stream.Serialize(CloakingDevice);
+	//stream.Serialize(CloakDelay);
 	stream.Serialize(PredatorOffset);
 	stream.Serialize(TarCom);
 	stream.Serialize(SuspendedTarCom);
-	stream.Serialize(PitchAngle);
+	//stream.Serialize(PitchAngle);
 	stream.Serialize(Arm);
 	stream.Serialize(Ammo);
 	stream.Serialize(PurchasePrice);
-	stream.Serialize(ParticleSystems);
+	//stream.Serialize(ParticleSystems);
 	stream.Serialize(Wave);
-	stream.Serialize(AngleRotatedSideways);
-	stream.Serialize(AngleRotatedForwards);
-	stream.Serialize(RockingSidewaysPerFrame);
-	stream.Serialize(RockingForwardsPerFrame);
+	//stream.Serialize(AngleRotatedSideways);
+	//stream.Serialize(AngleRotatedForwards);
+	//stream.Serialize(RockingSidewaysPerFrame);
+	//stream.Serialize(RockingForwardsPerFrame);
 	stream.Serialize(EnteredByInfType);
-	stream.Serialize(Storage);
-	stream.Serialize(Door);
-	stream.Serialize(BarrelPitch);
-	stream.Serialize(PrimaryFacing);
-	stream.Serialize(SecondaryFacing);
+	//stream.Serialize(Storage);
+	//stream.Serialize(Door);
+	//stream.Serialize(BarrelPitch);
+	//stream.Serialize(PrimaryFacing);
+	//stream.Serialize(SecondaryFacing);
 	stream.Serialize(BurstIndex);
 	stream.Serialize(IsBurstResetPending);
 	stream.Serialize(BurstResetTimer);
-	stream.Serialize(TargetingLaserTimer);
+	//stream.Serialize(TargetingLaserTimer);
 	stream.Serialize(SoundRandomSeed);
 	stream.Serialize(SinkingYOffset);
 	stream.Serialize(IsSinking);
@@ -8565,8 +8617,8 @@ void TechnoClass::Serialize(SaveStreamClass & stream)
 	stream.Serialize(IsOnWaypointPatrol);
 	stream.Serialize(NearbyObject);
 	stream.Serialize(StunDuration);
-	stream.Serialize(LimpetType);
-	stream.Serialize(LimpetSpeedFactor);
+	//stream.Serialize(LimpetType);
+	//stream.Serialize(LimpetSpeedFactor);
 	// ActionLineTimer -- static, shared by every object rather than owned by one.
 	// ActionLines
 	// TalkBubbleType
@@ -8586,56 +8638,56 @@ void TechnoClass::Compute_CRC(CRCEngine & crc) const
 {
 	BASECLASS::Compute_CRC(crc);
 	crc(ActLike);
-	crc(Cargo.How_Many());
-	for (const FootClass * passenger : Cargo.Passengers()) {
-		crc(passenger->Fetch_ID());
-	}
-	crc(Veterancy.Get_Experience());
-	crc(ArmorBias);
-	crc(FirepowerBias);
+	//crc(Cargo.How_Many());
+	//for (const FootClass * passenger : Cargo.Passengers()) {
+	//	crc(passenger->Fetch_ID());
+	//}
+	//crc(Veterancy.Get_Experience());
+	//crc(ArmorBias);
+	//crc(FirepowerBias);
 	crc((int)IdleTimer);
 	SpiedBy.Compute_CRC(crc);
 	crc(Group);
 	if (ArchivedTarget != NULL) crc(ArchivedTarget->Fetch_ID());
 	if (House != NULL) crc(House->Fetch_ID());
-	crc(Cloak);
-	crc(CloakingDevice.Fetch_Stage());
-	crc(CloakingDevice.Fetch_Rate());
-	crc(CloakingDevice.Fetch_Step());
-	crc((int)CloakDelay);
+	//crc(Cloak);
+	//crc(CloakingDevice.Fetch_Stage());
+	//crc(CloakingDevice.Fetch_Rate());
+	//crc(CloakingDevice.Fetch_Step());
+	//crc((int)CloakDelay);
 	crc(PredatorOffset);
 	if (TarCom != NULL) crc(TarCom->Fetch_ID());
 	if (SuspendedTarCom != NULL) crc(SuspendedTarCom->Fetch_ID());
-	crc(PitchAngle);
+	//crc(PitchAngle);
 	crc((int)Arm);
 	crc(Ammo);
 	crc(PurchasePrice);
-	for (int i = 0; i < ATTACHED_PARTICLE_COUNT; i++) {
-		if (ParticleSystems[i] != NULL) crc(ParticleSystems[i]->Fetch_ID());
-	}
+	//for (int i = 0; i < ATTACHED_PARTICLE_COUNT; i++) {
+	//	if (ParticleSystems[i] != NULL) crc(ParticleSystems[i]->Fetch_ID());
+	//}
 	if (Wave != NULL) crc(Wave->Fetch_ID());
-	crc(AngleRotatedSideways);
-	crc(AngleRotatedForwards);
-	crc(RockingSidewaysPerFrame);
-	crc(RockingForwardsPerFrame);
+	//crc(AngleRotatedSideways);
+	//crc(AngleRotatedForwards);
+	//crc(RockingSidewaysPerFrame);
+	//crc(RockingForwardsPerFrame);
 	crc((int)EnteredByInfType);
-	for (int i = 0; i < Tiberiums.Count(); i++) {
-		crc(Storage.Get_Amount(i));
-	}
-	crc(Door.Is_Count_Up_Active());
-	crc(Door.Is_Count_Down_Active());
-	crc(Door.Is_Count_Up_Complete());
-	crc(Door.Has_Ended());
-	crc(Door.Percent_Complete());
-	crc(BarrelPitch.Current().As_Int());
-	crc(BarrelPitch.Desired().As_Int());
-	crc(BarrelPitch.Turn_Arc());
-	crc(PrimaryFacing.Current().As_Int());
-	crc(PrimaryFacing.Desired().As_Int());
-	crc(PrimaryFacing.Turn_Arc());
-	crc(SecondaryFacing.Current().As_Int());
-	crc(SecondaryFacing.Desired().As_Int());
-	crc(SecondaryFacing.Turn_Arc());
+	//for (int i = 0; i < Tiberiums.Count(); i++) {
+	//	crc(Storage.Get_Amount(i));
+	//}
+	//crc(Door.Is_Count_Up_Active());
+	//crc(Door.Is_Count_Down_Active());
+	//crc(Door.Is_Count_Up_Complete());
+	//crc(Door.Has_Ended());
+	//crc(Door.Percent_Complete());
+	//crc(BarrelPitch.Current().As_Int());
+	//crc(BarrelPitch.Desired().As_Int());
+	//crc(BarrelPitch.Turn_Arc());
+	//crc(PrimaryFacing.Current().As_Int());
+	//crc(PrimaryFacing.Desired().As_Int());
+	//crc(PrimaryFacing.Turn_Arc());
+	//crc(SecondaryFacing.Current().As_Int());
+	//crc(SecondaryFacing.Desired().As_Int());
+	//crc(SecondaryFacing.Turn_Arc());
 	crc(BurstIndex);
 	crc(IsBurstResetPending);
 	crc((int)BurstResetTimer);
@@ -8660,11 +8712,11 @@ void TechnoClass::Compute_CRC(CRCEngine & crc) const
 	crc(IsRocking);
 	if (NearbyObject != NULL) crc(NearbyObject->Fetch_ID());
 	crc(StunDuration);
-	LimpetType.Compute_CRC(crc);
-	crc(StageClass::Fetch_Stage());
-	crc(StageClass::Fetch_Rate());
-	crc(StageClass::Fetch_Step());
-	crc(LimpetSpeedFactor);
+	//LimpetType.Compute_CRC(crc);
+	//crc(StageClass::Fetch_Stage());
+	//crc(StageClass::Fetch_Rate());
+	//crc(StageClass::Fetch_Step());
+	//crc(LimpetSpeedFactor);
 }
 
 
@@ -8822,10 +8874,12 @@ Coord TechnoClass::Railgun_Beam_Damage(Coord & coord, AbstractClass *abstract, W
 		}
 	}
 
+	auto pCrate = g_EntityReg->Require<CrateMultiplierComponent>(EObject);
+
 	for (int j = 0; j < targets.Count(); j++) {
 		int damage = weapon->AmbientDamage;
 		if (damage > 0) {
-			damage = (int)(House->FirepowerBias * FirepowerBias * damage);
+			damage = (int)(House->FirepowerBias * pCrate->FirepowerBias * damage);
 			if (Has_Ability(ABILITY_FIREPOWER)) {
 				damage = (int)((Rule->VeteranCombat + 1.0) * damage);
 			}
@@ -8851,7 +8905,7 @@ Coord TechnoClass::Railgun_Beam_Damage(Coord & coord, AbstractClass *abstract, W
 /// </summary>
 void TechnoClass::Radar_Track(void)
 {
-	Map.Radar_Track(this, RadarPos);
+	Map.Radar_Track(this, g_EntityReg->Require<RadarVisibilityComponent>(EObject)->RadarPos);
 	IsRadarTracked = true;
 }
 
@@ -8861,7 +8915,7 @@ void TechnoClass::Radar_Track(void)
 /// </summary>
 void TechnoClass::Radar_Untrack(void)
 {
-	Map.Radar_Untrack(this, RadarPos);
+	Map.Radar_Untrack(this, g_EntityReg->Require<RadarVisibilityComponent>(EObject)->RadarPos);
 	IsRadarTracked = false;
 }
 
@@ -8871,7 +8925,7 @@ void TechnoClass::Radar_Untrack(void)
 /// </summary>
 void TechnoClass::Plot_On_Radar(void) const
 {
-	Map.Radar_Pixel(RadarPos);
+	Map.Radar_Pixel(g_EntityReg->Require<RadarVisibilityComponent>(EObject)->RadarPos);
 }
 
 
@@ -8972,12 +9026,14 @@ double TechnoClass::Target_Threat(TechnoClass * target, Coord const & firing_coo
 /// <returns>True if the unit's veterancy grants the ability, false otherwise.</returns>
 bool TechnoClass::Has_Ability(AbilityType ability) const
 {
-	if (Veterancy.Is_Veteran() || Veterancy.Is_Elite()) {
+	auto pVet = g_EntityReg->Require<VeterancyClass>(EObject);
+
+	if (pVet->Is_Veteran() || pVet->Is_Elite()) {
 		TechnoTypeClass const * ttype = TClass;
-		if (Veterancy.Is_Veteran() && ttype->VeteranAbilities[ability]) {
+		if (pVet->Is_Veteran() && ttype->VeteranAbilities[ability]) {
 			return(true);
 		}
-		if (Veterancy.Is_Elite() && (ttype->VeteranAbilities[ability] || ttype->EliteAbilities[ability])) {
+		if (pVet->Is_Elite() && (ttype->VeteranAbilities[ability] || ttype->EliteAbilities[ability])) {
 			return(true);
 		}
 	}
@@ -9014,7 +9070,7 @@ void TechnoClass::Set_Action_Lines(bool on)
 /// <returns>Returns with the brightness to actually draw with.</returns>
 int TechnoClass::Apparent_Brightness(int brightness) const
 {
-	if (((FlashCount / 2) % 2) == 1) {
+	if (((g_EntityReg->Require<FlasherClass>(EObject)->FlashCount / 2) % 2) == 1) {
 		return(brightness > 1500 ? 500 : 2000);
 	} else {
 		return(brightness);
@@ -9049,7 +9105,7 @@ bool TechnoClass::Is_Radar_Visible(DetectedType & detected) const
 		bool is_shrouded = Map.Is_Shrouded(Get_Coord()) && MainWindow;
 		bool is_fogged = Scen->Special.IsFogOfWar && Map.Is_Fogged(Get_Coord());
 
-		if (!is_fogged && Cloak != CLOAKED && height >= -20 && !ability_radar_invisible && !is_shrouded) {
+		if (!is_fogged && g_EntityReg->Require<CloakComponent>(EObject)->Cloak != CLOAKED && height >= -20 && !ability_radar_invisible && !is_shrouded) {
 			return(true);
 		}
 
@@ -9304,8 +9360,10 @@ int TechnoClass::Get_Collateral_Damage(void) const
 void TechnoClass::Remove_Damage_Particle(void)
 {
 	if (HealthRatio > Rule->ConditionYellow || HeightAGL < -10) {
-		if (ParticleSystems[ATTACHED_PARTICLE_DAMAGE]) {
-			ParticleSystems[ATTACHED_PARTICLE_DAMAGE]->Delete_Me();
+		auto pSys = g_EntityReg->Require<VisualParticleComponent>(EObject);
+
+		if (pSys->ParticleSys[ATTACHED_PARTICLE_DAMAGE]) {
+			pSys->ParticleSys[ATTACHED_PARTICLE_DAMAGE]->Delete_Me();
 		}
 	}
 }
@@ -9412,11 +9470,13 @@ void TechnoClass::Update_Radar_Position(bool force_update)
 		DiscoveredBy.Set(PlayerPtr);
 	}
 
+	auto pRadar = g_EntityReg->Require<RadarVisibilityComponent>(EObject);
+
 	Point2D point;
 	if (RTTI != RTTI_BUILDING || force_update) {
 		point = Map.Coord_To_Radar_Pixel(PositionCoord, false);
 	} else {
-		point = RadarPos;
+		point = pRadar->RadarPos;
 	}
 
 	DetectedType detected = DETECTED_NONE;
@@ -9445,19 +9505,19 @@ void TechnoClass::Update_Radar_Position(bool force_update)
 	}
 
 	if (IsRadarTracked) {
-		if (point != RadarPos || !visible) {
+		if (point != pRadar->RadarPos || !visible) {
 			Radar_Untrack();
 		}
 	}
 
-	RadarPos = point;
+	pRadar->RadarPos = point;
 
 	if (!IsRadarTracked && visible) {
 		Radar_Track();
 	}
 
-	if (House == PlayerPtr && RadarFlashTimer > 0) {
-		if (((int)RadarFlashTimer) % Rule->FlashFrameTime == 0) {
+	if (House == PlayerPtr && pRadar->RadarFlashTimer > 0) {
+		if (((int)pRadar->RadarFlashTimer) % Rule->FlashFrameTime == 0) {
 			Plot_On_Radar();
 		}
 	}
@@ -9514,7 +9574,9 @@ void TechnoClass::Set_Talker(TechnoClass * techno, TalkType bubble)
 /// <param name="silent">Whether the player should be notified via sounds and visuals for the promotion of their technos.</param>
 void TechnoClass::On_Promoted(bool silent)
 {
-	auto new_rank = Veterancy.Get_Rank();
+	auto [pVet,pFlash ]= g_EntityReg->Require_Many<VeterancyClass,FlasherClass>(EObject);
+
+	auto new_rank = pVet.Get_Rank();
 
 	// force the techno to look again around itself in case sight range was changed by the promotion.
 	Look();
@@ -9528,7 +9590,7 @@ void TechnoClass::On_Promoted(bool silent)
 
 	Speak(Rule->VoxUnitPromoted);
 	Sound_Effect(sound, PositionCoord);
-	FlashCount = flash_count;
+	pFlash.FlashCount = flash_count;
 }
 
 
@@ -9539,13 +9601,15 @@ void TechnoClass::On_Promoted(bool silent)
 int TechnoClass::Get_Sight_Range() const
 {
 	int sight_range = TClass->SightRange;
-	if (Veterancy.Is_Elite()) {
+	auto pVet = g_EntityReg->Require<VeterancyClass>(EObject);
+
+	if (pVet->Is_Elite()) {
 		if (TClass->EliteSightRange > 0) {
 			sight_range = TClass->EliteSightRange;
 		} else if (TClass->VeteranSightRange > 0) {
 			sight_range = TClass->VeteranSightRange;
 		}
-	} else if (Veterancy.Is_Veteran()) {
+	} else if (pVet->Is_Veteran()) {
 		if (TClass->VeteranSightRange > 0) {
 			sight_range = TClass->VeteranSightRange;
 		}

@@ -101,10 +101,10 @@ HousesType OverlayClass::ToOwn = HOUSE_NONE;
  *   05/17/1994 JLB : Created.                                                                 *
  *=============================================================================================*/
 OverlayClass::OverlayClass(OverlayTypeClass const * ttype, Cell const & pos, HousesType house) :
+	BASECLASS(AbstractIndex::Overlay),
 	Class((OverlayTypeClass *)ttype)
 {
 	assert(Class != NULL);
-	EObject = g_EntityReg->Create(AbstractIndex::Overlay, true);
 	Create_ID();
 	g_EntityReg->Add<HealthComponent>(EObject, 255);
 	Overlays.Add(this);

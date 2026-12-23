@@ -94,8 +94,8 @@ char const * RadioClass::Messages[RADIO_COUNT] = {
 /// The message history is cleared as well, so the first message this object receives will
 /// always be treated as a new one rather than a repeat.
 /// </summary>
-RadioClass::RadioClass(void) :
-	BASECLASS(),
+RadioClass::RadioClass(AbstractIndex absid) :
+	BASECLASS(absid),
 	Radio(NULL)
 {
 	for (int i = 0; i < 3; i++) {

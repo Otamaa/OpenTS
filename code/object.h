@@ -241,7 +241,7 @@ class ObjectClass : public AbstractClass
 		/*-----------------------------------------------------------------------------------
 		**	Constructor & destructors.
 		*/
-		ObjectClass(void);
+		ObjectClass(AbstractIndex absid);
 		virtual ~ObjectClass(void) override;
 
 		virtual void Serialize(SaveStreamClass & stream) override;

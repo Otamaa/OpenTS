@@ -3212,7 +3212,7 @@ ObjectClass * Tactical::Get_Selectable_Object(Point2D const & point)
 
 			if (tech != NULL) {
 				if (obj->Flags.Has(ObjectFlags::IsActive) && !tech->Flags.Has(ObjectFlags::IsInLimbo)) {
-					if (PlayerPtr->Is_Ally(tech) || tech->Cloak != CLOAKED || tech->Is_Sensed_By_Player()) {
+					if (PlayerPtr->Is_Ally(tech) || g_EntityReg->Require<CloakComponent>(tech->EObject)->Cloak != CLOAKED || tech->Is_Sensed_By_Player()) {
 						pass = true;
 					}
 				}

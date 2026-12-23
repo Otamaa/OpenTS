@@ -132,7 +132,7 @@ static int Pick_Anim_Rate(AnimSequence const & seq, int (*pick)(int, int))
  *   08/03/1994 JLB : Added a delayed affect parameter.                                        *
  *=============================================================================================*/
 AnimClass::AnimClass(AnimTypeClass const * type, Coord const & coord, int timedelay, int loop, ShapeFlags_Type flags, int zadjust) :
-	BASECLASS(),
+	BASECLASS(AbstractIndex::Anim),
 	Class((AnimTypeClass *)type),
 	Stage(),
 	Draw{.ShapeFlags = flags, .ZAdjust = zadjust},
@@ -228,7 +228,7 @@ AnimClass::AnimClass(AnimTypeClass const * type, Coord const & coord, int timede
 /// animation list but has no type and is nowhere on the map.
 /// </summary>
 AnimClass::AnimClass(void) :
-	BASECLASS(),
+	BASECLASS(AbstractIndex::Anim),
 	Class(NULL),
 	Stage(),
 	Draw(),

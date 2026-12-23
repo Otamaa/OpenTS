@@ -4784,10 +4784,12 @@ SelectionFilterClass::TechnoList SelectionFilterClass::Resolve_Last_Full(void) c
 
 static int Veterancy_Tier(TechnoClass const * techno)
 {
-	if (techno->Veterancy.Is_Elite()) {
+	auto pVet = g_EntityReg->Require<VeterancyClass>(techno->EObject);
+
+	if (pVet->Is_Elite()) {
 		return(0);
 	}
-	if (techno->Veterancy.Is_Veteran()) {
+	if (pVet->Is_Veteran()) {
 		return(1);
 	}
 	return(2);

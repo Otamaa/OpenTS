@@ -1242,7 +1242,8 @@ void RadarClass::Radar_Track(TechnoClass * techno, Point2D point)
 		if (point.Y >= surfacerect.Y + surfacerect.Height) {
 			point.Y = surfacerect.Y + surfacerect.Height - 1;
 		}
-		techno->RadarPos = point;
+
+		g_EntityReg->Require<RadarVisibilityComponent>(techno->EObject)->RadarPos = point;
 	}
 
 	// The radar draws only the head of a pixel's list, so the local player's own objects go
@@ -1489,7 +1490,8 @@ void RadarClass::Plot_Radar_Pixel(Point2D const & point)
 
 			int color = DSurface::Build_Hicolor_Pixel(house->RemapColorRGB.Get_Red(), house->RemapColorRGB.Get_Green(), house->RemapColorRGB.Get_Blue());
 
-			int v = tech->RadarFlashTimer;
+			int v = g_EntityReg->Require<RadarVisibilityComponent>(tech->EObject)->RadarFlashTimer;
+
 			if (v > 0 && (v - 1) / Rule->FlashFrameTime % 2 == 1 && tech->House == PlayerPtr) {
 				RadarSurface->Put_Pixel(point, ~color);
 			} else {

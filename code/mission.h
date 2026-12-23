@@ -70,8 +70,8 @@ class MissionClass : public ObjectClass
 		/*---------------------------------------------------------------------
 		**	Constructors, Destructors, and overloaded operators.
 		*/
-		MissionClass(void);
-		virtual ~MissionClass(void) override {};
+		MissionClass(AbstractIndex absid);
+		virtual ~MissionClass(void) override = default;
 
 		/*---------------------------------------------------------------------
 		**	Member function prototypes.

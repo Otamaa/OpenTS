@@ -144,7 +144,7 @@ bool IsometricTileClass::Mark(MarkType mark)
 /// </summary>
 /// <param name="cell">The cell to place the tile at, or CELL_NONE to leave it in limbo.</param>
 IsometricTileClass::IsometricTileClass(IsometricTileType type, Cell const & cell) :
-	BASECLASS(),
+	BASECLASS(AbstractIndex::Isotile),
 	Class(IsometricTileTypes[type])
 {
 	IsometricTiles.Add(this);

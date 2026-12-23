@@ -75,7 +75,7 @@ const float WaveStep = 0.05f;
 /// <param name="source">The object that is firing the wave.</param>
 /// <param name="target">The object that the wave is aimed at.</param>
 WaveClass::WaveClass(Coord const & source_coord, Coord const & target_coord, TechnoClass * source, WaveType type, TechnoClass * target) :
-	BASECLASS(),
+	BASECLASS(AbstractIndex::Wave),
 	Target(target),
 	Type(type),
 	IsWaveActive(true),
@@ -122,7 +122,7 @@ WaveClass::WaveClass(Coord const & source_coord, Coord const & target_coord, Tec
 /// stream afterwards. No geometry is built here.
 /// </summary>
 WaveClass::WaveClass(void) :
-	BASECLASS(),
+	BASECLASS(AbstractIndex::Wave),
 	Target(NULL),
 	IsWaveActive(true),
 	WaveEC(100),
@@ -1126,7 +1126,7 @@ void WaveClass::Build_Wave_Shape(Coord const & source_coord, Coord const & targe
 	WaveShape.Vertices[PolygonShapeStruct::START_LEFT] = WaveStartLeft;
 
 	/// Copy facing
-	Facing = Source->SecondaryFacing;
+	Facing = g_EntityReg->Require<FacingComponent>(Source->EObject)->SecondaryFacing;
 }
 
 

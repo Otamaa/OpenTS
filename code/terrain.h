@@ -41,7 +41,7 @@
 **	Each type of terrain has certain pieces of static information associated
 **	with it. This class elaborates this data.
 */
-class TerrainClass : public ObjectClass, public StageClass
+class TerrainClass : public ObjectClass
 {
 		typedef ObjectClass BASECLASS;
 

@@ -230,7 +230,7 @@ void InfantryClass::Debug_Dump(MonoClass * mono) const
  *   09/01/1994 JLB : Created.                                                                 *
  *=============================================================================================*/
 InfantryClass::InfantryClass(InfantryTypeClass const * type, HouseClass * house) :
-	BASECLASS(house),
+	BASECLASS(house, AbstractIndex::Infantry),
 	Class((InfantryTypeClass *)type),
 	Doing(DO_NOTHING),
 	Comment(0),
@@ -244,7 +244,7 @@ InfantryClass::InfantryClass(InfantryTypeClass const * type, HouseClass * house)
 	WasSelected(false),
 	Fear(FEAR_NONE)
 {
-	EObject = g_EntityReg->Create(AbstractIndex::Infantry, true);
+
 	Create_ID();
 	Infantry.Add(this);
 
@@ -255,7 +255,7 @@ InfantryClass::InfantryClass(InfantryTypeClass const * type, HouseClass * house)
 		Locomotion->Link_To_Object(this);
 	}
 
-	PrimaryFacing.Set_ROT(127);
+	g_EntityReg->Require<FacingComponent>(EObject)->PrimaryFacing.Set_ROT(127);
 	TargetTracker.Add_Index(Fetch_ID(), this);
 }
 
@@ -571,7 +571,9 @@ int InfantryClass::Shape_Number(void) const
 	**	The infantry shape is always modulo the number of animation frames
 	**	of the action stage that the infantry is doing.
 	*/
-	int shapenum = Fetch_Stage() % std::max(Class->DoControls[doit].Count, 1);
+	auto[pFacing, pStage] = g_EntityReg->Require_Many<FacingComponent, StageClass>(EObject);
+
+	int shapenum = pStage.Fetch_Stage() % std::max(Class->DoControls[doit].Count, 1);
 
 	if (Is_JumpJet() && TarCom != NULL) {
 
@@ -590,7 +592,7 @@ int InfantryClass::Shape_Number(void) const
 		**	by the facing accordingly.
 		*/
 		if (Class->DoControls[doit].Jump > 0) {
-			shapenum += HumanShape[DirType(PrimaryFacing.Current()).As_Dir32()] * Class->DoControls[doit].Jump;
+			shapenum += HumanShape[DirType(pFacing.PrimaryFacing.Current()).As_Dir32()] * Class->DoControls[doit].Jump;
 		}
 	}
 
@@ -898,11 +900,13 @@ void InfantryClass::Per_Cell_Process(PCPType why)
 			if (techno->Tag) {
 				techno->Tag->Spring(TEVENT_PLAYER_ENTERED, this);
 			}
+			auto pCargo = g_EntityReg->Require<CargoClass>(techno->EObject);
+
 			if (techno->RTTI == RTTI_BUILDING) {
 				if (techno == Get_Cell_Ptr()->Cell_Building() && Transmit_Message(RADIO_IM_IN) == RADIO_ROGER) {
 					Limbo();
 					Transmit_Message(RADIO_HELLO, techno);
-					techno->Cargo.Attach(this);
+					pCargo->Attach(this);
 					NavCom = NULL;
 					BEnd(BENCH_PCP);
 					return;
@@ -916,7 +920,7 @@ void InfantryClass::Per_Cell_Process(PCPType why)
 						// bridge is destroyed when it walks or drives into its next cell.
 						Flags.Set<false>(ObjectFlags::IsOnBridge);
 						Limbo();
-						techno->Cargo.Attach(this);
+						pCargo->Attach(this);
 						Sound_Effect(techno->TClass->EnterTransportSound, techno->PositionCoord);
 						Hidden();
 					} else {
@@ -964,7 +968,7 @@ void InfantryClass::Per_Cell_Process(PCPType why)
 					Explosion_Damage(PositionCoord, Rule->BridgeStrength, this, Rule->C4Warhead);
 
 					Stop_Driver();
-					Scatter(Adjacent_Cell(PositionCoord, (FacingType)PrimaryFacing.Current().As_Dir8()), true, true);
+					Scatter(Adjacent_Cell(PositionCoord, (FacingType)g_EntityReg->Require<FacingComponent>(EObject)->PrimaryFacing.Current().As_Dir8()), true, true);
 					Assign_Mission(MISSION_MOVE);
 
 					if (NavCom == NULL || Map[NavCom->Center_Coord()].Land_Type() == LAND_WATER) {
@@ -1472,7 +1476,9 @@ void InfantryClass::AI(void)
 	**	Special hack to make sure that if this infantry is in firing animation, but the
 	**	stage class isn't set, then abort the firing flag.
 	*/
-	if (IsFiring && Fetch_Rate() == 0) {
+	auto pStage = g_EntityReg->Require<StageClass>(EObject);
+
+	if (IsFiring && pStage->Fetch_Rate() == 0) {
 		IsFiring = false;
 		Do_Action(DO_STAND_READY);
 	}
@@ -1810,7 +1816,7 @@ MoveType InfantryClass::Can_Enter_Cell(CellClass const * cellptr, FacingType dir
 					**	call.
 					*/
 					TechnoClass *tech = Dynamic_Cast<TechnoClass *>(obj);
-					if (tech == NULL || tech->Cloak != CLOAKED) {
+					if (tech == NULL || g_EntityReg->Require<CloakComponent>(tech->EObject)->Cloak != CLOAKED) {
 
 						RTTIType rtti = obj->RTTI;
 
@@ -2108,6 +2114,8 @@ bool InfantryClass::Random_Animate(void)
 			return(true);
 		}
 
+		auto pFacing = g_EntityReg->Require<FacingComponent>(EObject);
+
 		switch (Random_Pick(0, 10)) {
 			case 0:
 				break;
@@ -2119,14 +2127,14 @@ bool InfantryClass::Random_Animate(void)
 				break;
 
 			case 6:
-				PrimaryFacing.Set(Facing_Dir(Random_Pick(FACING_N, FACING_NW)));
+				pFacing->PrimaryFacing.Set(Facing_Dir(Random_Pick(FACING_N, FACING_NW)));
 				break;
 
 			case 1:
 			case 2:
 			case 7:
 				Do_Action(DO_IDLE2);
-				PrimaryFacing.Set(Facing_Dir(Random_Pick(FACING_N, FACING_NW)));
+				pFacing->PrimaryFacing.Set(Facing_Dir(Random_Pick(FACING_N, FACING_NW)));
 				if (!Flags.Has(ObjectFlags::IsSelected) && IsOwnedByPlayer && Class->VoiceComment.Count() > 0 && Sim_Random_Pick(0, 2) == 0) {
 					Sound_Effect((VocType)Class->VoiceComment[0], PositionCoord);
 				}
@@ -2136,7 +2144,7 @@ bool InfantryClass::Random_Animate(void)
 			**	On occasion, civilian types will wander about.
 			*/
 			case 8:
-				PrimaryFacing.Set(Facing_Dir(Random_Pick(FACING_N, FACING_NW)));
+				pFacing->PrimaryFacing.Set(Facing_Dir(Random_Pick(FACING_N, FACING_NW)));
 				if (!House->Is_Human_Player() && Class->IsFraidyCat) {
 					Scatter(COORD_NONE, true);
 				}
@@ -2144,7 +2152,7 @@ bool InfantryClass::Random_Animate(void)
 
 			case 9:
 			case 10:
-				PrimaryFacing.Set(Facing_Dir(Random_Pick(FACING_N, FACING_NW)));
+				pFacing->PrimaryFacing.Set(Facing_Dir(Random_Pick(FACING_N, FACING_NW)));
 				break;
 
 		}
@@ -2222,7 +2230,7 @@ void InfantryClass::Scatter(Coord const & threat, bool forced, bool nokidding)
 			if (coord != Point2D(CELL_LEPTON_W / 2, CELL_LEPTON_H / 2)) {
 				toface = ::Direction(Point2D(CELL_LEPTON_W / 2, CELL_LEPTON_H / 2), coord).As_Dir8();
 			} else {
-				toface = PrimaryFacing.Current().As_Dir8();
+				toface = g_EntityReg->Require<FacingComponent>(EObject)->PrimaryFacing.Current().As_Dir8();
 			}
 			toface = (FacingType)(toface + FacingType(Random_Pick(FACING_FIRST, FACING_180) - FACING_90));
 			Cell nearbyloc = Map.Nearby_Location(Destination_Coord().As_Cell(), Class->Speed, -1, MZONE_NORMAL, Flags.Has(ObjectFlags::IsOnBridge), Point2D(1, 1), false, true);
@@ -2302,15 +2310,17 @@ bool InfantryClass::Do_Action(DoType todo, bool force, bool randomize)
 
 	if (todo != Doing && (Doing == DO_NOTHING || force || MasterDoControls[Doing].Interrupt)) {
 		Doing = todo;
+		auto pStage = g_EntityReg->Require<StageClass>(EObject);
+
 		if (todo == DO_IDLE1 || todo == DO_IDLE2) {
-			Set_Rate(Options.Normalize_Delay(MasterDoControls[Doing].Rate));
+			pStage->Set_Rate(Options.Normalize_Delay(MasterDoControls[Doing].Rate));
 		} else {
-			Set_Rate(MasterDoControls[Doing].Rate);
+			pStage->Set_Rate(MasterDoControls[Doing].Rate);
 		}
 		if (randomize) {
-			Set_Stage(Random_Pick(0,std::max((int)Class->DoControls[todo].Count, 1) - 1));
+			pStage->Set_Stage(Random_Pick(0, std::max((int)Class->DoControls[todo].Count, 1) - 1));
 		} else {
-			Set_Stage(0);
+			pStage->Set_Stage(0);
 		}
 
 		auto str = g_EntityReg->Get<HealthComponent>(EObject);
@@ -2371,7 +2381,7 @@ bool InfantryClass::Stop_Driver(void)
 		Do_Action(DO_STAND_READY);
 	}
 
-	if (Can_Enter_Cell(&Map[(Coord const &)PositionCoord], PrimaryFacing.Current().As_Dir8(), Get_Cell_Height()) == MOVE_OK) {
+	if (Can_Enter_Cell(&Map[(Coord const &)PositionCoord], g_EntityReg->Require<FacingComponent>(EObject)->PrimaryFacing.Current().As_Dir8(), Get_Cell_Height()) == MOVE_OK) {
 		IsZoneCheat = false;
 	} else {
 		IsZoneCheat = true;
@@ -3213,7 +3223,7 @@ void InfantryClass::Read_INI(CCINIClass const & ini)
 
 					validation = strtok(NULL, ",");
 					if (validation) {
-						infantry->Veterancy.From_Integer(atoi(validation));
+						g_EntityReg->Require<VeterancyClass>(infantry->EObject)->From_Integer(atoi(validation));
 					}
 
 					validation = strtok(NULL, ",");
@@ -3299,6 +3309,8 @@ void InfantryClass::Write_INI(CCINIClass & ini)
 			char	buf[128];
 
 			sprintf(uname, "%d", index);
+			auto [pFacing, pVet] = g_EntityReg->Require_Many<FacingComponent, VeterancyClass>(infantry->EObject);
+
 			sprintf(buf, "%s,%s,%d,%d,%d,%d,%s,%d,%s,%d,%d,%d,%d,%d",
 					(char const *)infantry->House->Class->IniName,
 					(char const *)infantry->Class->IniName,
@@ -3307,10 +3319,8 @@ void InfantryClass::Write_INI(CCINIClass & ini)
 					infantry->PositionCell.Y,
 					CellClass::Spot_Index(infantry->PositionCoord),
 					MissionClass::Mission_Name((infantry->Mission == MISSION_NONE) ?
-						infantry->MissionQueue : infantry->Mission),
-					infantry->PrimaryFacing.Current().As_Dir256(),
-					infantry->Tag != NULL ? (char const *)infantry->Tag->Class->IniName : "None",
-					infantry->Veterancy.To_Integer(),
+						infantry->MissionQueue : infantry->Mission), pFacing.PrimaryFacing.Current().As_Dir256(),
+					infantry->Tag != NULL ? (char const *)infantry->Tag->Class->IniName : "None", pVet.To_Integer(),
 					infantry->Group,
 					infantry->Flags.Has(ObjectFlags::IsOnBridge),
 					infantry->IsTeamRecruitable,
@@ -3559,7 +3569,7 @@ void InfantryClass::Firing_AI(void)
 					}
 
 					IsFiring = true;
-					PrimaryFacing.Set(Direction(TarCom));
+					g_EntityReg->Require<FacingComponent>(EObject)->PrimaryFacing.Set(Direction(TarCom));
 
 					/*
 					**	If the target is in range, and the NavCom is the same, then just
@@ -3583,7 +3593,7 @@ void InfantryClass::Firing_AI(void)
 		int firestage = Class->FireLaunch;
 		if (IsProne) firestage = Class->ProneLaunch;
 
-		if (IsFiring && Fetch_Stage() == firestage) {
+		if (IsFiring && g_EntityReg->Require<StageClass>(EObject)->Fetch_Stage() == firestage) {
 
 			primary = What_Weapon_Should_I_Use(TarCom);
 			if (Can_Fire(TarCom, primary) == FIRE_OK) {
@@ -3629,12 +3639,14 @@ void InfantryClass::Firing_AI(void)
  *=============================================================================================*/
 void InfantryClass::Doing_AI(void)
 {
-	if (Doing == DO_NOTHING || Fetch_Stage() >= Class->DoControls[Doing].Count) {
+	auto [pFacing , pStage] = g_EntityReg->Require_Many<FacingComponent,StageClass>(EObject);
+
+	if (Doing == DO_NOTHING || pStage.Fetch_Stage() >= Class->DoControls[Doing].Count) {
 		switch (Doing) {
 			default:
 				if (ProneStruggleTimer == 0) {
 					if (Doing != DO_NOTHING && Class->DoControls[Doing].Facing != FACING_NONE) {
-						PrimaryFacing.Set(Class->DoControls[Doing].Facing);
+						pFacing.PrimaryFacing.Set(Class->DoControls[Doing].Facing);
 					}
 
 					if (Locomotion->Is_Moving() && Speed > 0.1) {
@@ -3664,7 +3676,7 @@ void InfantryClass::Doing_AI(void)
 			case DO_EXPLOSION2_DEATH:
 			case DO_GRENADE_DEATH:
 			case DO_FIRE_DEATH:
-				if (Fetch_Stage() >= Class->DoControls[Doing].Count) {
+				if (pStage.Fetch_Stage() >= Class->DoControls[Doing].Count) {
 					if (!Class->IsDoggie) {
 						new AnimClass(Rule->DeadBodies.Pick(Scen->RandomNumber), Center_Coord());
 					}
@@ -4321,12 +4333,20 @@ bool InfantryClass::Is_Renovator(void) const
 /// <returns>The delay in game frames before this mission should be processed again.</returns>
 int InfantryClass::Do_MISSION_GUARD(void)
 {
-	if (!IsProne && TarCom == NULL && NavCom == NULL && !PrimaryFacing.Is_Rotating() && Class->IsDoggie && Get_Cell_Ptr()->Land_Type() == LAND_TIBERIUM) {
-		if (PrimaryFacing.Current().As_Dir8() != FACING_E) {
-			DirType dir(DIR_E);
-			Locomotion->Do_Turn(dir);
-		} else {
-			Do_Action(DO_LIE_DOWN);
+	const bool isDog = Class->IsDoggie;
+
+	if (isDog) {
+		if (IsProne || !TarCom || !NavCom) return (BASECLASS::Do_MISSION_GUARD()); else {
+			auto pFacing = g_EntityReg->Require<FacingComponent>(EObject);
+
+			if (!pFacing->PrimaryFacing.Is_Rotating() && Get_Cell_Ptr()->Land_Type() == LAND_TIBERIUM) {
+				if (pFacing->PrimaryFacing.Current().As_Dir8() != FACING_E) {
+					DirType dir(DIR_E);
+					Locomotion->Do_Turn(dir);
+				} else {
+					Do_Action(DO_LIE_DOWN);
+				}
+			}
 		}
 	}
 

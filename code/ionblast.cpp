@@ -139,8 +139,9 @@ void IonBlastClass::AI(void)
 			FootClass * occupier = (FootClass *)Map[center + Cell(x_offset, y_offset)].Cell_Occupier();
 
 			while (occupier != NULL) {
+				auto [pPosMManipulation, pFacing] = g_EntityReg->Get_Many<PositionManipulatorComponent, FacingComponent>(occupier->EObject);
 
-				if (dynamic_cast<InfantryClass *>((ObjectClass *)occupier) != NULL || dynamic_cast<UnitClass *>((ObjectClass *)occupier) != NULL) {
+				if (pPosMManipulation) {
 
 					Point2D occupier_point;
 					TacticalMap->Coord_To_Pixel(occupier->Get_Coord(), occupier_point);
@@ -205,8 +206,7 @@ void IonBlastClass::AI(void)
 						}
 
 						if (occupier->Techno_Type_Class()->Voxel.VoxLib != NULL
-							&& !occupier->Techno_Type_Class()->Voxel.VoxLib->Load_Failed()
-							&& *displacement >= 0) {
+							&& !occupier->Techno_Type_Class()->Voxel.VoxLib->Load_Failed()) {
 
 							/*
 							 * Rock the voxel unit away from the blast: build the vector
@@ -221,7 +221,7 @@ void IonBlastClass::AI(void)
 							Vector3 to_blast((float)(blast_coord.X - occupier_coord.X), (float)(occupier_coord.Y - blast_coord.Y), (float)(blast_coord.Z - occupier_coord.Z));
 							Vector3 flat = to_blast;
 
-							double facing_rad = occupier->PrimaryFacing.Current().As_Radian();
+							double facing_rad = pFacing->PrimaryFacing.Current().As_Radian();
 							float facing_sin = (float)DetMath::sin(facing_rad);
 							float facing_cos = (float)DetMath::cos(facing_rad);
 
@@ -256,8 +256,8 @@ void IonBlastClass::AI(void)
 								double phase_cos = DetMath::cos((blast_dist - (double)Lifetime * WavePhaseSpeed + 38.0) * WaveFrequency);
 								double slope = ((phase_cos * WaveFrequency * WaveAmplitudeFalloff * 3.5) * decay - height) / (decay * decay);
 
-								occupier->AngleRotatedSideways = (float)(sideways * slope * WaveRockScale);
-								occupier->AngleRotatedForwards = (float)(-(forwards * slope * WaveRockScale));
+								pPosMManipulation->AngleRotatedSideways = (float)(sideways * slope * WaveRockScale);
+								pPosMManipulation->AngleRotatedForwards = (float)(-(forwards * slope * WaveRockScale));
 							}
 						}
 					}

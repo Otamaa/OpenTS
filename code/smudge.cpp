@@ -80,7 +80,7 @@ char const * const SmudgeClass::INI_NAME = "Smudge";
  *   09/01/1994 JLB : Created.                                                                 *
  *=============================================================================================*/
 SmudgeClass::SmudgeClass(SmudgeTypeClass const * type, Coord const & pos, HousesType house) :
-	BASECLASS(),
+	BASECLASS(AbstractIndex::Smudge),
 	Class((SmudgeTypeClass *)type)
 {
 	Create_ID();

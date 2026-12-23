@@ -3340,7 +3340,7 @@ void CellClass::Incoming(Coord const & threat, bool forced, bool nokidding, bool
 	if (!nokidding) {
 		while (object != NULL) {
 			techno = Dynamic_Cast<TechnoClass *>(object);
-			if (techno != NULL && techno->Veterancy.Is_Elite()) {
+			if (techno != NULL && g_EntityReg->Require<VeterancyClass>(techno->EObject)->Is_Elite()) {
 				elite = true;
 				break;
 			}
@@ -3535,6 +3535,8 @@ bool CellClass::Goodie_Check(FootClass * object)
 			total_shares += Rule->CratePowerups[index].Shares;
 		}
 
+		auto [pStat, pVet] = g_EntityReg->Require_Many<CrateMultiplierComponent, VeterancyClass>(object->EObject);
+
 		/*
 		**	Pick a random crate powerup according to the shares allotted to each powerup.
 		**	In solo play, the bonus item is dependant upon the rules control.
@@ -3581,6 +3583,7 @@ bool CellClass::Goodie_Check(FootClass * object)
 				force_mcv = true;
 			}
 
+
 			/*
 			**	Depending on what was picked, there might be an alternate goodie if the selected
 			**	goodie would have no effect.
@@ -3599,15 +3602,15 @@ bool CellClass::Goodie_Check(FootClass * object)
 					break;
 
 				case CRATE_ARMOR:
-					if (!Rule->IsArmorCrateStacking && object->ArmorBias != 1) powerup = CRATE_MONEY;
+					if (!Rule->IsArmorCrateStacking && pStat.ArmorBias != 1.0) powerup = CRATE_MONEY;
 					break;
 
 				case CRATE_SPEED:
-					if (object->SpeedBias != 1 || object->RTTI == RTTI_AIRCRAFT) powerup = CRATE_MONEY;
+					if (pStat.SpeedBias != 1 || object->RTTI == RTTI_AIRCRAFT) powerup = CRATE_MONEY;
 					break;
 
 				case CRATE_FIREPOWER:
-					if ((!Rule->IsFirepowerCrateStacking && object->FirepowerBias != 1) || !object->Is_Weapon_Equipped()) powerup = CRATE_MONEY;
+					if ((!Rule->IsFirepowerCrateStacking && pStat.FirepowerBias != 1.0) || !object->Is_Weapon_Equipped()) powerup = CRATE_MONEY;
 					break;
 
 				case CRATE_REVEAL:
@@ -3919,10 +3922,9 @@ crate_money:
 					if (obj != NULL && obj->Flags.Has(ObjectFlags::IsDown) && obj->Is_Techno() &&
 						((TechnoClass *)obj)->TClass->IsTrainable && Distance(Cell_Coord(), obj->Center_Coord()) < Rule->CrateRadius) {
 						for (int count = 0; count < data; count++) {
-							VeterancyClass * vet = &((TechnoClass *)obj)->Veterancy;
-							if (vet->Is_Veteran()) vet->Set_Elite();
-							if (vet->Is_Rookie()) vet->Set_Veteran();
-							if (vet->Is_Dumbass()) vet->Set_Rookie();
+							if (pVet.Is_Veteran()) pVet.Set_Elite();
+							if (pVet.Is_Rookie()) pVet.Set_Veteran();
+							if (pVet.Is_Dumbass()) pVet.Set_Rookie();
 						}
 					}
 				}
@@ -3968,14 +3970,12 @@ crate_money:
 				for (index = 0; index < DisplayClass::Layer[LAYER_GROUND].Count(); index++) {
 					ObjectClass * obj = DisplayClass::Layer[LAYER_GROUND][index];
 
-					if (obj != NULL && obj->Is_Techno() && Distance(Cell_Coord(), obj->Center_Coord()) < Rule->CrateRadius && (Rule->IsArmorCrateStacking || ((TechnoClass *)obj)->ArmorBias == 1)) {
-						double val = Rule->IsArmorCrateStackingAdditive
-							? ((TechnoClass *)obj)->ArmorBias + data
-							: ((TechnoClass *)obj)->ArmorBias * data;
+					if (obj != NULL && obj->Is_Techno() && Distance(Cell_Coord(), obj->Center_Coord()) < Rule->CrateRadius && (Rule->IsArmorCrateStacking || pStat.ArmorBias == 1.0)) {
+						double val = Rule->IsArmorCrateStackingAdditive ? pStat.ArmorBias + data : pStat.ArmorBias * data;
 						if (Rule->IsArmorCrateStackingAdditive && (!std::isfinite(val) || val <= 0)) {
 							continue;
 						}
-						((TechnoClass *)obj)->ArmorBias = val;
+						pStat.ArmorBias = val;
 						if (obj->Owner_HouseClass()->Is_Player_Control()) tospeak = true;
 					}
 				}
@@ -3987,9 +3987,9 @@ crate_money:
 				for (index = 0; index < DisplayClass::Layer[LAYER_GROUND].Count(); index++) {
 					ObjectClass * obj = DisplayClass::Layer[LAYER_GROUND][index];
 
-					if (obj && obj->Is_Foot() && Distance(Cell_Coord(), obj->Center_Coord()) < Rule->CrateRadius && ((FootClass *)obj)->SpeedBias == 1 && obj->RTTI != RTTI_AIRCRAFT) {
-						double val = ((FootClass *)obj)->SpeedBias * data;
-						((FootClass *)obj)->SpeedBias = val;
+					if (obj && obj->Is_Foot() && Distance(Cell_Coord(), obj->Center_Coord()) < Rule->CrateRadius && pStat.SpeedBias == 1.0 && obj->RTTI != RTTI_AIRCRAFT) {
+						double val = pStat.SpeedBias * data;
+						pStat.SpeedBias = val;
 						if (((FootClass *)obj)->IsOwnedByPlayer) tospeak = true;
 					}
 				}
@@ -4001,15 +4001,13 @@ crate_money:
 				for (index = 0; index < DisplayClass::Layer[LAYER_GROUND].Count(); index++) {
 					ObjectClass * obj = DisplayClass::Layer[LAYER_GROUND][index];
 
-					if (obj && obj->Is_Techno() && Distance(Cell_Coord(), obj->Center_Coord()) < Rule->CrateRadius && (Rule->IsFirepowerCrateStacking || ((TechnoClass *)obj)->FirepowerBias == 1)) {
+					if (obj && obj->Is_Techno() && Distance(Cell_Coord(), obj->Center_Coord()) < Rule->CrateRadius && (Rule->IsFirepowerCrateStacking || pStat.FirepowerBias == 1)) {
 
-						double val = Rule->IsFirepowerCrateStackingAdditive
-							? ((TechnoClass *)obj)->FirepowerBias + data
-							: ((TechnoClass *)obj)->FirepowerBias * data;
+						double val = Rule->IsFirepowerCrateStackingAdditive ? pStat.FirepowerBias + data : pStat.FirepowerBias * data;
 						if (Rule->IsFirepowerCrateStackingAdditive && (!std::isfinite(val) || val <= 0)) {
 							continue;
 						}
-						((TechnoClass *)obj)->FirepowerBias = val;
+						pStat.FirepowerBias = val;
 						if (obj->Owner_HouseClass()->Is_Player_Control()) tospeak = true;
 					}
 				}

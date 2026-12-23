@@ -79,8 +79,8 @@ class RadioClass : public MissionClass
 		/*---------------------------------------------------------------------
 		**	Constructors, Destructors, and overloaded operators.
 		*/
-		RadioClass(void);
-		virtual ~RadioClass(void) override {/*Radio=0;*/};
+		RadioClass(AbstractIndex absid);
+		virtual ~RadioClass(void) override = default;
 
 
 		virtual void Serialize(SaveStreamClass & stream) override;

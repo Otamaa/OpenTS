@@ -175,6 +175,26 @@ class AircraftClass : public FootClass
 	public:
 
 		/*
+		**	This timer controls when the aircraft will reveal the terrain around itself.
+		**	When this timer expires and this aircraft has a sight range, then the
+		**	look around process will occur.
+		*/
+		CDTimerClass<FrameTimerClass> SightTimer;
+
+		/*
+		**	Most attack aircraft can make several attack runs. This value contains the
+		**	number of attack runs the aircraft has left. When this value reaches
+		**	zero then the aircraft is technically out of ammo.
+		*/
+		int AttacksRemaining;
+
+		/*
+		 * If the aircraft is at a good point to change orders, then this
+		 * flag will be set to true.
+		 */
+		bool IsReadyToCommence;
+
+				/*
 		 * If this aircraft has fired during its current attack run, then this flag will be
 		 * true. The ammunition is deducted when the run ends rather than at each shot, so a
 		 * strafing pass costs one round however many shots it fires.
@@ -196,25 +216,6 @@ class AircraftClass : public FootClass
 		bool IsLockedStraight;
 
 	private:
-		/*
-		**	This timer controls when the aircraft will reveal the terrain around itself.
-		**	When this timer expires and this aircraft has a sight range, then the
-		**	look around process will occur.
-		*/
-		CDTimerClass<FrameTimerClass> SightTimer;
-
-		/*
-		**	Most attack aircraft can make several attack runs. This value contains the
-		**	number of attack runs the aircraft has left. When this value reaches
-		**	zero then the aircraft is technically out of ammo.
-		*/
-		int AttacksRemaining;
-
-		/*
-		 * If the aircraft is at a good point to change orders, then this
-		 * flag will be set to true.
-		 */
-		bool IsReadyToCommence;
 
 		int Do_MISSION_MOVE_Carryall(void);
 		int Do_MISSION_MOVE_Normal(void);

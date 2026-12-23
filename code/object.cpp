@@ -155,7 +155,7 @@
  * HISTORY:                                                                                    *
  *   09/24/1994 JLB : Created.                                                                 *
  *=============================================================================================*/
-ObjectClass::ObjectClass(void) :
+ObjectClass::ObjectClass(AbstractIndex absid) :
 	BASECLASS(),
  	Riser(COORD_NONE),
 	Position(COORD_NONE),
@@ -165,6 +165,8 @@ ObjectClass::ObjectClass(void) :
 	Flags()
 	
 {
+	EObject = g_EntityReg->Create(absid, true);
+
 	Flags.Set<true>(ObjectFlags::IsInLimbo);
 	Flags.Set<true>(ObjectFlags::IsActive);
 

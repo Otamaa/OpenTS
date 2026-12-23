@@ -1827,8 +1827,10 @@ void HouseClass::Harvested(int tiberium, TiberiumType slot, [[maybe_unused]] Inc
 			BuildingClass * b = Buildings[index];
 			if (b && b->Flags.Has(ObjectFlags::IsDown) && b->House == this) {
 				if (b->Class->Capacity > 0) {
-					while (tiberium > 0 && b->Class->Capacity > b->Storage.Get_Total_Amount()) {
-						b->Storage.Increase_Amount(1, slot);
+					auto storage = g_EntityReg->Require<StorageClass>(b->EObject);
+
+					while (tiberium > 0 && b->Class->Capacity > storage->Get_Total_Amount()) {
+						storage->Increase_Amount(1, slot);
 						Tiberium.Increase_Amount(1, slot);
 						tiberium--;
 					}
@@ -1905,13 +1907,15 @@ void HouseClass::Spend_Money(int money)
 			for (int index = 0; index < Buildings.Count(); index++) {
 				BuildingClass * b = Buildings[index];
 				if (b && b->House == this) {
-					while (b->Storage.Get_Total_Amount() > 0 && deficit > 0) {
-						int slot = b->Storage.First_Used_Slot();
+					auto storage = g_EntityReg->Require<StorageClass>(b->EObject);
+
+					while (storage->Get_Total_Amount() > 0 && deficit > 0) {
+						int slot = storage->First_Used_Slot();
 						while (true) {
-							if (b->Storage.Get_Amount(slot) <= 0) {
+							if (storage->Get_Amount(slot) <= 0) {
 								break;
 							}
-							int amount = b->Storage.Decrease_Amount(1, slot);
+							int amount = storage->Decrease_Amount(1, slot);
 							Tiberium.Decrease_Amount(amount, slot);
 							int value = amount * Tiberiums[slot]->CreditValue;
 							deficit -= value;
@@ -5749,8 +5753,12 @@ AbstractClass * HouseClass::Find_Juicy_Target(TechnoClass const * attacker) cons
 	for (int index = 0; index < Units.Count(); index++) {
 		UnitClass * unit = Units[index];
 
-		if (unit && !unit->Flags.Has(ObjectFlags::IsInLimbo)
-			&& !Is_Ally(unit) && unit->House->Which_Zone(unit) == ZONE_NONE && unit->HeightAGL >= -20 && unit->Cloak != CLOAKED && !attacker->May_Never_Hit(unit)) {
+		if (unit
+			&& !unit->Flags.Has(ObjectFlags::IsInLimbo)
+			&& !Is_Ally(unit)
+			&& unit->House->Which_Zone(unit) == ZONE_NONE
+			&& unit->HeightAGL >= -20 && g_EntityReg->Require<CloakComponent>(unit->EObject)->Cloak != CLOAKED
+			&& !attacker->May_Never_Hit(unit)) {
 			int val = coord.Distance_To(unit->Center_Coord());
 
 			if (unit->Anti_Air()) val *= 2;
@@ -6589,8 +6597,9 @@ void HouseClass::Tracking_Active_Remove(TechnoClass * techno, bool bycapture)
 
 				RecalcPower = true;
 				Capacity -= bptr->Class->Capacity;
+				auto storage = g_EntityReg->Require<StorageClass>(techno->EObject);
+
 				if (bycapture) {
-					StorageClass *storage = &bptr->Storage;
 					int i = storage->First_Used_Slot();
 					while (i != -1) {
 						int amount = storage->Decrease_Amount(0x7FFFFFFF, i);
@@ -6598,7 +6607,7 @@ void HouseClass::Tracking_Active_Remove(TechnoClass * techno, bool bycapture)
 						i = storage->First_Used_Slot();
 					}
 				} else {
-					Tiberium -= bptr->Storage;
+					Tiberium -= *storage;
 				}
 			}
 			break;
@@ -6640,7 +6649,7 @@ void HouseClass::Tracking_Active_Add(TechnoClass * techno, bool bycapture)
 			if (bptr != NULL) {
 				Adjust_Drain(bptr->Power_Drain());
 				Capacity += bptr->Class->Capacity;
-				Tiberium += techno->Storage;
+				Tiberium += *g_EntityReg->Require<StorageClass>(techno->EObject);
 			}
 			break;
 
@@ -9078,7 +9087,8 @@ void HouseClass::AI_Ion_Cannon(SuperClass * super)
 			}
 		}
 
-		if (techno->Cloak == CLOAKED || techno->RTTI == RTTI_BUILDING && ((BuildingClass*)techno)->TranslucencyLevel == 15) {
+		if (g_EntityReg->Require<CloakComponent>(techno->EObject)->Cloak == CLOAKED
+			|| techno->RTTI == RTTI_BUILDING && ((BuildingClass *)techno)->TranslucencyLevel == 15) {
 			value = Random_Pick(0, best + 10);
 		}
 

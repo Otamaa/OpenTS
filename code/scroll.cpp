@@ -216,7 +216,7 @@ bool ScrollClass::Resolve_Point(Point2D const & point, Cell & cell, Coord & coor
 
 				// DisplayClass::Mouse_Left_Release refuses to handle clicks on VISUAL_HIDDEN technos.
 				// This is used to make cloaked allied objects unclickable in campaigns.
-				if (!techno->IsOwnedByPlayer && ((techno->Cloak == CLOAKED && (!PlayerPtr->Is_Ally(techno) || techno->Visual_Character() == VISUAL_HIDDEN) && !techno->Is_Sensed_By_Player()) || techno->TClass->IsInvisible)) {
+				if (!techno->IsOwnedByPlayer && ((g_EntityReg->Require<CloakComponent>(techno->EObject)->Cloak == CLOAKED && (!PlayerPtr->Is_Ally(techno) || techno->Visual_Character() == VISUAL_HIDDEN) && !techno->Is_Sensed_By_Player()) || techno->TClass->IsInvisible)) {
 					object = NULL;
 				}
 			}
@@ -267,7 +267,7 @@ ActionType ScrollClass::What_Action(Cell const & cell, ObjectClass * object, boo
 		TechnoClass const * techno = Dynamic_Cast<TechnoClass const *>((AbstractClass const *)object);
 
 		// Special case check to ignore cloaked object if not owned by the player or allied with them.
-		if (techno != NULL && !techno->IsOwnedByPlayer && ((techno->Cloak == CLOAKED && !PlayerPtr->Is_Ally(techno) && !techno->Is_Sensed_By_Player()) || techno->TClass->IsInvisible)) {
+		if (techno != NULL && !techno->IsOwnedByPlayer && ((g_EntityReg->Require<CloakComponent>(techno->EObject)->Cloak == CLOAKED && !PlayerPtr->Is_Ally(techno) && !techno->Is_Sensed_By_Player()) || techno->TClass->IsInvisible)) {
 			visible = false;
 		}
 

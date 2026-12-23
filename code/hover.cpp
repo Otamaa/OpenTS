@@ -145,10 +145,13 @@ Matrix3D HoverLocomotionClass::Draw_Matrix(int *key)
 	if (!Is_Powered()) {
 		int ramp = Map[(Coord const &)(LinkedTo->PositionCoord)].Ramp;
 		Matrix3D mtx = Get_Slope_Matrix(ramp);
-		mtx.Rotate_Z(LinkedTo->PrimaryFacing.Current().As_Radian32());
+		auto pFacing = g_EntityReg->Require<FacingComponent>(LinkedTo->EObject);
+		const auto& cur = pFacing->PrimaryFacing.Current();
+
+		mtx.Rotate_Z(cur.As_Radian32());
 		if (key != NULL && *key != -1) {
 			*key = 32 * (ramp + (*key << 6));
-			*key |= LinkedTo->PrimaryFacing.Current().As_Dir32();
+			*key |= cur.As_Dir32();
 		}
 		return(mtx);
 	}
@@ -251,8 +254,9 @@ bool HoverLocomotionClass::Process(void)
 
 	if (WasShoved) {
 		if (Is_Powered()) {
-			DirType dir = LinkedTo->PrimaryFacing.Current();
-			LinkedTo->PrimaryFacing.Set(dir + Dir256(ShoveAccum));
+			auto pFacing = g_EntityReg->Require<FacingComponent>(LinkedTo->EObject);
+			DirType dir = pFacing->PrimaryFacing.Current();
+			pFacing->PrimaryFacing.Set(dir + Dir256(ShoveAccum));
 			int delta = abs(ShoveAccum);
 			if (delta >= 1) {
 				delta = 1;
@@ -654,7 +658,7 @@ void HoverLocomotionClass::Motion_AI(void)
 				coord = Adjacent_Cell(coord, LinkedTo->Path[0]);
 			}
 			DirType dir = Direction(LinkedTo->Center_Coord(), coord);
-			LinkedTo->PrimaryFacing.Set_Desired(dir);
+			g_EntityReg->Require<FacingComponent>(LinkedTo->EObject)->PrimaryFacing.Set_Desired(dir);
 		}
 		return;
 	}
@@ -693,7 +697,7 @@ void HoverLocomotionClass::Do_Turn(DirType coord)
 
 	DirType dir = coord;
 
-	LinkedTo->PrimaryFacing.Set_Desired(dir);
+	g_EntityReg->Require<FacingComponent>(LinkedTo->EObject)->PrimaryFacing.Set_Desired(dir);
 }
 
 

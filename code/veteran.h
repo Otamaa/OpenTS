@@ -56,14 +56,17 @@ class VeterancyClass
 		using PromotedCallback = std::function<void(bool quiet)>;
 
 		/*
-		**	Constructors, Destructors, and overloaded operators.
+		//**	Constructors, Destructors, and overloaded operators.
 		*/
-		explicit VeterancyClass(PromotedCallback callback);
-		~VeterancyClass(void);
+		VeterancyClass(PromotedCallback callback);
+		~VeterancyClass(void) = default;
 
 		// A copy would keep the callback bound to the original object; use Set_Experience instead.
 		VeterancyClass(const VeterancyClass &) = delete;
 		VeterancyClass & operator=(const VeterancyClass &) = delete;
+
+		VeterancyClass(VeterancyClass &&) = default;
+		VeterancyClass & operator=(VeterancyClass &&) = default;
 
 		void Made_A_Kill(int cost, int value);
 
@@ -107,6 +110,7 @@ class VeterancyClass
 		double Experience;
 
 		// Callback function for promotion events.
+		// TODO : remove this stupid dependency
 		PromotedCallback On_Unit_Promoted_Callback;		
 };
 

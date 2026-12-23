@@ -50,7 +50,7 @@ extern short SineTable[];
 /// <param name="source">The object the system is attached to, if any.</param>
 /// <param name="spawn_coord">The coordinate to aim at when no target object was given.</param>
 ParticleSystemClass::ParticleSystemClass(ParticleSystemTypeClass const * type, Coord const & coord, AbstractClass * target, AbstractClass * source, Coord const & spawn_coord) :
-	BASECLASS(),
+	BASECLASS(AbstractIndex::ParticleSystem),
 	Class((ParticleSystemTypeClass *)type),
 	CoordOffset(0, 0, 0),
 	SystemParticles(),
@@ -110,7 +110,7 @@ ParticleSystemClass::ParticleSystemClass(ParticleSystemTypeClass const * type, C
 /// to take its behavior from until one is assigned to it.
 /// </summary>
 ParticleSystemClass::ParticleSystemClass(void) :
-	BASECLASS(),
+	BASECLASS(AbstractIndex::ParticleSystem),
 	Class(NULL),
 	SystemParticles(),
 	SpawnCoord(COORD_NONE),
@@ -657,11 +657,13 @@ void ParticleSystemClass::Fire_AI(void)
 	TechnoClass *source = Dynamic_Cast<TechnoClass *>(Source);
 	if (source != NULL) {
 		if (source->Flags.Has(ObjectFlags::IsActive)) {
-			if (source->TarCom != NULL && source->PrimaryFacing.Is_Rotating()) {
+			auto pFacing = g_EntityReg->Require<FacingComponent>(source->EObject);
+
+			if (source->TarCom != NULL && pFacing->PrimaryFacing.Is_Rotating()) {
 				Coord cc = source->TarCom->Center_Coord();
 				Coord delta = cc - source->Get_Coord();
 				int dist = (int)std::sqrt((double)delta.X * (double)delta.X + (double)delta.Y * (double)delta.Y + (double)delta.Z * (double)delta.Z);
-				SpawnCoord = Move_Coord(source->Get_Coord(), source->PrimaryFacing.Current(), dist);
+				SpawnCoord = Move_Coord(source->Get_Coord(), pFacing->PrimaryFacing.Current(), dist);
 				Set_Coord(source->Fire_Coord(0));
 				reaimed = true;
 			}

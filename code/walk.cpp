@@ -174,7 +174,7 @@ void WalkLocomotionClass::Stop_Moving(void)
 /// <param name="dir">The direction the infantry should face.</param>
 void WalkLocomotionClass::Do_Turn(DirType dir)
 {
-	LinkedTo->PrimaryFacing.Set(dir);
+	g_EntityReg->Require<FacingComponent>(LinkedTo->EObject)->PrimaryFacing.Set(dir);
 }
 
 

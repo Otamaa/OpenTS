@@ -198,15 +198,15 @@ ResultType HealthComponent::Take_Damage(TerrainClass * pObject, HealthComponent 
  *   05/02/1994 JLB : Created.                                                                 *
  *=============================================================================================*/
 TerrainClass::TerrainClass(TerrainTypeClass const * type, Cell const & cell) :
-	BASECLASS(),
+	BASECLASS(AbstractIndex::Terrain),
 	Class((TerrainTypeClass *)type),
 	IsOnFire(false),
 	IsCrumbling(false),
 	RenderPixelPos(0,0)
 {
-	EObject = g_EntityReg->Create(AbstractIndex::Terrain, true);
 	Create_ID();
 	g_EntityReg->Add<HealthComponent>(EObject, Class->MaxStrength);
+	auto pStage = g_EntityReg->Add<StageClass>(EObject);
 
 	if (cell != CELL_NONE) {
 		if (!Unlimbo(Coord(cell))) {
@@ -214,7 +214,7 @@ TerrainClass::TerrainClass(TerrainTypeClass const * type, Cell const & cell) :
 		}
 	}
 
-	Set_Rate(0);	// turn off animation
+	pStage->Set_Rate(0); // turn off animation
 	Terrains.Add(this);
 	TargetTracker.Add_Index(Fetch_ID(), this);
 }
@@ -227,7 +227,7 @@ TerrainClass::TerrainClass(TerrainTypeClass const * type, Cell const & cell) :
 /// tracker, exactly as a normally constructed one would.
 /// </summary>
 TerrainClass::TerrainClass(void) :
-	BASECLASS(),
+	BASECLASS(AbstractIndex::Terrain),
 	Class(NULL),
 	IsOnFire(false),
 	IsCrumbling(false),
@@ -382,10 +382,12 @@ void TerrainClass::Draw_It(Point2D const & point, Rect const & cliprect) const
 		**	Determine the animation stage to render the terrain object. If it is crumbling, then
 		**	it will display the crumbling animation.
 		*/
+		auto pStage = g_EntityReg->Require<StageClass>(EObject);
+
 		if (Class->IsAnimated) {
-			shapenum = Fetch_Stage();
+			shapenum = pStage->Fetch_Stage();
 		} else if (IsCrumbling) {
-			shapenum = Fetch_Stage() + IsCrumbling;
+			shapenum = pStage->Fetch_Stage() + IsCrumbling;
 		} else {
 			if (g_EntityReg->Get<HealthComponent>(EObject)->Strength < 2) {
 				shapenum++;
@@ -451,7 +453,7 @@ void TerrainClass::Editor_Draw_It(Point2D const & point, Rect const & cliprect) 
 		**	it will display the crumbling animation.
 		*/
 		if (IsCrumbling) {
-			shapenum = Fetch_Stage() + IsCrumbling;
+			shapenum = g_EntityReg->Require<StageClass>(EObject)->Fetch_Stage() + IsCrumbling;
 		}
 
 		Point2D drawpoint = point;
@@ -606,32 +608,33 @@ void TerrainClass::Fire_Out(void)
 void TerrainClass::AI(void)
 {
 	BASECLASS::AI();
+	auto pStage = g_EntityReg->Require<StageClass>(EObject);
 
 	if (Class->IsAnimated) {
-		if (Fetch_Rate() == 0) {
+		if (pStage->Fetch_Rate() == 0) {
 			double r = (abs(Scen->RandomNumber()) % 1000000) / 1000000.0;
 			if (r < Class->AnimationProbability) {
-				Set_Stage(0);
-				Set_Rate(Class->AnimationRate);
+				pStage->Set_Stage(0);
+				pStage->Set_Rate(Class->AnimationRate);
 			}
 		}
 	}
 
-	if (StageClass::Graphic_Logic()) {
+	if (pStage->Graphic_Logic()) {
 		ShapeSet const * image = (ShapeSet const *)Class->Get_Image_Data();
 
 		/*
 		**	If the terrain object is in the process of crumbling, then when at the
 		**	last stage of the crumbling animation, delete the terrain object.
 		*/
-		if (IsCrumbling && (image == NULL || Fetch_Stage() == image->Get_Count() - 1)) {
+		if (IsCrumbling && (image == NULL || pStage->Fetch_Stage() == image->Get_Count() - 1)) {
 			Delete_Me();
 			return;
 		}
 
-		if (Class->IsTiberiumSpawn && Class->IsAnimated && image != NULL && Fetch_Stage() == image->Get_Count() / 2) {
-			Set_Stage(0);
-			Set_Rate(0);
+		if (Class->IsTiberiumSpawn && Class->IsAnimated && image != NULL && pStage->Fetch_Stage() == image->Get_Count() / 2) {
+			pStage->Set_Stage(0);
+			pStage->Set_Rate(0);
 			Map[Get_Coord()].Spread_Tiberium(true);
 		}
 	}
@@ -695,8 +698,10 @@ void TerrainClass::Start_To_Crumble(void)
 {
 	if (!IsCrumbling) {
 		IsCrumbling = true;
-		Set_Rate(2);
-		Set_Stage(0);
+		auto pStage = g_EntityReg->Require<StageClass>(EObject);
+
+		pStage->Set_Rate(2);
+		pStage->Set_Stage(0);
 	}
 }
 
@@ -918,7 +923,6 @@ void TerrainClass::Post_Load(void)
 void TerrainClass::Serialize(SaveStreamClass & stream)
 {
 	BASECLASS::Serialize(stream);
-	StageClass::Serialize(stream);
 
 	stream.Serialize(Class);
 	stream.Serialize(IsOnFire);
@@ -954,9 +958,11 @@ void TerrainClass::Compute_CRC(CRCEngine &crc) const
 	crc(IsOnFire);
 	crc(IsCrumbling);
 
-	crc(Fetch_Stage());
-	crc(Fetch_Rate());
-	crc(Fetch_Step());
+	const auto pStage = g_EntityReg->Require<StageClass>(EObject);
+
+	crc(pStage->Fetch_Stage());
+	crc(pStage->Fetch_Rate());
+	crc(pStage->Fetch_Step());
 }
 
 

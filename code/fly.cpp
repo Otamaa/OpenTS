@@ -120,7 +120,7 @@ FlyLocomotionClass::~FlyLocomotionClass(void)
 /// <returns>bool; Is the aircraft moving or trying to?</returns>
 bool FlyLocomotionClass::Is_Moving(void)
 {
-	return(IsMoving || LinkedTo->PitchAngle > 0);
+	return (IsMoving || g_EntityReg->Require<DropshipPositionComponent>(LinkedTo->EObject)->PitchAngle > 0);
 }
 
 
@@ -449,8 +449,10 @@ bool FlyLocomotionClass::Edge_Of_World_AI(void)
 			**	Check to see if there are any civilians aboard. If so, then flag the house
 			**	that the civilian evacuation trigger event has been fulfilled.
 			*/
-			while (LinkedTo->Cargo.Is_Something_Attached()) {
-				FootClass * obj = LinkedTo->Cargo.Detach_Object();
+			auto pCargo = g_EntityReg->Require<CargoClass>(LinkedTo->EObject);
+
+			while (pCargo->Is_Something_Attached()) {
+				FootClass * obj = pCargo->Detach_Object();
 
 				/*
 				**	Flag the owning house that civ evacuation has occurred.
@@ -502,6 +504,7 @@ void FlyLocomotionClass::Movement_AI(void)
 
 	Coord coord;
 	auto str = g_EntityReg->Get<HealthComponent>(LinkedTo->EObject);
+	auto pFacing = g_EntityReg->Require<FacingComponent>(LinkedTo->EObject);
 
 	if ((!Is_Powered() || str->Strength == 0) && LinkedTo->HeightAGL != 0) {
 		if (str->Strength == 0) {
@@ -558,8 +561,8 @@ void FlyLocomotionClass::Movement_AI(void)
 			}
 			DestinationCoord = coord;
 			DirType dir = Direction(LinkedTo->Center_Coord(), coord);
-			LinkedTo->PrimaryFacing.Set(dir);
-			LinkedTo->SecondaryFacing.Set(dir);
+			pFacing->PrimaryFacing.Set(dir);
+			pFacing->SecondaryFacing.Set(dir);
 		}
 
 		if (str->Strength > 0) {
@@ -585,7 +588,7 @@ void FlyLocomotionClass::Movement_AI(void)
 	LinkedTo->Mark(MARK_UP);
 
 	coord = LinkedTo->Get_Coord();
-	Physics(coord, LinkedTo->PrimaryFacing.Current());
+	Physics(coord, pFacing->PrimaryFacing.Current());
 
 	if (!Map.In_Radar(coord.As_Cell())) {
 		Cell edge = Map.Cell_To_LocalRect(coord.As_Cell());
@@ -750,10 +753,12 @@ void FlyLocomotionClass::Movement_AI(void)
 		if (dist < slowdown) {
 			double factor = 1.0 - ((double)dist - ((double)slowdown * 0.6)) / ((double)slowdown * 0.4);
 			FootClass * linked = LinkedTo;
+			auto pDrop = g_EntityReg->Require<DropshipPositionComponent>(LinkedTo->EObject);
+
 			if (factor * linked->TClass->PitchAngle > linked->TClass->PitchAngle) {
-				LinkedTo->PitchAngle = LinkedTo->TClass->PitchAngle;
+				pDrop->PitchAngle = LinkedTo->TClass->PitchAngle;
 			} else {
-				LinkedTo->PitchAngle = factor * LinkedTo->TClass->PitchAngle;
+				pDrop->PitchAngle = factor * LinkedTo->TClass->PitchAngle;
 			}
 		}
 	}
@@ -851,8 +856,10 @@ void FlyLocomotionClass::Rotation_AI(void)
 {
 	if (IsTumbling && g_EntityReg->Get<HealthComponent>(LinkedTo->EObject)->Strength > 0) {
 		if (!Is_Powered()) {
-			DirType newdir = DirType(LinkedTo->PrimaryFacing.Current()) + DirType((Dir256)CurrentROT);
-			LinkedTo->PrimaryFacing.Set(newdir);
+			auto pFacing = g_EntityReg->Require<FacingComponent>(LinkedTo->EObject);
+
+			DirType newdir = DirType(pFacing->PrimaryFacing.Current()) + DirType((Dir256)CurrentROT);
+			pFacing->PrimaryFacing.Set(newdir);
 			int diff = std::min(abs(CurrentROT), 1);
 			if (CurrentROT < 0) {
 				CurrentROT += diff;
@@ -904,12 +911,13 @@ bool FlyLocomotionClass::Process_Take_Off(void)
 
 	int relative_height = height - landing_altitude;
 	int relative_flight_level = FlightLevel - landing_altitude;
+	auto pFacing = g_EntityReg->Require<FacingComponent>(LinkedTo->EObject);
 
 	if (relative_height > relative_flight_level - (relative_flight_level / 3)) {
-		LinkedTo->SecondaryFacing.Set_Desired(LinkedTo->PrimaryFacing.Desired());
+		pFacing->SecondaryFacing.Set_Desired(pFacing->PrimaryFacing.Desired());
 	} else if (relative_height > relative_flight_level / 2) {
 		DirType dir = Direction(LinkedTo->Center_Coord(), DestinationCoord);
-		LinkedTo->PrimaryFacing.Set_Desired(dir);
+		pFacing->PrimaryFacing.Set_Desired(dir);
 		TargetSpeed = 1;
 	}
 
@@ -960,11 +968,12 @@ bool FlyLocomotionClass::Process_Landing(void)
 	if (Map[(Coord const &)LinkedTo->PositionCoord].IsUnderBridge && height >= BRIDGE_LEPTON_HEIGHT) {
 		height -= BRIDGE_LEPTON_HEIGHT;
 	}
+	auto pPos = g_EntityReg->Require<DropshipPositionComponent>(LinkedTo->EObject);
 
 	if (LinkedTo->TClass->IsDropship && height == 0) {
-		if (LinkedTo->PitchAngle > 0) {
+		if (pPos->PitchAngle > 0) {
 			static const double _dropship_pitch_rate = 0.02;
-			LinkedTo->PitchAngle = std::max(0.0, LinkedTo->PitchAngle - _dropship_pitch_rate);
+			pPos->PitchAngle = std::max(0.0, pPos->PitchAngle - _dropship_pitch_rate);
 		}
 	}
 
@@ -1020,7 +1029,7 @@ bool FlyLocomotionClass::Process_Landing(void)
 	}
 
 	if (height <= landing_altitude) {
-		if (LinkedTo->PitchAngle <= 0) {
+		if (pPos->PitchAngle <= 0) {
 
 			Coord coord = LinkedTo->Get_Coord();
 			if (Map[coord].IsUnderBridge) {
@@ -1111,6 +1120,8 @@ int FlyLocomotionClass::Nearing_Target(bool stage_approach, Coord coord)
 	/*
 	 * Turn the body of the aircraft to face the destination coordinate.
 	 */
+	auto pFacing = g_EntityReg->Require<FacingComponent>(LinkedTo->EObject);
+
 	if (flyctrl == NULL || !flyctrl->Is_Locked()) {
 		DirType dir = Direction(LinkedTo->Center_Coord(), coord);
 
@@ -1118,13 +1129,13 @@ int FlyLocomotionClass::Nearing_Target(bool stage_approach, Coord coord)
 		if (flyctrl != NULL && flyctrl->Is_Strafe()) {
 			Coord here = LinkedTo->Center_Coord();
 			if (!(Point2D(here).Distance_To(Coord(coord)) > CELL_LEPTON * 3 ||
-				dir.Is_Complete_Turn(LinkedTo->PrimaryFacing.Current(), DIR_STEP_8))) {
+				dir.Is_Complete_Turn(pFacing->PrimaryFacing.Current(), DIR_STEP_8))) {
 				turn = false;
 			}
 		}
 
 		if (turn) {
-			LinkedTo->PrimaryFacing.Set_Desired(Direction(LinkedTo->Center_Coord(), coord));
+			pFacing->PrimaryFacing.Set_Desired(Direction(LinkedTo->Center_Coord(), coord));
 		}
 	}
 
@@ -1138,7 +1149,7 @@ int FlyLocomotionClass::Nearing_Target(bool stage_approach, Coord coord)
 			(flyctrl == NULL || !flyctrl->Is_Strafe())) {
 
 			if (flyctrl == NULL || !flyctrl->Is_Locked()) {
-				LinkedTo->SecondaryFacing.Set_Desired(LinkedTo->Direction(LinkedTo->TarCom));
+				pFacing->SecondaryFacing.Set_Desired(LinkedTo->Direction(LinkedTo->TarCom));
 			}
 
 		} else {
@@ -1147,13 +1158,13 @@ int FlyLocomotionClass::Nearing_Target(bool stage_approach, Coord coord)
 				land = DirType(FacingType(flyctrl->Landing_Direction()));
 			}
 			if (flyctrl == NULL || !flyctrl->Is_Locked()) {
-				LinkedTo->SecondaryFacing.Set_Desired(land);
+				pFacing->SecondaryFacing.Set_Desired(land);
 			}
 		}
 
 	} else {
 		if (flyctrl == NULL || !flyctrl->Is_Locked()) {
-			LinkedTo->SecondaryFacing.Set_Desired(Direction(LinkedTo->Center_Coord(), coord));
+			pFacing->SecondaryFacing.Set_Desired(Direction(LinkedTo->Center_Coord(), coord));
 		}
 	}
 
@@ -1220,7 +1231,7 @@ int FlyLocomotionClass::Nearing_Target(bool stage_approach, Coord coord)
 			int peak = floor;
 
 			for (int look = 10; look != 0; look--) {
-				DirType facing = LinkedTo->PrimaryFacing.Current();
+				DirType facing = pFacing->PrimaryFacing.Current();
 				int speed = Apparent_Speed();
 				if (speed > 0) {
 					scan = Move_Coord(scan, facing, speed);
@@ -1318,23 +1329,24 @@ Matrix3D FlyLocomotionClass::Draw_Matrix(int * key)
 {
 	Matrix3D mtx;
 	mtx.Make_Identity();
+	auto [pFacing ,pRock, pDrop] = g_EntityReg->Require_Many<FacingComponent,PositionManipulatorComponent, DropshipPositionComponent>(LinkedTo->EObject);
 
 	if (key && *key != -1) {
 		*key <<= 5;
-		*key |= LinkedTo->SecondaryFacing.Current().As_Dir32();
+		*key |= pFacing.SecondaryFacing.Current().As_Dir32();
 	}
 
-	mtx.Rotate_Z(LinkedTo->SecondaryFacing.Current().As_Radian32());
+	mtx.Rotate_Z(pFacing.SecondaryFacing.Current().As_Radian32());
 
 	if (LinkedTo->HeightAGL > 0 || LinkedTo->TClass->IsDropship) {
 
 		if (LinkedTo->IsRocking) {
-			mtx.Rotate_X(LinkedTo->AngleRotatedSideways);
+			mtx.Rotate_X(pRock.AngleRotatedSideways);
 
 			if (CurrentSpeed > LinkedTo->TClass->PitchSpeed) {
-				mtx.Rotate_Y(float(LinkedTo->AngleRotatedForwards + LinkedTo->TClass->PitchAngle));
+				mtx.Rotate_Y(float(pRock.AngleRotatedForwards + LinkedTo->TClass->PitchAngle));
 			} else {
-				mtx.Rotate_Y(LinkedTo->AngleRotatedForwards);
+				mtx.Rotate_Y(pRock.AngleRotatedForwards);
 			}
 			if (key) {
 				*key = -1;
@@ -1358,12 +1370,12 @@ Matrix3D FlyLocomotionClass::Draw_Matrix(int * key)
 
 			if (CurrentSpeed > LinkedTo->TClass->PitchSpeed) {
 
-				if (LinkedTo->SecondaryFacing.Is_Rotating_CW()) {
+				if (pFacing.SecondaryFacing.Is_Rotating_CW()) {
 					if (key && *key != -1) {
 						*key |= 1;
 					}
 					mtx.Rotate_X(float(LinkedTo->TClass->RollAngle));
-				} else if (LinkedTo->SecondaryFacing.Is_Rotating_CCW()) {
+				} else if (pFacing.SecondaryFacing.Is_Rotating_CCW()) {
 					if (key && *key != -1) {
 						*key |= 2;
 					}
@@ -1379,18 +1391,18 @@ Matrix3D FlyLocomotionClass::Draw_Matrix(int * key)
 			}
 			int dist = (Point2D(LinkedTo->PositionCoord) - Point2D(DestinationCoord)).Length();
 			if (dist < LinkedTo->TClass->SlowdownDistance && !IsTakingOff && LinkedTo->Mission != MISSION_RETREAT) {
-				mtx.Rotate_Y(-LinkedTo->PitchAngle);
+				mtx.Rotate_Y(-pDrop.PitchAngle);
 			}
 		} else {
 			if (key) {
 				*key <<= 3;
 			}
-			if (LinkedTo->SecondaryFacing.Is_Rotating_CW()) {
+			if (pFacing.SecondaryFacing.Is_Rotating_CW()) {
 				if (key) {
 					*key |= 1;
 				}
 				mtx.Rotate_X(float(LinkedTo->TClass->RollAngle));
-			} else if (LinkedTo->SecondaryFacing.Is_Rotating_CCW()) {
+			} else if (pFacing.SecondaryFacing.Is_Rotating_CCW()) {
 				if (key) {
 					*key |= 2;
 				}
@@ -1449,9 +1461,10 @@ void FlyLocomotionClass::Take_Off(void)
 		IsLanding = false;
 		IsTakingOff = true;
 		FlightLevel = LinkedTo->TClass->Flight_Level();
+		auto pFacing = g_EntityReg->Require<FacingComponent>(LinkedTo->EObject);
 
 		if (LinkedTo->HeightAGL == 0) {
-			LinkedTo->PrimaryFacing.Set(LinkedTo->SecondaryFacing.Desired());
+			pFacing->PrimaryFacing.Set(pFacing->SecondaryFacing.Desired());
 		}
 
 		Sound_Effect(LinkedTo->TClass->AuxSound1, LinkedTo->PositionCoord);
@@ -1488,12 +1501,14 @@ Matrix3D FlyLocomotionClass::Shadow_Matrix(int * key)
 		ramp = 0;
 	}
 
+	auto pFacing = g_EntityReg->Require<FacingComponent>(LinkedTo->EObject);
+
 	Matrix3D matrix = Get_Slope_Matrix(ramp);
-	matrix.Rotate_Z(LinkedTo->SecondaryFacing.Current().As_Radian32());
+	matrix.Rotate_Z(pFacing->SecondaryFacing.Current().As_Radian32());
 
 	if (key != NULL && *key != -1) {
 		*key = 32 * (ramp + (*key << 6));
-		*key |= LinkedTo->SecondaryFacing.Current().As_Dir32();
+		*key |= pFacing->SecondaryFacing.Current().As_Dir32();
 	}
 	return(matrix);
 }
@@ -1506,7 +1521,7 @@ Matrix3D FlyLocomotionClass::Shadow_Matrix(int * key)
 /// <param name="coord">The facing to set the aircraft body to.</param>
 void FlyLocomotionClass::Do_Turn(DirType coord)
 {
-	LinkedTo->SecondaryFacing.Set(coord);
+	g_EntityReg->Require<FacingComponent>(LinkedTo->EObject)->SecondaryFacing.Set(coord);
 }
 
 
@@ -1632,7 +1647,8 @@ void FlyLocomotionClass::Tumble(void)
 /// <returns>Returns with the distance the aircraft will cover in one game frame.</returns>
 int FlyLocomotionClass::Apparent_Speed(void)
 {
-	int speed = LinkedTo->Get_Max_Speed() * LinkedTo->House->AirspeedBias * LinkedTo->SpeedBias;
+
+	int speed = LinkedTo->Get_Max_Speed() * LinkedTo->House->AirspeedBias * g_EntityReg->Require<CrateMultiplierComponent>(LinkedTo->EObject)->SpeedBias;
 	if (LinkedTo->Has_Ability(ABILITY_FASTER)) {
 		speed *= Rule->VeteranSpeed + 1.0;
 	}

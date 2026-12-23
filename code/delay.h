@@ -20,6 +20,7 @@ class DelayTimerClass
 {
 	public:
 		DelayTimerClass(void);
+		~DelayTimerClass() = default;
 
 		bool Is_Count_Up_Active(void) const;
 		bool Is_Count_Down_Active(void) const;

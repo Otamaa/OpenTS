@@ -51,7 +51,7 @@ const char * LightBehaviorNames[LIGHT_BEHAVIOR_COUNT] =
 /// </summary>
 /// <param name="owner">The object that this light is mounted upon. May be NULL.</param>
 BuildingLightClass::BuildingLightClass(TechnoClass * owner) :
-	BASECLASS(),
+	BASECLASS(AbstractIndex::BuildingLight),
 	Speed(0),
 	RotationPivot(COORD_NONE),
 	RotationTarget(COORD_NONE),
@@ -352,10 +352,12 @@ void BuildingLightClass::Detach(AbstractClass const * target, bool all)
 /// <param name="owner">The object that this light is mounted upon.</param>
 void BuildingLightClass::Init_Rotation_Arc(TechnoClass * owner)
 {
-	Coord target = Move_Coord(owner->PositionCoord, owner->PrimaryFacing.Current(), Rule->SpotlightLocationRadius);
+	auto pFacing = g_EntityReg->Require<FacingComponent>(owner->EObject);
+
+	Coord target = Move_Coord(owner->PositionCoord, pFacing->PrimaryFacing.Current(), Rule->SpotlightLocationRadius);
 	RotationTarget = target;
 
-	RotationPivot = Move_Coord(owner->PositionCoord, owner->PrimaryFacing.Current(), -Rule->SpotlightMovementRadius);
+	RotationPivot = Move_Coord(owner->PositionCoord, pFacing->PrimaryFacing.Current(), -Rule->SpotlightMovementRadius);
 
 	PositionCoord = target;
 }

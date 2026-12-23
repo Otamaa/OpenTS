@@ -185,8 +185,8 @@ double AStarClass::Get_Movement_Cost(CellClass **from, CellClass **to, bool brid
 					if (facing == FACING_COUNT) {
 						break;
 					}
-				} else {
-					facing = occupier->PrimaryFacing.Current().As_Dir8();
+				} else {					
+					facing = g_EntityReg->Require<FacingComponent>(occupier->EObject)->PrimaryFacing.Current().As_Dir8();
 				}
 
 				cellptr = &Map[::Adjacent_Cell(occupier->Get_Cell(), facing)];
@@ -345,7 +345,7 @@ PathStruct * AStarClass::Find_Path_Regular(Cell const & from, Cell const & to, F
 	if (foot->TClass->IsTrain) {
 		is_train = true;
 		for (face = FACING_FIRST; face <= FACING_COUNT; face++) {
-			int facing_diff = foot->PrimaryFacing.Current().As_Dir8() - face;
+			int facing_diff = g_EntityReg->Require<FacingComponent>(foot->EObject)->PrimaryFacing.Current().As_Dir8() - face;
 			int abs_diff = abs(facing_diff);
 			if (abs_diff > FACING_E && abs_diff < FACING_W && face != FACING_COUNT) {
 				CellClass * neighbor = from_pptr[_offsets[face]];
@@ -873,7 +873,7 @@ void AStarClass::Apply_Path_Collision_Avoidance(FootClass * foot)
 	if (IsAvoidPathCollision) {
 		Cell current_cell = foot->Get_Cell();
 		CellClass * current_cell_ptr = &Map[current_cell];
-		CellClass * next_cell_ptr = &Map[::Adjacent_Cell(current_cell, foot->PrimaryFacing.Current().As_Dir8())];
+		CellClass * next_cell_ptr = &Map[::Adjacent_Cell(current_cell, g_EntityReg->Require<FacingComponent>(foot->EObject)->PrimaryFacing.Current().As_Dir8())];
 
 		FootClass * blocker;
 		bool on_bridge;

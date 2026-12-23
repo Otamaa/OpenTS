@@ -80,8 +80,8 @@
  *   01/23/1995 JLB : Created.                                                                 *
  *   03/01/1996 JLB : Uses initializer lists.                                                  *
  *=============================================================================================*/
-MissionClass::MissionClass(void) :
-	BASECLASS(),
+MissionClass::MissionClass(AbstractIndex absid) :
+	BASECLASS(absid),
 	CurrentMission(MISSION_NONE),
 	SuspendedMission(MISSION_NONE),
 	MissionQueue(MISSION_NONE),

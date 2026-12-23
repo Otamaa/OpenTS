@@ -161,8 +161,8 @@ DynamicVectorClass<FootClass *> Feet;
  * HISTORY:                                                                                    *
  *   11/23/1994 JLB : Created.                                                                 *
  *=============================================================================================*/
-FootClass::FootClass(HouseClass * house) :
-	BASECLASS(house),
+FootClass::FootClass(HouseClass * house, AbstractIndex absid) :
+	BASECLASS(house, absid),
 	IsToScatter(false),
 	IsScanLimited(false),
 	IsInitiated(false),
@@ -188,7 +188,6 @@ FootClass::FootClass(HouseClass * house) :
 	LastAdjacencyCell(0,0),
 	LastTubeCoord(0,0,0),
 	Speed(0),
-	SpeedBias(1),
 	NavCom(NULL),
 	SuspendedNavCom(NULL),
 	Team(0),
@@ -1967,7 +1966,7 @@ void FootClass::Per_Cell_Process(PCPType why)
 		**	If adjacent to an enemy techno that has the ability to reveal a sub,
 		**	then shimmer the cloaked object.
 		*/
-		if (Cloak == CLOAKED) {
+		if (g_EntityReg->Require<CloakComponent>(EObject)->Cloak == CLOAKED) {
 			for (FacingType face = FACING_N; face < FACING_COUNT; face++) {
 				cell = Adjacent_Cell(PositionCell, (FacingType)face);
 
@@ -2327,9 +2326,11 @@ void FootClass::Assign_Destination(AbstractClass * target, bool)
 	NavCom = target;
 
 	if (NavCom != NULL) {
-		if (ParticleSystems[ATTACHED_PARTICLE_FIRE] != NULL) {
-			ParticleSystems[ATTACHED_PARTICLE_FIRE]->Delete_Me();
-			ParticleSystems[ATTACHED_PARTICLE_FIRE] = NULL;
+		auto pSys = g_EntityReg->Require<VisualParticleComponent>(EObject);
+
+		if (pSys->ParticleSys[ATTACHED_PARTICLE_FIRE] != NULL) {
+			pSys->ParticleSys[ATTACHED_PARTICLE_FIRE]->Delete_Me();
+			pSys->ParticleSys[ATTACHED_PARTICLE_FIRE] = NULL;
 		}
 
 		ClassID const locoid = Locomotion_Class_ID(Locomotion.get());
@@ -3361,7 +3362,7 @@ void FootClass::Draw_Voxel_Shadow(VoxelDataStruct const & voxeldata, int layer_i
 /// <returns>Returns with the current speed of the object.</returns>
 int FootClass::Current_Speed(void)
 {
-	int speed = Get_Max_Speed() * House->GroundspeedBias * SpeedBias;
+	int speed = Get_Max_Speed() * House->GroundspeedBias * g_EntityReg->Require<CrateMultiplierComponent>(EObject)->SpeedBias;
 	if (Has_Ability(ABILITY_FASTER)) {
 		speed *= (1 + Rule->VeteranSpeed);
 	}
@@ -3434,7 +3435,6 @@ void FootClass::Serialize(SaveStreamClass & stream)
 	stream.Serialize(LastAdjacencyCell);
 	stream.Serialize(LastTubeCoord);
 	stream.Serialize(Speed);
-	stream.Serialize(SpeedBias);
 	stream.Serialize(RouteQueue);
 	stream.Serialize(NavCom);
 	stream.Serialize(SuspendedNavCom);
@@ -3606,7 +3606,6 @@ void FootClass::Compute_CRC(CRCEngine & crc) const
 	crc(LastAdjacencyCell.Y);
 	crc(LastTubeCoord.Length());
 	crc(Speed);
-	crc(SpeedBias);
 	crc(RouteQueue.Count());
 	for (int i = 0; i < RouteQueue.Count(); i++) {
 		if (RouteQueue[i] != NULL) crc(RouteQueue[i]->Fetch_ID());
@@ -4756,7 +4755,7 @@ bool FootClass::On_Ground(void) const
 
 void FootClass::Spring_Cell_Tags(void)
 {
-	if (Cloak == CLOAKED && Rule->IsCellTagsIgnoreStealth) {
+	if (g_EntityReg->Require<CloakComponent>(EObject)->Cloak == CLOAKED && Rule->IsCellTagsIgnoreStealth) {
 		return;
 	}
 

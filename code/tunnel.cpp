@@ -276,9 +276,11 @@ VisualType TunnelLocomotionClass::Visual_Character(bool flag)
 /// </summary>
 void TunnelLocomotionClass::Process_Turning(void)
 {
-	if (!LinkedTo->PrimaryFacing.Is_Rotating()) {
+	auto pFacing = g_EntityReg->Require<FacingComponent>(LinkedTo->EObject);
+
+	if (!pFacing->PrimaryFacing.Is_Rotating()) {
 		DirType dir = DirType().Direction(LinkedTo->PositionCoord, DestinationCoord);
-		if (dir != LinkedTo->PrimaryFacing.Current()) {
+		if (dir != pFacing->PrimaryFacing.Current()) {
 			Do_Turn(dir);
 		} else {
 			DigTimer = ((64.0 / LinkedTo->TClass->ROT) / Rule->TunnelSpeed);
@@ -548,8 +550,8 @@ int TunnelLocomotionClass::Z_Adjust(void)
 	int zadjust = point1.Y - point2.Y;
 
 	double progress = DigTimer.Progress();
-
-	Dir256 face = LinkedTo->PrimaryFacing.Current().As_Dir256();
+	
+	Dir256 face = g_EntityReg->Require<FacingComponent>(LinkedTo->EObject)->PrimaryFacing.Current().As_Dir256();
 
 	switch (State) {
 
@@ -632,7 +634,7 @@ MoveType TunnelLocomotionClass::Can_Enter_Cell(Cell cell)
 void TunnelLocomotionClass::Do_Turn(DirType coord)
 {
 	DirType dir = coord;
-	LinkedTo->PrimaryFacing.Set_Desired(dir);
+	g_EntityReg->Require<FacingComponent>(LinkedTo->EObject)->PrimaryFacing.Set_Desired(dir);
 }
 
 

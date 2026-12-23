@@ -76,7 +76,7 @@ class MonoClass;
 	X(Aircraft)                                                                                                                                                                                                 \
 	X(Infantry) X(Unit)																																				/* Building (Techno -> Object) */           \
 	X(Building)																																					/* Non-Techno Objects */                    \
-	X(Anim) X(Bullet) X(Overlay) X(Particle) X(ParticleSystem) X(Smudge) X(Terrain) X(VoxelAnim) X(Wave) X(Tiberium) X(FoggedObject) X(VeinholeMonster) X(Item) /* Pure Abstracts (Non-Object, Non-Type) */ \
+	X(Anim) X(BuildingLight) X(Bullet) X(Overlay) X(Particle) X(ParticleSystem) X(Smudge) X(Terrain) X(VoxelAnim) X(Wave) X(Tiberium) X(FoggedObject) X(VeinholeMonster) X(Item) /* Pure Abstracts (Non-Object, Non-Type) */ \
 	X(Abstract) X(Factory) X(House) X(Isotile) X(Light) X(Script) X(Special) X(Team) X(Trigger) X(Action) X(Event) X(Waypoint) X(Tube) X(LightSource) X(EMPulse) X(TacticalMap) X(AITrigger) X(Neuron) X(AlphaShape) X(Weapon) X(Warhead)
 
 // ---------------------------------------------
@@ -105,7 +105,7 @@ enum class AbstractIDType : uint64_t {
 	// -- Category masks (no own bit) ----------
 	Foot = Aircraft | Infantry | Unit,
 	Techno = Building | Foot,
-	Object = Techno | Anim | Bullet | Overlay | Particle | ParticleSystem
+	Object = Techno | Anim | BuildingLight | Bullet | Overlay | Particle | ParticleSystem
 			 | Smudge | Terrain | VoxelAnim | Wave | Tiberium | FoggedObject | VeinholeMonster | Item,
 
 	PureAbstract = Abstract | Factory | House | Isotile | Light
@@ -1053,6 +1053,34 @@ class EntityRegistry : public IEntityRefHost
 			if (!pEntity || !pEntity->IsPromoted()) return nullptr;
 
 			return this->ecs.try_get<T>(pEntity->ecs);
+		}
+
+		
+		template<typename T>
+		T* Require(EntityObject * entity)
+		{
+			assert(entity->IsPromoted());
+			return &this->ecs.get<T>(entity->ecs);
+		}
+
+		template<typename... Ts>
+		std::tuple<Ts *...> Get_Many(EntityObject * pEntity)
+		{
+			static_assert(sizeof...(Ts) > 1, "Use Get<T> for a single component.");
+
+			if (!pEntity || !pEntity->IsPromoted()) {
+				return {}; // value-initialized: every pointer is nullptr
+			}
+			return this->ecs.try_get<Ts...>(pEntity->ecs);
+		}
+
+		template<typename... Ts>
+		std::tuple<Ts &...> Require_Many(EntityObject * entity)
+		{
+			static_assert(sizeof...(Ts) > 1, "Use Require<T> for a single component.");
+
+			assert(entity->IsPromoted());
+			return this->ecs.get<Ts...>(entity->ecs);
 		}
 
 		template<typename T>

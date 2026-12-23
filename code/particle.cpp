@@ -69,6 +69,7 @@ LEPTON ParticleClass::GasWindY[FACING_COUNT] = { -2, -2, 0, 2, 2, 2, 0, -2 };
 /// <param name="target">The location the particle is aimed at.</param>
 /// <param name="partsys">The particle system that owns this particle.</param>
 ParticleClass::ParticleClass(ParticleTypeClass const * type, Coord const & origin, Coord const & target, ParticleSystemClass * partsys) :
+	BASECLASS(AbstractIndex::Particle),
 	Class(type),
 	Color(0,0,0),
 	ColorAccum(0),
@@ -155,6 +156,7 @@ ParticleClass::ParticleClass(ParticleTypeClass const * type, Coord const & origi
 /// master list but is otherwise empty until it is read back in.
 /// </summary>
 ParticleClass::ParticleClass(void) :
+	BASECLASS(AbstractIndex::Particle),
 	Class(NULL),
 	Color(0,0,0),
 	ColorAccum(0),
