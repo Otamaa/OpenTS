@@ -403,10 +403,10 @@ BOOL DriveLocomotionClass::Is_Angled(void) const
 {
 	float percent = Get_Slope_Ratio();
 	if (percent == 1.0) {
-		auto pPos = g_EntityReg->Require<PositionManipulatorComponent>(LinkedTo->EObject);
-
-		if ((float)fabs(pPos->AngleRotatedSideways) < 0.005 && (float)fabs(pPos->AngleRotatedForwards) < 0.005) {
-			return(true);
+		if (auto pPos = g_EntityReg->Get<PositionManipulatorComponent>(LinkedTo->EObject)) {
+			if ((float)fabs(pPos->AngleRotatedSideways) < 0.005 && (float)fabs(pPos->AngleRotatedForwards) < 0.005) {
+				return(true);
+			}
 		}
 	}
 	return(false);
@@ -433,32 +433,32 @@ Matrix3D DriveLocomotionClass::Draw_Matrix(int *key)
 		float val = LinkedTo->TClass->VoxelCenterY;
 		float val2 = LinkedTo->TClass->VoxelCenterX;
 
-		auto pPos = g_EntityReg->Require<PositionManipulatorComponent>(LinkedTo->EObject);
+		if (auto pPos = g_EntityReg->Get<PositionManipulatorComponent>(LinkedTo->EObject)) {
+			float fcos = DetMath::cos(pPos->AngleRotatedForwards);
+			float fsin = DetMath::sin(pPos->AngleRotatedForwards);
 
-		float fcos = DetMath::cos(pPos->AngleRotatedForwards);
-		float fsin = DetMath::sin(pPos->AngleRotatedForwards);
+			float scos = DetMath::cos(pPos->AngleRotatedSideways);
+			float ssin = DetMath::sin(pPos->AngleRotatedSideways);
 
-		float scos = DetMath::cos(pPos->AngleRotatedSideways);
-		float ssin = DetMath::sin(pPos->AngleRotatedSideways);
+			int num = fabs(ssin) * val + fabs(fsin) * val2;
 
-		int num = fabs(ssin) * val + fabs(fsin) * val2;
+			int x_shift = (int)(val2 - (float)(int)(fcos * val2));
+			int x_offset = x_shift;
+			int y_shift = (int)(val - (float)(int)(scos * val));
+			int y_offset = y_shift;
+			if (pPos->AngleRotatedForwards < 0.0f) {
+				x_offset = -x_shift;
+			}
+			if (pPos->AngleRotatedSideways > 0.0f) {
+				y_offset = -y_shift;
+			}
 
-		int x_shift = (int)(val2 - (float)(int)(fcos * val2));
-		int x_offset = x_shift;
-		int y_shift = (int)(val - (float)(int)(scos * val));
-		int y_offset = y_shift;
-		if (pPos->AngleRotatedForwards < 0.0f) {
-			x_offset = -x_shift;
+			m1.Translate_Z(num);
+			m2.Translate_X(x_offset);
+			m2.Translate_Y(y_offset);
+			m2.Rotate_X(pPos->AngleRotatedSideways);
+			m2.Rotate_Y(pPos->AngleRotatedForwards);
 		}
-		if (pPos->AngleRotatedSideways > 0.0f) {
-			y_offset = -y_shift;
-		}
-
-		m1.Translate_Z(num);
-		m2.Translate_X(x_offset);
-		m2.Translate_Y(y_offset);
-		m2.Rotate_X(pPos->AngleRotatedSideways);
-		m2.Rotate_Y(pPos->AngleRotatedForwards);
 
 		if (key) {
 			*key = -1;
@@ -1060,15 +1060,18 @@ bool DriveLocomotionClass::While_Moving(bool just_started)
 					if (!LinkedTo->Flags.Has(ObjectFlags::IsActive)) return(false);
 					LinkedTo->Mark(MARK_DOWN);
 
-					if (newcellptr->Overlay != OVERLAY_NONE) {
-						OverlayTypeClass * otype = OverlayTypes[newcellptr->Overlay];
-						if (IsRocking && (LinkedTo->TClass->IsCrusher || LinkedTo->Has_Ability(ABILITY_CRUSHER)) && otype->HeapID == OVERLAY_SANDBAG_WALL) {
-							LinkedTo->IsCrushing = true;
-							if (LinkedTo->TClass->IsTiltsWhenCrushes) {
-								g_EntityReg->Require<PositionManipulatorComponent>(LinkedTo->EObject)->RockingForwardsPerFrame = -0.02f;
+					if (auto pPos = g_EntityReg->Get<PositionManipulatorComponent>(LinkedTo->EObject)) {	
+						if (newcellptr->Overlay != OVERLAY_NONE) {
+							OverlayTypeClass * otype = OverlayTypes[newcellptr->Overlay];
+							if (IsRocking && (LinkedTo->TClass->IsCrusher || LinkedTo->Has_Ability(ABILITY_CRUSHER)) && otype->HeapID == OVERLAY_SANDBAG_WALL) {
+								LinkedTo->IsCrushing = true;
+								if (LinkedTo->TClass->IsTiltsWhenCrushes) {
+									pPos->RockingForwardsPerFrame = -0.02f;
+								}
 							}
 						}
 					}
+
 				} else {
 					bool down = LinkedTo->Flags.Exchange<false>(ObjectFlags::IsDown);
 					LinkedTo->PositionCoord = newcoord;

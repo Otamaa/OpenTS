@@ -1082,7 +1082,7 @@ void EventClass::Execute_ANIMATION(void)
 	}
 	if (anim) {
 		if (owner != HOUSE_NONE && !Houses[owner]->Is_Player_Control()) {
-			anim->Draw.IsInvisible = true;
+			g_EntityReg->Require<AnimDrawClass>(anim->EObject)->IsInvisible = true;
 		}
 	}
 }

@@ -192,10 +192,11 @@ FoggedObjectClass::FoggedObjectClass(BuildingClass * object, bool fade) :
 
 	for (int i = 0; i < BANIM_COUNT; i++) {
 		if (object->Anims[i] != NULL) {
-			object->Anims[i]->Draw.IsFogged = true;
+			auto pDraw = g_EntityReg->Require<AnimDrawClass>(object->Anims[i]->EObject);
+			pDraw->IsFogged = true;
 			AnimTypeClass *atype = object->Anims[i]->Class;
 			BoundingRect = Union(BoundingRect, object->Anims[i]->Get_Visual_Rect());
-			Records.Add(DrawRecord(atype, atype->Start + object->Anims[i]->Fetch_Stage(), 0, object->Anims[i]->Draw.ZAdjust));
+			Records.Add(DrawRecord(atype, atype->Start + object->Anims[i]->Fetch_Stage(), 0, pDraw->ZAdjust));
 		}
 	}
 
@@ -258,7 +259,7 @@ FoggedObjectClass::~FoggedObjectClass(void)
 			bptr->IsFogged = false;
 			for (int i = 0; i < BANIM_COUNT; i++) {
 				if (bptr->Anims[i] != NULL) {
-					bptr->Anims[i]->Draw.IsFogged = false;
+					g_EntityReg->Require<AnimDrawClass>(bptr->Anims[i]->EObject) ->IsFogged = false;
 				}
 			}
 		}

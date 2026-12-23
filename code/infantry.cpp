@@ -469,7 +469,7 @@ ResultType HealthComponent::Take_Damage(InfantryClass * pObject, HealthComponent
 						pObject->Do_Action(DO_FIRE_DEATH, true);
 					} else {
 						AnimClass * anim = new AnimClass(Rule->FlamingInfantry, pObject->PositionCoord);
-						anim->Draw.AlternativeDrawer = ColorSchemes[PlayerPtr->Scheme]->Converter;
+						g_EntityReg->Require<AnimDrawClass>(anim->EObject)->AlternativeDrawer = ColorSchemes[PlayerPtr->Scheme]->Converter;
 						delthis = true;
 					}
 					break;

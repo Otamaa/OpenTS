@@ -138,7 +138,8 @@ void IonBlastClass::AI(void)
 
 			FootClass * occupier = (FootClass *)Map[center + Cell(x_offset, y_offset)].Cell_Occupier();
 
-			while (occupier != NULL) {
+			while (occupier != NULL ) {
+
 				auto [pPosMManipulation, pFacing] = g_EntityReg->Get_Many<PositionManipulatorComponent, FacingComponent>(occupier->EObject);
 
 				if (pPosMManipulation) {

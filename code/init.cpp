@@ -334,7 +334,7 @@ int Init_Game(int , char * [])
 {
 	DebugString("Init Game\n");
 	Scen = new ScenarioClass;
-	g_EntityReg = std::make_unique<EntityRegistry>(1024);
+	g_EntityReg = std::make_unique<EntityRegistry>(8129);
 
 	if (Scen == NULL) {
 		DebugString("Failed to instantiate Scenario!\n");

@@ -52,26 +52,26 @@ enum class AnimStageResult
 // the start or between loops.
 struct AnimStageClass
 {
-	StageClass Playback;
+	StageClass Playback {};
 
 	/*
 	**	Is this animation in a temporary suspended state?  If so, then it won't
 	**	be rendered until this value is zero. The flag will be set to false
 	**	after the first countdown timer reaches 0.
 	*/
-	int Delay = 0;
+	int Delay {};
 
 	/*
 	**	This counter tells how many more times the animation should loop before it
 	**	terminates.
 	*/
-	unsigned char Loops = 1;
+	unsigned char Loops { 1 };
 
 	/*
 	**	If the animation has just been created, then don't do any animation
 	**	processing until it has been through the render loop at least once.
 	*/
-	bool IsBrandNew = true;
+	bool IsBrandNew { true };
 
 	void Begin(AnimSequence const & seq, int rate, int loops, int delay);
 	bool Skip_First_Pass(void);

@@ -296,7 +296,6 @@ TechnoClass::TechnoClass(HouseClass * house, AbstractIndex absid) :
 	g_EntityReg->Add<CrateMultiplierComponent>(EObject);
 	g_EntityReg->Add<RadarVisibilityComponent>(EObject);
 	g_EntityReg->Add<CloakComponent>(EObject);
-	g_EntityReg->Add<PositionManipulatorComponent>(EObject);
 	g_EntityReg->Add<DropshipPositionComponent>(EObject);
 	g_EntityReg->Add<VisualParticleComponent>(EObject);
 	g_EntityReg->Add<StorageClass>(EObject);
@@ -3371,7 +3370,7 @@ void TechnoClass::AI(void)
 				for (int i = 0; i < Anims.Count(); i++) {
 					AnimClass * anim = Anims[i];
 					if (anim != NULL && anim->xObject == this && anim->Class == Rule->EMPulseSparkles) {
-						anim->Stage.Loops = 0;
+						g_EntityReg->Require<AnimStageClass>(anim->EObject)->Loops = 0;
 					}
 				}
 			} else if (Is_Foot()) {
@@ -3389,7 +3388,7 @@ void TechnoClass::AI(void)
 				for (int i = 0; i < Anims.Count(); i++) {
 					AnimClass * anim = Anims[i];
 					if (anim != NULL && anim->xObject == this && anim->Class == Rule->EMPulseSparkles) {
-						anim->Stage.Loops = 0;
+						g_EntityReg->Require<AnimStageClass>(anim->EObject)->Loops = 0;
 					}
 				}
 			}
@@ -4367,7 +4366,7 @@ BulletClass * TechnoClass::Fire_At(AbstractClass * target, int which)
 					AnimClass * anim = new AnimClass(a, anim_coord);
 					if (RTTI == RTTI_BUILDING) {
 						int zadjust = (anim_coord.Y - Render_Coord().Y) / -4;
-						anim->Draw.ZAdjust = std::min(zadjust, 0);
+						g_EntityReg->Require<AnimDrawClass>(anim->EObject)->ZAdjust = std::min(zadjust, 0);
 					}
 					if (anim != NULL && RTTI != RTTI_BUILDING) {
 						anim->Attach_To(this);
@@ -8304,6 +8303,11 @@ void TechnoClass::Look(bool dontmap)
 void TechnoClass::Rock(Coord const & coord, float force)
 {
 	if (TClass->Voxel.VoxLib != NULL && !TClass->Voxel.VoxLib->Load_Failed()) {
+
+		auto [pFacing , pRock] = g_EntityReg->Get_Many<FacingComponent, PositionManipulatorComponent>(EObject);
+
+		if (!pRock) return;
+
 		Coord pos = PositionCoord;
 		Vector3 vec1;
 		vec1.X = pos.X - coord.X;
@@ -8311,9 +8315,7 @@ void TechnoClass::Rock(Coord const & coord, float force)
 		vec1.Z = pos.Z - coord.Z;
 		Vector3 vec2 = vec1;
 
-		auto [pFacing , pRock] = g_EntityReg->Require_Many<FacingComponent, PositionManipulatorComponent>(EObject);
-
-		float theta = pFacing.PrimaryFacing.Current().As_Radian();
+		float theta = pFacing->PrimaryFacing.Current().As_Radian();
 		double sangle = DetMath::sin(theta);
 		double cangle = DetMath::cos(theta);
 
@@ -8339,8 +8341,8 @@ void TechnoClass::Rock(Coord const & coord, float force)
 			if (fabs(cangle * dist1 - sangle * dist2 - vec1.X) > 0.0002 || fabs(cangle * dist2 + sangle * dist1 - vec1.Y) > 0.0002) {
 				dist2 = -dist2;
 			}
-			pRock.RockingForwardsPerFrame = (float)((double)dist1 * scale / 2.0);
-			pRock.RockingSidewaysPerFrame = (float)-((double)dist2 * scale);
+			pRock->RockingForwardsPerFrame = (float)((double)dist1 * scale / 2.0);
+			pRock->RockingSidewaysPerFrame = (float)-((double)dist2 * scale);
 		}
 	}
 }
@@ -8355,77 +8357,80 @@ void TechnoClass::Rock(Coord const & coord, float force)
 /// </summary>
 void TechnoClass::Rocking_AI(void)
 {
-	auto [pFacing , pRock] = g_EntityReg->Require_Many<FacingComponent, PositionManipulatorComponent>(EObject);
+	auto [pFacing , pRock] = g_EntityReg->Get_Many<FacingComponent, PositionManipulatorComponent>(EObject);
 
-	bool sideways_was_positive = pRock.AngleRotatedSideways > 0.00002;
-	bool sideways_was_negative = pRock.AngleRotatedSideways < -0.00002;
+	if (!pRock)
+		return;
+
+	bool sideways_was_positive = pRock->AngleRotatedSideways > 0.00002;
+	bool sideways_was_negative = pRock->AngleRotatedSideways < -0.00002;
 
 	if (IsSinking) {
 		if (IsSinkingFromDeath) {
-			float pitch = pRock.AngleRotatedForwards < 0.0f ? -pRock.AngleRotatedForwards : pRock.AngleRotatedForwards;
+			float pitch = pRock->AngleRotatedForwards < 0.0f ? -pRock->AngleRotatedForwards : pRock->AngleRotatedForwards;
 			if (pitch < (float)DEG_TO_RAD(45)) {
-				FacingType facing = pFacing.PrimaryFacing.Current().As_Dir8();
+				FacingType facing = pFacing->PrimaryFacing.Current().As_Dir8();
 				if (facing != FACING_N && facing <= FACING_SW) {
-					pRock.AngleRotatedForwards += 0.01;
+					pRock->AngleRotatedForwards += 0.01;
 				} else {
-					pRock.AngleRotatedForwards -= 0.01;
+					pRock->AngleRotatedForwards -= 0.01;
 				}
 			}
-		} else if (pRock.AngleRotatedForwards < (float)DEG_TO_RAD(45)) {
-			pRock.AngleRotatedForwards += 0.03;
+		} else if (pRock->AngleRotatedForwards < (float)DEG_TO_RAD(45)) {
+			pRock->AngleRotatedForwards += 0.03;
 		}
 		return;
 	}
 
 	if (IsRocking) {
-		pRock.AngleRotatedForwards += pRock.RockingForwardsPerFrame;
-		pRock.AngleRotatedSideways += pRock.RockingSidewaysPerFrame;
+		pRock->AngleRotatedForwards += pRock->RockingForwardsPerFrame;
+		pRock->AngleRotatedSideways += pRock->RockingSidewaysPerFrame;
 		return;
 	}
 
-	if (pRock.RockingSidewaysPerFrame != 0.0f) {
+	if (pRock->RockingSidewaysPerFrame != 0.0f) {
 
-		pRock.AngleRotatedSideways += pRock.RockingSidewaysPerFrame;
+		pRock->AngleRotatedSideways += pRock->RockingSidewaysPerFrame;
 
 		float angle = (float)DEG_TO_RAD(45);
 
-		if (pRock.AngleRotatedSideways > angle) {
-			pRock.AngleRotatedSideways = angle;
-			pRock.RockingSidewaysPerFrame = 0.0f;
-		} else if (pRock.AngleRotatedSideways < -angle) {
-			pRock.AngleRotatedSideways = -angle;
-			pRock.RockingSidewaysPerFrame = 0.0f;
+		if (pRock->AngleRotatedSideways > angle) {
+			pRock->AngleRotatedSideways = angle;
+			pRock->RockingSidewaysPerFrame = 0.0f;
+		} else if (pRock->AngleRotatedSideways < -angle) {
+			pRock->AngleRotatedSideways = -angle;
+			pRock->RockingSidewaysPerFrame = 0.0f;
 		}
 
 		if (sideways_was_positive) {
-			if (pRock.RockingSidewaysPerFrame > 0.0f) {
-				pRock.RockingSidewaysPerFrame -= 0.002f;
+			if (pRock->RockingSidewaysPerFrame > 0.0f) {
+				pRock->RockingSidewaysPerFrame -= 0.002f;
 			} else {
-				pRock.RockingSidewaysPerFrame -= 0.0050000002374872565;
+				pRock->RockingSidewaysPerFrame -= 0.0050000002374872565;
 			}
 		} else {
-			if (pRock.RockingSidewaysPerFrame < 0.0f) {
-				pRock.RockingSidewaysPerFrame += 0.002f;
+			if (pRock->RockingSidewaysPerFrame < 0.0f) {
+				pRock->RockingSidewaysPerFrame += 0.002f;
 			} else {
-				pRock.RockingSidewaysPerFrame += 0.0050000002374872565;
+				pRock->RockingSidewaysPerFrame += 0.0050000002374872565;
 			}
 		}
 
 	} else {
-		pRock.AngleRotatedSideways = 0.0f;
+		pRock->AngleRotatedSideways = 0.0f;
 	}
 
-	if ((sideways_was_positive && pRock.AngleRotatedSideways < 0.00002) || (sideways_was_negative && pRock.AngleRotatedSideways > -0.00002)) {
-		pRock.RockingSidewaysPerFrame = 0.0f;
-		pRock.AngleRotatedSideways = 0.0f;
+	if ((sideways_was_positive && pRock->AngleRotatedSideways < 0.00002) || (sideways_was_negative && pRock->AngleRotatedSideways > -0.00002)) {
+		pRock->RockingSidewaysPerFrame = 0.0f;
+		pRock->AngleRotatedSideways = 0.0f;
 	}
 
-	bool forwards_was_positive = pRock.AngleRotatedForwards > 0.00002;
-	bool forwards_was_negative = pRock.AngleRotatedForwards < -0.00002;
+	bool forwards_was_positive = pRock->AngleRotatedForwards > 0.00002;
+	bool forwards_was_negative = pRock->AngleRotatedForwards < -0.00002;
 
-	if (pRock.RockingForwardsPerFrame != 0.0f) {
+	if (pRock->RockingForwardsPerFrame != 0.0f) {
 
-		pRock.AngleRotatedForwards += pRock.RockingForwardsPerFrame;
+		pRock->AngleRotatedForwards += pRock->RockingForwardsPerFrame;
 
 		float angle = (float)DEG_TO_RAD(45);
 
@@ -8434,34 +8439,34 @@ void TechnoClass::Rocking_AI(void)
 			angle = (float)DEG_TO_RAD(18);
 		}
 
-		if (pRock.AngleRotatedForwards > angle) {
-			pRock.AngleRotatedForwards = angle;
-			pRock.RockingForwardsPerFrame = 0.0f;
-		} else if (pRock.AngleRotatedForwards < -angle) {
-			pRock.AngleRotatedForwards = -angle;
-			pRock.RockingForwardsPerFrame = 0.0f;
+		if (pRock->AngleRotatedForwards > angle) {
+			pRock->AngleRotatedForwards = angle;
+			pRock->RockingForwardsPerFrame = 0.0f;
+		} else if (pRock->AngleRotatedForwards < -angle) {
+			pRock->AngleRotatedForwards = -angle;
+			pRock->RockingForwardsPerFrame = 0.0f;
 		}
 
 		if (forwards_was_positive) {
-			if (pRock.RockingForwardsPerFrame > 0.0f) {
-				pRock.RockingForwardsPerFrame -= 0.002f;
+			if (pRock->RockingForwardsPerFrame > 0.0f) {
+				pRock->RockingForwardsPerFrame -= 0.002f;
 			} else {
-				pRock.RockingForwardsPerFrame -= 0.0050000002374872565;
+				pRock->RockingForwardsPerFrame -= 0.0050000002374872565;
 			}
 		} else {
-			if (pRock.RockingForwardsPerFrame < 0.0f) {
-				pRock.RockingForwardsPerFrame += 0.002f;
+			if (pRock->RockingForwardsPerFrame < 0.0f) {
+				pRock->RockingForwardsPerFrame += 0.002f;
 			} else {
-				pRock.RockingForwardsPerFrame += 0.0050000002374872565;
+				pRock->RockingForwardsPerFrame += 0.0050000002374872565;
 			}
 		}
 	} else {
-		pRock.AngleRotatedForwards = 0.0f;
+		pRock->AngleRotatedForwards = 0.0f;
 	}
 
-	if ((forwards_was_positive && pRock.AngleRotatedForwards < 0.00002) || (forwards_was_negative && pRock.AngleRotatedForwards > -0.00002)) {
-		pRock.RockingForwardsPerFrame = 0.0f;
-		pRock.AngleRotatedForwards = 0.0f;
+	if ((forwards_was_positive && pRock->AngleRotatedForwards < 0.00002) || (forwards_was_negative && pRock->AngleRotatedForwards > -0.00002)) {
+		pRock->RockingForwardsPerFrame = 0.0f;
+		pRock->AngleRotatedForwards = 0.0f;
 	}
 }
 

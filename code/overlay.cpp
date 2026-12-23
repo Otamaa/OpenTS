@@ -352,8 +352,10 @@ bool OverlayClass::Mark(MarkType mark)
 					if (tibtype != TIBERIUM_NONE) {
 						TiberiumClass *tiberium = Tiberiums[tibtype];
 						if (tiberium != NULL) {
-							aptr->Draw.AlternativeDrawer = ColorSchemes[tiberium->Color]->Converter;
-							aptr->Draw.AlternativeBrightness = cellptr->Brightness;
+							auto pDraw = g_EntityReg->Add<AnimDrawClass>(aptr->EObject);
+
+							pDraw->AlternativeDrawer = ColorSchemes[tiberium->Color]->Converter;
+							pDraw->AlternativeBrightness = cellptr->Brightness;
 						}
 					}
 				}

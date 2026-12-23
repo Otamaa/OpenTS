@@ -1140,13 +1140,16 @@ void BuildingClass::Draw_Extras(Point2D & xy, Rect & rect)
 			bool in_front = (dir <= 16);
 			AnimClass * anim = Anims[BANIM_TURRET];
 
+
 			if (in_front) {
 				if (anim != NULL) {
+					auto pDraw = g_EntityReg->Require<AnimDrawClass>(anim->EObject);
+
 					if (_make_visible) {
-						anim->Draw.IsInvisible = false;
+						pDraw->IsInvisible = false;
 					}
 					anim->Render(TacticalRect, true, false);
-					anim->Draw.IsInvisible = true;
+					pDraw->IsInvisible = true;
 				}
 			}
 
@@ -1154,11 +1157,13 @@ void BuildingClass::Draw_Extras(Point2D & xy, Rect & rect)
 
 			if (!in_front) {
 				if (anim != NULL) {
+					auto pDraw = g_EntityReg->Require<AnimDrawClass>(anim->EObject);
+
 					if (_make_visible) {
-						anim->Draw.IsInvisible = false;
+						pDraw->IsInvisible = false;
 					}
 					anim->Render(TacticalRect, true, false);
-					anim->Draw.IsInvisible = true;
+					pDraw->IsInvisible = true;
 				}
 			}
 		}
@@ -8109,13 +8114,14 @@ void BuildingClass::Create_Anim(char const * name, BAnimType anim, bool damaged,
 	if (animtype != ANIM_NONE) {
 		Coord coord (Render_Coord() + TacticalMap->Pixel_To_Coord_Absolute(Class->AnimData[anim].Location));
 		AnimClass * animptr = new AnimClass(AnimTypes[animtype], coord, delay, 1, ShapeFlags_Type(SHAPE_CENTER|SHAPE_WIN_REL|SHAPE_ZREAD));
+		auto pDraw = g_EntityReg->Require<AnimDrawClass>(animptr->EObject);
 
-		animptr->Draw.ZAdjust = Class->AnimData[anim].ZAdjust;
+		pDraw->ZAdjust = Class->AnimData[anim].ZAdjust;
 		animptr->YSortAdjust = Class->AnimData[anim].YSort;
 		animptr->IsBuildingAnim = true;
 
 		if (IsFogged) {
-			animptr->Draw.IsFogged = true;
+			pDraw->IsFogged = true;
 		}
 
 		Set_Anim_Translucency(TranslucencyLevel);
@@ -8131,12 +8137,12 @@ void BuildingClass::Create_Anim(char const * name, BAnimType anim, bool damaged,
 		Anims[anim] = animptr;
 
 		if (animptr->Class->IsShouldUseCellDrawer) {
-			animptr->Draw.AlternativeDrawer = ColorSchemes[House->Scheme]->Converter;
-			animptr->Draw.AlternativeBrightness = Apparent_Brightness();
+			pDraw->AlternativeDrawer = ColorSchemes[House->Scheme]->Converter;
+			pDraw->AlternativeBrightness = Apparent_Brightness();
 		}
 
 		if (anim == BANIM_TURRET && Class->IsBarrelAnimAVoxel) {
-			animptr->Draw.IsInvisible = true;
+			pDraw->IsInvisible = true;
 		}
 	}
 }
@@ -8225,8 +8231,10 @@ void BuildingClass::Set_Anim_Drawer(ConvertClass * drawer, int brightness)
 		AnimClass * anim = Anims[i];
 		if (anim != NULL) {
 			if (anim->Class->IsShouldUseCellDrawer) {
-				anim->Draw.AlternativeDrawer = drawer;
-				anim->Draw.AlternativeBrightness = brightness;
+				auto pDraw = g_EntityReg->Require<AnimDrawClass>(anim->EObject);
+
+				pDraw->AlternativeDrawer = drawer;
+				pDraw->AlternativeBrightness = brightness;
 			}
 			Set_Anim_Translucency(TranslucencyLevel);
 		}
@@ -8265,7 +8273,7 @@ void BuildingClass::Set_Anim_Translucency(int translucency)
 
 	for (int i = 0; i < BANIM_COUNT; i++) {
 		if (Anims[i] != NULL) {
-			Anims[i]->Draw.TranslucencyLevel = trans;
+			g_EntityReg->Require<AnimDrawClass>(Anims[i]->EObject)->TranslucencyLevel = trans;
 		}
 	}
 }
@@ -9726,7 +9734,7 @@ void BuildingClass::Update_FS_Wall_State(void)
 		}
 	} else {
 		Anims[BANIM_SPECIAL_ONE] = new AnimClass(Rule->FirestormActiveAnim, PositionCoord - Coord(CELL_LEPTON_W / 2, CELL_LEPTON_H / 2, 0), 1, 0, ShapeFlags_Type(SHAPE_WIN_REL|SHAPE_CENTER), -10);
-		Anims[BANIM_SPECIAL_ONE]->Draw.IsFogged = IsFogged;
+		g_EntityReg->Require<AnimDrawClass>(Anims[BANIM_SPECIAL_ONE]->EObject)->IsFogged = IsFogged;
 	}
 
 	if (active) {

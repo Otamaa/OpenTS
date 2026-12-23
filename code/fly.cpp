@@ -1329,7 +1329,7 @@ Matrix3D FlyLocomotionClass::Draw_Matrix(int * key)
 {
 	Matrix3D mtx;
 	mtx.Make_Identity();
-	auto [pFacing ,pRock, pDrop] = g_EntityReg->Require_Many<FacingComponent,PositionManipulatorComponent, DropshipPositionComponent>(LinkedTo->EObject);
+	auto [pFacing, pDrop] = g_EntityReg->Require_Many<FacingComponent, DropshipPositionComponent>(LinkedTo->EObject);
 
 	if (key && *key != -1) {
 		*key <<= 5;
@@ -1340,18 +1340,20 @@ Matrix3D FlyLocomotionClass::Draw_Matrix(int * key)
 
 	if (LinkedTo->HeightAGL > 0 || LinkedTo->TClass->IsDropship) {
 
-		if (LinkedTo->IsRocking) {
-			mtx.Rotate_X(pRock.AngleRotatedSideways);
+		if (auto pRock = g_EntityReg->Get<PositionManipulatorComponent>(LinkedTo->EObject)) {
+			if (LinkedTo->IsRocking) {
+				mtx.Rotate_X(pRock->AngleRotatedSideways);
 
-			if (CurrentSpeed > LinkedTo->TClass->PitchSpeed) {
-				mtx.Rotate_Y(float(pRock.AngleRotatedForwards + LinkedTo->TClass->PitchAngle));
-			} else {
-				mtx.Rotate_Y(pRock.AngleRotatedForwards);
+				if (CurrentSpeed > LinkedTo->TClass->PitchSpeed) {
+					mtx.Rotate_Y(float(pRock->AngleRotatedForwards + LinkedTo->TClass->PitchAngle));
+				} else {
+					mtx.Rotate_Y(pRock->AngleRotatedForwards);
+				}
+				if (key) {
+					*key = -1;
+				}
+				return(mtx);
 			}
-			if (key) {
-				*key = -1;
-			}
-			return(mtx);
 		}
 
 		if (!LinkedTo->TClass->IsDropship) {

@@ -134,21 +134,21 @@ static int Pick_Anim_Rate(AnimSequence const & seq, int (*pick)(int, int))
 AnimClass::AnimClass(AnimTypeClass const * type, Coord const & coord, int timedelay, int loop, ShapeFlags_Type flags, int zadjust) :
 	BASECLASS(AbstractIndex::Anim),
 	Class((AnimTypeClass *)type),
-	Stage(),
-	Draw{.ShapeFlags = flags, .ZAdjust = zadjust},
+	//Stage(),
+	//Draw{},
 	xObject(NULL),
 	OwnerHouse(HOUSE_NONE),
 	YSortAdjust(0),
-	FlamingGuyCoords(COORD_NONE),
-	FlamingGuyRetries(0),
+	//FlamingGuyCoords(COORD_NONE),
+	//FlamingGuyRetries(0),
 	IsBuildingAnim(false),
-	Bounce(),
-	Accum(1),
+	//Bounce(),
+	//Accum(1),
 	IsBouncing(false),
 	IsAttachedToCell(false),
 	IsToDeleteOnOverpass(false),
 	IsInert(false),
-	IsFlamingGuyEnd(false),
+	//IsFlamingGuyEnd(false),
 	IsToDelete(false),
 	IsDisabled(false)
 {
@@ -160,7 +160,15 @@ AnimClass::AnimClass(AnimTypeClass const * type, Coord const & coord, int timede
 	YSortAdjust = Class->YSortAdjust;
 
 	AnimSequence const seq = Class->Sequence();
-	Stage.Begin(seq, Pick_Anim_Rate(seq, Random_Pick<int>), std::max(loop, 1) * seq.Loops, timedelay);
+
+	auto pStage = g_EntityReg->Add<AnimStageClass>(EObject);
+	auto pDraw = g_EntityReg->Add<AnimDrawClass>(EObject);
+	g_EntityReg->Add<FlamingGuy>(EObject);
+
+	pDraw->ShapeFlags = flags;
+	pDraw->ZAdjust = zadjust;
+
+	pStage->Begin(seq, Pick_Anim_Rate(seq, Random_Pick<int>), std::max(loop, 1) * seq.Loops, timedelay);
 
 	if (!Class->IsGroundLayer) {
 		Height = Rule->FlightLevel;
@@ -172,6 +180,8 @@ AnimClass::AnimClass(AnimTypeClass const * type, Coord const & coord, int timede
 		BASECLASS::Unlimbo(coord);
 	} else {
 		IsBouncing = true;
+		auto pBounce = g_EntityReg->Add<BounceClass>(EObject);
+
 		if (Class->IsMeteor) {
 			Vector3 velocity((abs(Scen->RandomNumber) % int(Class->MaxXYVel * 2)) - Class->MaxXYVel,
 							(abs(Scen->RandomNumber) % int(Class->MaxXYVel * 2)) - Class->MaxXYVel, Class->MinZVel);
@@ -187,7 +197,7 @@ AnimClass::AnimClass(AnimTypeClass const * type, Coord const & coord, int timede
 			int z = coord.Z - time * velocity.Z;
 			Coord ucoord(x, y, z);
 			BASECLASS::Unlimbo(ucoord);
-			Bounce.Init(Center_Coord(), Class->Elasticity, 1.4f, 0.0, velocity, 0.0);
+			pBounce->Init(Center_Coord(), Class->Elasticity, 1.4f, 0.0, velocity, 0.0);
 		} else {
 			BASECLASS::Unlimbo(coord);
 			Coord center = Center_Coord() + Coord(0, 0, 10);
@@ -197,7 +207,7 @@ AnimClass::AnimClass(AnimTypeClass const * type, Coord const & coord, int timede
 			float z = (abs(r1) % int(Class->MaxZVel - Class->MinZVel + 1.0)) + Class->MinZVel;
 
 			Vector3 velocity(x, y, z);
-			Bounce.Init(center, Class->Elasticity, 1.4f, 0.0, velocity, 0.0);
+			pBounce->Init(center, Class->Elasticity, 1.4f, 0.0, velocity, 0.0);
 		}
 	}
 
@@ -215,7 +225,7 @@ AnimClass::AnimClass(AnimTypeClass const * type, Coord const & coord, int timede
 	/*
 	**	If the animation starts immediately, then play the associated sound effect now.
 	*/
-	if (!Stage.Delay) {
+	if (!pStage->Delay) {
 		Start();
 	}
 }
@@ -230,13 +240,13 @@ AnimClass::AnimClass(AnimTypeClass const * type, Coord const & coord, int timede
 AnimClass::AnimClass(void) :
 	BASECLASS(AbstractIndex::Anim),
 	Class(NULL),
-	Stage(),
-	Draw(),
+	//Stage(),
+	//Draw(),
 	xObject(NULL),
 	OwnerHouse(HOUSE_NONE),
 	IsToDelete(false),
 	IsDisabled(false),
-	Accum(0),
+	//Accum(0),
 	YSortAdjust(0),
 	IsBuildingAnim(false),
 	IsBouncing(false),
@@ -363,9 +373,8 @@ void Shorten_Attached_Anims(ObjectClass * obj)
 	if (obj != NULL) {
 		for (int index = 0; index < Anims.Count(); index++) {
 			AnimClass * anim = Anims[index];
-
-			if (anim->xObject == obj) {
-				anim->Stage.Loops = 0;
+			if (anim->xObject == obj) {				
+				g_EntityReg->Require<AnimStageClass>(anim->EObject)->Loops = 0;
 			}
 		}
 	}
@@ -438,7 +447,7 @@ Coord AnimClass::Center_Coord(void) const
  *=============================================================================================*/
 bool AnimClass::Render(Rect & rect, bool forced, bool extras_only) const
 {
-	if (Stage.Delay) return(false);
+	if (g_EntityReg->Require<AnimStageClass>(EObject)->Delay) return (false);
 	return(BASECLASS::Render(rect, forced, extras_only));
 }
 
@@ -473,7 +482,7 @@ void AnimClass::Draw_It(Point2D const & point, Rect const & cliprect) const
 	context.IsBouncing = IsBouncing;
 	context.IsAttachedToCell = IsAttachedToCell;
 	context.IsFalling = Flags.Has(ObjectFlags::IsFalling);
-	Draw.Draw(context, point, cliprect);
+	g_EntityReg->Require<AnimDrawClass>(EObject)->Draw(context, point, cliprect);
 }
 
 
@@ -662,13 +671,12 @@ Cell const * AnimClass::Occupy_List(bool) const
 /// </summary>
 /// <returns>Returns with the state of the bounce: BOUNCE_IMPACT when the animation has just
 /// struck the ground and BOUNCE_SETTLED when it has finished bouncing and deleted itself.</returns>
-BounceResultType AnimClass::Bounce_AI(void)
+BounceResultType AnimClass::Bounce_AI(BounceClass* bounce)
 {
-	BounceClass & bounce = Bounce;
-	BounceResultType bounce_result = bounce.AI();
+	BounceResultType bounce_result = bounce->AI();
 
 	if (Class->IsMeteor) {
-		bounce.Velocity.Z += bounce.Gravity;
+		bounce->Velocity.Z += bounce->Gravity;
 	}
 
 	switch (bounce_result) {
@@ -679,9 +687,9 @@ BounceResultType AnimClass::Bounce_AI(void)
 			if ((unsigned char)Class->BounceSound != UCHAR_MAX) {
 				Sound_Effect(Class->BounceSound, Center_Coord());
 			}
-			ObjectClass * optr = Map[bounce.Get_Bounce_Coord()].Cell_Occupier();
+			ObjectClass * optr = Map[bounce->Get_Bounce_Coord()].Cell_Occupier();
 			while (optr != NULL) {
-				Coord cdiff = bounce.Get_Bounce_Coord() - optr->Center_Coord();
+				Coord cdiff = bounce->Get_Bounce_Coord() - optr->Center_Coord();
 				int rad = abs(cdiff.X) + abs(cdiff.Y);
 				if (rad <= Class->DamageRadius) {
 					int damage = (int)Class->Damage;
@@ -696,7 +704,7 @@ BounceResultType AnimClass::Bounce_AI(void)
 			break;
 	}
 
-	PositionCoord = bounce.Get_Bounce_Coord();
+	PositionCoord = bounce->Get_Bounce_Coord();
 
 	return(bounce_result);
 }
@@ -725,7 +733,13 @@ void AnimClass::AI(void)
 	}
 
 	if (IsBouncing) {
-		BounceResultType bounce_result = Bounce_AI();
+
+		BounceClass * pBounce = g_EntityReg->Get<BounceClass>(EObject);
+
+		if (!pBounce) pBounce = g_EntityReg->Add<BounceClass>(EObject);
+
+		BounceResultType bounce_result = Bounce_AI(pBounce);
+
 		if (bounce_result == BOUNCE_SETTLED || bounce_result == BOUNCE_IMPACT) {
 			bool water = Map[(Coord const &)PositionCoord].Land_Type() == LAND_WATER;
 			bool bridge = PositionCoord.Z >= Map.Get_Height_GL(PositionCoord) + BRIDGE_LEPTON_HEIGHT;
@@ -739,10 +753,10 @@ void AnimClass::AI(void)
 				}
 			} else {
 				if (Class->ExpireAnim != NULL) {
-					Vector3 bouncecoord = Bounce.MyCoord;
+					Vector3 bouncecoord = pBounce->MyCoord;
 					new AnimClass(Class->ExpireAnim, Coord(bouncecoord.X, bouncecoord.Y, bouncecoord.Z), 0, 1, ShapeFlags_Type(SHAPE_CENTER|SHAPE_WIN_REL|SHAPE_ZGRAD), -30);
-					Explosion_Damage(Bounce.Get_Bounce_Coord(), Class->Damage, NULL, Class->Warhead);
-					Combat_Lighting(Bounce.Get_Bounce_Coord(), Class->Damage, Class->Warhead);
+					Explosion_Damage(pBounce->Get_Bounce_Coord(), Class->Damage, NULL, Class->Warhead);
+					Combat_Lighting(pBounce->Get_Bounce_Coord(), Class->Damage, Class->Warhead);
 				}
 				if (Class->ExpireSound != VOC_NONE) {
 					Sound_Effect(Class->ExpireSound, Center_Coord());
@@ -750,7 +764,7 @@ void AnimClass::AI(void)
 			}
 
 			if (!water || bridge) {
-				Coord coord = Bounce.Get_Bounce_Coord();
+				Coord coord = pBounce->Get_Bounce_Coord();
 				if (Class->Spawns != NULL && Class->SpawnCount > 0) {
 					int count = Random_Pick(0, Class->SpawnCount) + Random_Pick(0, Class->SpawnCount);
 					for (int i = 0; i < count; i++) {
@@ -825,12 +839,14 @@ void AnimClass::AI(void)
 	**	since it might end up skipping the first animation frame before it has had a
 	**	chance to draw it.
 	*/
-	if (Stage.Skip_First_Pass()) {
+	auto pStage = g_EntityReg->Require<AnimStageClass>(EObject);
+
+	if (pStage->Skip_First_Pass()) {
 		return;
 	}
 
-	if (Stage.Delay != 0) {
-		if (Stage.Wait()) {
+	if (pStage->Delay != 0) {
+		if (pStage->Wait()) {
 			Start();
 		}
 	} else if (Flags.Has(ObjectFlags::IsActive)) {
@@ -853,7 +869,7 @@ void AnimClass::AI(void)
 		*/
 		Mark(MARK_CHANGE);
 
-		if (!IsDisabled && Stage.Advance()) {
+		if (!IsDisabled && pStage->Advance()) {
 			int stage = Fetch_Stage();
 
 			/*
@@ -861,21 +877,27 @@ void AnimClass::AI(void)
 			**	damaging kind of animation, then do the damage to the other
 			**	object.
 			*/
+			DamagingComponent * pDamage = NULL;
+
+
+
 			if (Class->Damage > 0 && !IsBouncing) {
+
+				if (!pDamage) pDamage = g_EntityReg->Add<DamagingComponent>(EObject);
+
 				if (Is_Target_Terrain(xObject)) {
-					Accum += Class->Damage * 5;
+					pDamage->Accum += Class->Damage * 5;
 				} else {
-					Accum += Class->Damage;
+					pDamage->Accum += Class->Damage;
 				}
 
-				if (Accum >= 1 && !IsInert) {
+				if (pDamage->Accum >= 1 && !IsInert) {
 
 					/*
 					**	Administer the damage. If the object was destroyed by this anim,
 					**	then the attached damaging anim is also destroyed.
 					*/
-					int damage = Accum;
-					Accum -= damage;
+					int damage = std::exchange(pDamage->Accum, pDamage->Accum - damage);
 					if (strcmp(Class->IniName, "INVISO") == 0) {
 						Explosion_Damage(Center_Coord(), damage, NULL, Rule->C4Warhead);
 					} else {
@@ -897,10 +919,10 @@ void AnimClass::AI(void)
 			}
 
 			AnimSequence const seq = Class->Sequence();
-			switch (Stage.Check_End(seq)) {
+			switch (pStage->Check_End(seq)) {
 				case AnimStageResult::LOOPED:
 					if (seq.RandomLoopDelayMin != 0 || seq.RandomLoopDelayMax != 0) {
-						Stage.Delay = Random_Pick(seq.RandomLoopDelayMin, seq.RandomLoopDelayMax);
+						pStage->Delay = Random_Pick(seq.RandomLoopDelayMin, seq.RandomLoopDelayMax);
 					}
 					break;
 
@@ -917,9 +939,10 @@ void AnimClass::AI(void)
 						Class = (AnimTypeClass *)Class->ChainTo;
 
 						IsToDelete = false;
-						Accum = 0;
+						if (pDamage) pDamage->Accum = 0;
+
 						AnimSequence const next = Class->Sequence();
-						Stage.Chain(next, Pick_Anim_Rate(next, Random_Pick<int>), next.Loops);
+						pStage->Chain(next, Pick_Anim_Rate(next, Random_Pick<int>), next.Loops);
 						Start();
 					} else {
 						Delete_Me();
@@ -1079,8 +1102,10 @@ void AnimClass::Start(void)
 
 			if (tiberium->Debris.Count() > 0 && (abs(Scen->RandomNumber) % 3) == 0) {
 				AnimClass * debris = new AnimClass(tiberium->Debris[Random_Pick(0, tiberium->Debris.Count()-1)], Center_Coord() + Coord(0, 0, 10));
-				debris->Draw.AlternativeDrawer = ColorSchemes[tiberium->Color]->Converter;
-				debris->Draw.AlternativeBrightness = cptr->Brightness;
+				auto pDraw = g_EntityReg->Require<AnimDrawClass>(EObject);
+
+				pDraw->AlternativeDrawer = ColorSchemes[tiberium->Color]->Converter;
+				pDraw->AlternativeBrightness = cptr->Brightness;
 			}
 
 			Explosion_Damage(PositionCoord, Rule->TiberiumExplosionDamage, NULL, Rule->C4Warhead, false);
@@ -1278,21 +1303,21 @@ void AnimClass::Serialize(SaveStreamClass & stream)
 	BASECLASS::Serialize(stream);
 
 	stream.Serialize(Class);
-	stream.Serialize(Stage);
-	stream.Serialize(Draw);
+	//stream.Serialize(Stage);
+	//stream.Serialize(Draw);
 	stream.Serialize(xObject);
 	stream.Serialize(OwnerHouse);
 	stream.Serialize(YSortAdjust);
-	stream.Serialize(FlamingGuyCoords);
-	stream.Serialize(FlamingGuyRetries);
+	//stream.Serialize(FlamingGuyCoords);
+	//stream.Serialize(FlamingGuyRetries);
 	stream.Serialize(IsBuildingAnim);
-	stream.Serialize(Bounce);
-	stream.Serialize(Accum);
+	//stream.Serialize(Bounce);
+	//stream.Serialize(Accum);
 	stream.Serialize(IsBouncing);
 	stream.Serialize(IsAttachedToCell);
 	stream.Serialize(IsToDeleteOnOverpass);
 	stream.Serialize(IsInert);
-	stream.Serialize(IsFlamingGuyEnd);
+	//stream.Serialize(IsFlamingGuyEnd);
 	stream.Serialize(IsToDelete);
 	stream.Serialize(IsDisabled);
 }
@@ -1306,8 +1331,7 @@ void AnimClass::Serialize(SaveStreamClass & stream)
 void AnimClass::Post_Load(void)
 {
 	BASECLASS::Post_Load();
-
-	Draw.AlternativeDrawer = NULL;
+	g_EntityReg->Require<AnimDrawClass>(EObject)->AlternativeDrawer = NULL;
 }
 
 
@@ -1322,32 +1346,32 @@ void AnimClass::Compute_CRC(CRCEngine & crc) const
 	if (Class != NULL) {
 		crc(Class->Fetch_ID());
 	}
-	Stage.Compute_CRC(crc);
-	Draw.Compute_CRC(crc);
+	//Stage.Compute_CRC(crc);
+	//Draw.Compute_CRC(crc);
 	if (xObject != NULL) {
 		crc(xObject->Fetch_ID());
 	}
 	crc(OwnerHouse);
 	crc(YSortAdjust);
-	crc(FlamingGuyCoords.X);
-	crc(FlamingGuyCoords.Y);
-	crc(FlamingGuyCoords.Z);
-	crc(FlamingGuyRetries);
-	crc(Bounce.Elasticity);
-	crc(Bounce.Gravity);
-	crc(Bounce.MaxVelocity);
-	crc(Bounce.MyCoord.X);
-	crc(Bounce.MyCoord.Y);
-	crc(Bounce.MyCoord.Z);
-	crc(Bounce.Velocity.X);
-	crc(Bounce.Velocity.Y);
-	crc(Bounce.Velocity.Z);
-	crc(Accum);
+	//crc(FlamingGuyCoords.X);
+	//crc(FlamingGuyCoords.Y);
+	//crc(FlamingGuyCoords.Z);
+	//crc(FlamingGuyRetries);
+	//crc(Bounce.Elasticity);
+	//crc(Bounce.Gravity);
+	//crc(Bounce.MaxVelocity);
+	//crc(Bounce.MyCoord.X);
+	//crc(Bounce.MyCoord.Y);
+	//crc(Bounce.MyCoord.Z);
+	//crc(Bounce.Velocity.X);
+	//crc(Bounce.Velocity.Y);
+	//crc(Bounce.Velocity.Z);
+	//crc(Accum);
 	crc(IsBouncing);
 	crc(IsAttachedToCell);
 	crc(IsToDeleteOnOverpass);
 	crc(IsInert);
-	crc(IsFlamingGuyEnd);
+	//crc(IsFlamingGuyEnd);
 	crc(IsToDelete);
 	crc(IsDisabled);
 }
@@ -1467,34 +1491,35 @@ void AnimClass::Flaming_Guy_AI(void)
 	static const int _max_tries = 7;
 	static const int _frame_divisor = 3;
 	static const int _min_stage = 0;
+	auto pFlaming = g_EntityReg->Require<FlamingGuy>(EObject);
 
-	if (!IsFlamingGuyEnd) {
+	if (!pFlaming->IsEnd) {
 		Set_Rate(0);
 	}
 
-	if (FlamingGuyCoords != COORD_NONE && !IsFlamingGuyEnd) {
+	if (pFlaming->Coords != COORD_NONE && !pFlaming->IsEnd) {
 		Coord coord = PositionCoord;
 		coord.Z = 0;
-		Coord target = FlamingGuyCoords;
+		Coord target = pFlaming->Coords;
 		target.Z = 0;
 		if (coord.Distance_To(target) <= _max_distance) {
 			if (!Flags.Has(ObjectFlags::IsFalling)) {
 				Coord nextcoord = Next_Flaming_Guy_Coord();
-				bool sink = Map[FlamingGuyCoords].Land_Type() == LAND_WATER && HeightAGL <= LEVEL_LEPTON_H;
-				if (nextcoord != COORD_NONE && FlamingGuyRetries < _max_tries && !sink) {
-					FlamingGuyRetries++;
+				bool sink = Map[pFlaming->Coords].Land_Type() == LAND_WATER && HeightAGL <= LEVEL_LEPTON_H;
+				if (nextcoord != COORD_NONE && pFlaming->Retries < _max_tries && !sink) {
+					pFlaming->Retries++;
 					int z = PositionCoord.Z;
-					Coord oldcoord = FlamingGuyCoords;
+					Coord oldcoord = pFlaming->Coords;
 					if (z <= Map.Get_Height_GL(oldcoord) + 2 * LEVEL_LEPTON_H) {
 						oldcoord.Z = Map.Get_Height_GL(oldcoord);
 					} else {
 						oldcoord.Z = Map.Get_Height_GL(oldcoord) + BRIDGE_LEPTON_HEIGHT;
 					}
 					PositionCoord = oldcoord;
-					FlamingGuyCoords = nextcoord;
+					pFlaming->Coords = nextcoord;
 				} else {
-					FlamingGuyCoords = COORD_NONE;
-					IsFlamingGuyEnd = true;
+					pFlaming->Coords = COORD_NONE;
+					pFlaming->IsEnd = true;
 					Set_Rate(1);
 					Set_Stage(Class->RunningFrames * FACING_COUNT + 1);
 					return;
@@ -1502,7 +1527,7 @@ void AnimClass::Flaming_Guy_AI(void)
 			}
 		} else {
 			int z = PositionCoord.Z;
-			DirType direction = DirType().Direction(Center_Coord(), FlamingGuyCoords);
+			DirType direction = DirType().Direction(Center_Coord(), pFlaming->Coords);
 			Coord newcoord = Move_Coord(PositionCoord, direction, (float)_max_distance);
 			if (z <= Map.Get_Height_GL(newcoord) + 2 * LEVEL_LEPTON_H) {
 				newcoord.Z = Map.Get_Height_GL(newcoord);
@@ -1522,13 +1547,13 @@ void AnimClass::Flaming_Guy_AI(void)
 		}
 	} else {
 		if (!Flags.Has(ObjectFlags::IsFalling)) {
-			if (!IsFlamingGuyEnd) {
+			if (!pFlaming->IsEnd) {
 				Coord nextcoord = Next_Flaming_Guy_Coord();
 				if (nextcoord != COORD_NONE) {
-					FlamingGuyCoords = nextcoord;
+					pFlaming->Coords = nextcoord;
 				} else {
-					FlamingGuyCoords = COORD_NONE;
-					IsFlamingGuyEnd = true;
+					pFlaming->Coords = COORD_NONE;
+					pFlaming->IsEnd = true;
 					Set_Rate(1);
 					Set_Stage(Class->RunningFrames * FACING_COUNT + 1);
 				}
@@ -1536,10 +1561,10 @@ void AnimClass::Flaming_Guy_AI(void)
 		}
 	}
 
-	if (!IsFlamingGuyEnd) {
+	if (!pFlaming->IsEnd) {
 		int stage = _min_stage;
-		if (FlamingGuyCoords != COORD_NONE) {
-			stage = Class->RunningFrames * (Facing_Sub(-1, ::Direction(Center_Coord(), FlamingGuyCoords).As_Dir8()));
+		if (pFlaming->Coords != COORD_NONE) {
+			stage = Class->RunningFrames * (Facing_Sub(-1, ::Direction(Center_Coord(), pFlaming->Coords).As_Dir8()));
 		}
 		Set_Stage(stage + Frame / _frame_divisor % Class->RunningFrames);
 		return;
@@ -1672,18 +1697,20 @@ void AnimClass::Post_Load_Game(void)
 {
 	for (int i = 0; i < Anims.Count(); i++) {
 		AnimClass * anim = Anims[i];
+		auto pDraw = g_EntityReg->Require<AnimDrawClass>(anim->EObject);
+
 		if (anim->Class->IsAnimatedTiberium) {
 			CellClass * cptr = &Map[anim->Get_Coord()];
 			TiberiumType tib = cptr->Tiberium_Type_Here();
 			if (tib != TIBERIUM_NONE) {
 				TiberiumClass * tptr = Tiberiums[tib];
 				if (tptr != NULL) {
-					anim->Draw.AlternativeDrawer = ColorSchemes[tptr->Color]->Converter;
+					pDraw->AlternativeDrawer = ColorSchemes[tptr->Color]->Converter;
 				}
 			}
 		}
 		if (anim->Class->IsFlamingGuy) {
-			anim->Draw.AlternativeDrawer = ColorSchemes[PlayerPtr->Scheme]->Converter;
+			pDraw->AlternativeDrawer = ColorSchemes[PlayerPtr->Scheme]->Converter;
 		}
 	}
 }

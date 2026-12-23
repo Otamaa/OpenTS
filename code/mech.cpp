@@ -176,7 +176,7 @@ void MechLocomotionClass::Movement_AI(bool continue_moving)
 		return;
 	}
 
-	auto [pFacing , pRock] = g_EntityReg->Require_Many<FacingComponent, PositionManipulatorComponent>(LinkedTo->EObject);
+	auto pFacing= g_EntityReg->Require<FacingComponent>(LinkedTo->EObject);
 
 	if (HeadToCoord == COORD_NONE) {
 		if (DestinationCoord != COORD_NONE) {
@@ -429,15 +429,17 @@ void MechLocomotionClass::Movement_AI(bool continue_moving)
 			if (Mark_Head_To(head_coord)) {
 
 				FacingType next_dir = LinkedTo->Path[0];
-				if (next_dir != FACING_NONE && next_dir != FACING_COUNT) {
-					Cell cell = Adjacent_Cell(LinkedTo->Get_Cell(), next_dir);
-					OverlayType overlay = Map[cell].Overlay;
-					if (overlay != OVERLAY_NONE) {
-						OverlayTypeClass * otype = OverlayTypes[overlay];
-						if ((LinkedTo->TClass->IsCrusher || LinkedTo->Has_Ability(ABILITY_CRUSHER)) && otype->HeapID == OVERLAY_SANDBAG_WALL) {
-							LinkedTo->IsCrushing = true;
-							if (LinkedTo->TClass->IsTiltsWhenCrushes) {
-								pRock.RockingForwardsPerFrame = -0.01f;
+				if (auto pRock = g_EntityReg->Get<PositionManipulatorComponent>(LinkedTo->EObject)) {			
+					if (next_dir != FACING_NONE && next_dir != FACING_COUNT) {
+						Cell cell = Adjacent_Cell(LinkedTo->Get_Cell(), next_dir);
+						OverlayType overlay = Map[cell].Overlay;
+						if (overlay != OVERLAY_NONE) {
+							OverlayTypeClass * otype = OverlayTypes[overlay];
+							if ((LinkedTo->TClass->IsCrusher || LinkedTo->Has_Ability(ABILITY_CRUSHER)) && otype->HeapID == OVERLAY_SANDBAG_WALL) {
+								LinkedTo->IsCrushing = true;
+								if (LinkedTo->TClass->IsTiltsWhenCrushes) {
+									pRock->RockingForwardsPerFrame = -0.01f;
+								}
 							}
 						}
 					}
@@ -448,7 +450,7 @@ void MechLocomotionClass::Movement_AI(bool continue_moving)
 					DirType face = ::Direction(LinkedTo->Center_Coord(), HeadToCoord);
 					Do_Turn(face);
 
-					if (!pFacing.PrimaryFacing.Is_Rotating()) {
+					if (!pFacing->PrimaryFacing.Is_Rotating()) {
 						LinkedTo->Set_Speed(1.0);
 						LinkedTo->IsNewNavCom = false;
 					}
@@ -517,18 +519,22 @@ void MechLocomotionClass::Movement_AI(bool continue_moving)
 
 			if (LinkedTo && LinkedTo->Flags.Has(ObjectFlags::IsActive)) {
 				if (!LinkedTo->Flags.Has(ObjectFlags::IsInLimbo) && !LinkedTo->Flags.Has(ObjectFlags::IsFalling)) {
-					FacingType next_move = LinkedTo->Path[0];
-					if (next_move != FACING_NONE && next_move != FACING_COUNT) {
-						Cell check_coord = Adjacent_Cell(LinkedTo->Get_Cell(), next_move);
+					if (auto pRock = g_EntityReg->Get<PositionManipulatorComponent>(LinkedTo->EObject)) {
+					
+						FacingType next_move = LinkedTo->Path[0];
 
-						OverlayType overlay = Map[check_coord].Overlay;
-						if (overlay != OVERLAY_NONE) {
-							OverlayTypeClass * otype = OverlayTypes[overlay];
-							if ((LinkedTo->TClass->IsCrusher || LinkedTo->Has_Ability(ABILITY_CRUSHER)) && otype->HeapID == OVERLAY_SANDBAG_WALL) {
-								LinkedTo->IsCrushing = true;
+						if (next_move != FACING_NONE && next_move != FACING_COUNT) {
+							Cell check_coord = Adjacent_Cell(LinkedTo->Get_Cell(), next_move);
 
-								if (LinkedTo->TClass->IsTiltsWhenCrushes) {
-									pRock.RockingForwardsPerFrame = -0.01f;
+							OverlayType overlay = Map[check_coord].Overlay;
+							if (overlay != OVERLAY_NONE) {
+								OverlayTypeClass * otype = OverlayTypes[overlay];
+								if ((LinkedTo->TClass->IsCrusher || LinkedTo->Has_Ability(ABILITY_CRUSHER)) && otype->HeapID == OVERLAY_SANDBAG_WALL) {
+									LinkedTo->IsCrushing = true;
+
+									if (LinkedTo->TClass->IsTiltsWhenCrushes) {
+										pRock->RockingForwardsPerFrame = -0.01f;
+									}
 								}
 							}
 						}
@@ -550,7 +556,7 @@ void MechLocomotionClass::Movement_AI(bool continue_moving)
 		DirType desired_facing = ::Direction(LinkedTo->Center_Coord(), HeadToCoord);
 		Do_Turn(desired_facing);
 
-		if (pFacing.PrimaryFacing.Is_Rotating()) {
+		if (pFacing->PrimaryFacing.Is_Rotating()) {
 			return;
 		}
 

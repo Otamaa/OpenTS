@@ -251,6 +251,7 @@ UnitClass::UnitClass(UnitTypeClass const * type, HouseClass * house) :
 
 	Init();
 
+	g_EntityReg->Add<PositionManipulatorComponent>(EObject);
 	TargetTracker.Add_Index(Fetch_ID(), this);
 }
 

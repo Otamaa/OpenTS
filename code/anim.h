@@ -130,12 +130,43 @@ struct AnimDrawClass
 	}
 };
 
+struct FlamingGuy {
+		/*
+		 * Has the burning victim stopped running? It is set once he reaches the water he was
+		 * making for, exhausts his allowance of cells, or runs out of anywhere to go. From
+		 * that point he plays out his death sequence and is deleted when it finishes.
+		 */
+		bool IsEnd;
+
+				/*
+		 * If this is a burning victim animation, then this is the coordinate he is currently
+		 * running toward -- the nearest water in sight, or failing that any neighboring cell
+		 * he can still get into. If COORD_NONE, then he has nowhere left to run.
+		 */
+		Coord Coords;
+
+		/*
+		 * This is the number of cells a burning victim has run through so far. He is allowed
+		 * only so many before he gives up and collapses, so he cannot run about forever.
+		 */
+		int Retries;
+};
+
+struct DamagingComponent {
+		/*
+		**	If this is an animation that damages whatever it is attached to, then this
+		**	value holds the accumulation of fractional damage points. When the accumulated
+		**	fractions reach 256, then one damage point is applied to the attached object.
+		*/
+		double Accum { 1.0 };
+};
 
 /**********************************************************************************************
 **	This is the class that controls the shape animation objects. Shape animation objects are
 **	displayed over the top of the game map. Typically, they are used for explosion and fire
 **	effects.
 */
+
 class AnimClass : public ObjectClass
 {
 		typedef ObjectClass BASECLASS;
@@ -146,9 +177,6 @@ class AnimClass : public ObjectClass
 		**	This points to the type of animation object this is.
 		*/
 		AnimTypeClass * Class;
-
-		AnimStageClass Stage;
-		AnimDrawClass Draw;
 
 		AnimClass(AnimTypeClass const * type, Coord const & coord, int timedelay=0, int loop=1, ShapeFlags_Type flags=ShapeFlags_Type(SHAPE_WIN_REL|SHAPE_CENTER), int zadjust = 0);
 		AnimClass(void);
@@ -187,7 +215,7 @@ class AnimClass : public ObjectClass
 		void Attach_To_Cell(int zadjust)
 		{
 			IsAttachedToCell = true;
-			Draw.ZAdjust = zadjust;
+			g_EntityReg->Require<AnimDrawClass>(EObject)->ZAdjust = zadjust;
 			IsToDeleteOnOverpass = true;
 		}
 
@@ -200,13 +228,14 @@ class AnimClass : public ObjectClass
 		Coord Next_Flaming_Guy_Coord(void);
 		bool Is_Valid_Flaming_Guy_Cell(Cell const & cell);
 
-		virtual BounceResultType Bounce_AI(void);
+		BounceResultType Bounce_AI(BounceClass * bounce);
+
 		virtual int Stage_Count(void) const;
 
-		int Fetch_Stage(void) const {return(Stage.Playback.Fetch_Stage());}
-		void Set_Stage(int stage) {Stage.Playback.Set_Stage(stage);}
-		void Set_Rate(int rate) {Stage.Playback.Set_Rate(rate);}
-		void Set_Step(int step) {Stage.Playback.Set_Step(step);}
+		int Fetch_Stage(void) const { return (g_EntityReg->Require<AnimStageClass>(EObject)->Playback.Fetch_Stage()); }
+		void Set_Stage(int stage) { g_EntityReg->Require<AnimStageClass>(EObject)->Playback.Set_Stage(stage); }
+		void Set_Rate(int rate) { g_EntityReg->Require<AnimStageClass>(EObject)->Playback.Set_Rate(rate); }
+		void Set_Step(int step) { g_EntityReg->Require<AnimStageClass>(EObject)->Playback.Set_Step(step); }
 
 		/*
 		**	If this animation is attached to an object, then this points to that object. An
@@ -229,36 +258,10 @@ class AnimClass : public ObjectClass
 		int YSortAdjust;
 
 		/*
-		 * If this is a burning victim animation, then this is the coordinate he is currently
-		 * running toward -- the nearest water in sight, or failing that any neighboring cell
-		 * he can still get into. If COORD_NONE, then he has nowhere left to run.
-		 */
-		Coord FlamingGuyCoords;
-
-		/*
-		 * This is the number of cells a burning victim has run through so far. He is allowed
-		 * only so many before he gives up and collapses, so he cannot run about forever.
-		 */
-		int FlamingGuyRetries;
-
-		/*
 		 * If this animation is one of the animations a building owns, then this flag will be
 		 * true. The building hides it when fogged, so the tactical map leaves it alone.
 		 */
 		bool IsBuildingAnim;
-
-		/*
-		 * This is the physics state of an animation that travels under its own momentum -- a
-		 * meteor or a bouncing piece of debris. It moves the animation until it has settled.
-		 */
-		BounceClass Bounce;
-
-		/*
-		**	If this is an animation that damages whatever it is attached to, then this
-		**	value holds the accumulation of fractional damage points. When the accumulated
-		**	fractions reach 256, then one damage point is applied to the attached object.
-		*/
-		double Accum;
 
 		/*
 		 * If this animation travels under its own momentum -- a meteor or a piece of bouncing
@@ -291,13 +294,6 @@ class AnimClass : public ObjectClass
 		 * will not set off a tiberium chain reaction -- it is purely decoration.
 		 */
 		bool IsInert;
-
-		/*
-		 * Has the burning victim stopped running? It is set once he reaches the water he was
-		 * making for, exhausts his allowance of cells, or runs out of anywhere to go. From
-		 * that point he plays out his death sequence and is deleted when it finishes.
-		 */
-		bool IsFlamingGuyEnd;
 
 	private:
 		/*

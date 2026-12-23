@@ -223,7 +223,7 @@ AircraftClass::AircraftClass(AircraftTypeClass const * type, HouseClass * house)
 	}
 
 	Init();
-
+	g_EntityReg->Add<PositionManipulatorComponent>(EObject);
 	Aircraft.Add(this);
 
 	TargetTracker.Add_Index(Fetch_ID(), this);

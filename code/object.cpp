@@ -193,6 +193,7 @@ ObjectClass::~ObjectClass(void)
 
 	Next = NULL;
 	Flags.Set<false>(ObjectFlags::IsActive);
+	g_EntityReg->Destroy(EObject);
 }
 
 
@@ -305,7 +306,7 @@ void ObjectClass::AI(void)
 				if (RTTI == RTTI_ANIM) {
 					AnimClass * anim = (AnimClass *)this;
 					if (anim->Class->IsFlamingGuy) {
-						anim->IsFlamingGuyEnd = true;
+						g_EntityReg->Require<FlamingGuy>(anim->EObject)->IsEnd = true;
 						anim->Set_Rate(1);
 						anim->Set_Stage(FACING_COUNT * anim->Class->RunningFrames + 1);
 						if (Map[Get_Coord()].Land_Type() == LAND_WATER) {
