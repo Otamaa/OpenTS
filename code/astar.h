@@ -64,6 +64,32 @@ class AStarClass
 		void Update_Map_Dimensions(Rect const & dimensions);
 
 		/* -----------------------------------------------------------------------------------
+		/*
+		 * The Bresenham run of cells between the current search's start and end, built once
+		 * per Find_Path_Hierarchical call and consumed by Find_Rectilinear_Path at every
+		 * level. Static/shared like the rest of the search's scratch state, since only one
+		 * hierarchical search runs at a time.
+		 */
+		static std::vector<Cell> LineCells;
+
+		/*
+		 * Scratch buffer for Find_Rectilinear_Path: the deduplicated chain of subzone IDs
+		 * LineCells crosses at one level, rebuilt fresh on every call.
+		 */
+		static std::vector<unsigned short> StraightSubzones[SUBZONE_COUNT];
+
+		/*
+		 * Per-level stamps marking which subzones were still reachable along a straight-line
+		 * run that broke before reaching the destination. Consulted by Find_Path_Hierarchical
+		 * to discount costs into those subzones during the full search fallback. Stamped with
+		 * UniqueID like the other Hier* tables and cleared alongside them in Clear().
+		 */
+		static std::vector<int> IsStraightFlag[SUBZONE_COUNT];
+
+		bool Find_Rectilinear_Path(int subzone_level, MZoneType mzone);
+		/* -----------------------------------------------------------------------------------
+		
+		/* -----------------------------------------------------------------------------------
 		 * Query / estimation (non-path-building)
 		 */
 		int Test_Cell_Walk(Cell const & from, Cell const & to, FootClass const * foot, bool from_bridge, bool to_bridge, MZoneType mzone);

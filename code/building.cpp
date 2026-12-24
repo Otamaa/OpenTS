@@ -2066,9 +2066,9 @@ bool BuildingClass::Unlimbo(Coord const & coord, Dir256 dir)
 			Map.Flag_To_Redraw();
 		}
 
-		if (Class->NaturalParticleSystem != NULL && ParticleSystems[ATTACHED_PARTICLE_NATURAL] == NULL) {
+		if (Class->NaturalParticleSystem != NULL && ParticleSys[ATTACHED_PARTICLE_NATURAL] == NULL) {
 			Coord sysloc = Class->NaturalParticleLocation;
-			ParticleSystems[ATTACHED_PARTICLE_NATURAL] = new ParticleSystemClass(Class->NaturalParticleSystem, sysloc + PositionCoord, &Map[(Coord const &)PositionCoord], NULL);
+			ParticleSys[ATTACHED_PARTICLE_NATURAL] = new ParticleSystemClass(Class->NaturalParticleSystem, sysloc + PositionCoord, &Map[(Coord const &)PositionCoord], NULL);
 		}
 
 		if (Class == Rule->WallTower) {
@@ -2363,8 +2363,8 @@ ResultType BuildingClass::Take_Damage(int & damage, int distance, WarheadTypeCla
 					break;
 
 				case RESULT_HALF:
-					if (ParticleSystems[2] != NULL) {
-						ParticleSystems[2]->SpawnFrames *= 1.5f;
+					if (ParticleSys[2] != NULL) {
+						ParticleSys[2]->SpawnFrames *= 1.5f;
 					}
 					// Fall into next case.
 
@@ -7699,8 +7699,8 @@ void BuildingClass::Repair_AI(void)
 
 			Set_Anim_Damage_State(HealthRatio <= Rule->ConditionYellow);
 
-			if (HealthRatio > Rule->ConditionYellow && ParticleSystems[ATTACHED_PARTICLE_DAMAGE] != NULL) {
-				ParticleSystems[ATTACHED_PARTICLE_DAMAGE]->Delete_Me();
+			if (HealthRatio > Rule->ConditionYellow && ParticleSys[ATTACHED_PARTICLE_DAMAGE] != NULL) {
+				ParticleSys[ATTACHED_PARTICLE_DAMAGE]->Delete_Me();
 			}
 
 			if (Anims[BANIM_ACTIVE_ONE] == NULL) {
@@ -7988,8 +7988,8 @@ bool BuildingClass::Add_Upgrade(void)
 		Strength = Class->MaxStrength;
 		Set_Anim_Damage_State(false);
 		if (HealthRatio > Rule->ConditionYellow) {
-			if (ParticleSystems[ATTACHED_PARTICLE_DAMAGE]) {
-				ParticleSystems[ATTACHED_PARTICLE_DAMAGE]->Delete_Me();
+			if (ParticleSys[ATTACHED_PARTICLE_DAMAGE]) {
+				ParticleSys[ATTACHED_PARTICLE_DAMAGE]->Delete_Me();
 			}
 		}
 		for (BAnimType i = BANIM_ACTIVE_ONE; i <= BANIM_ACTIVE_FOUR; i++) {
@@ -9476,9 +9476,9 @@ void BuildingClass::Cloaking_AI(bool fast)
 			Set_Anim_Translucency(TranslucencyLevel);
 			if (TranslucencyLevel == 15) {
 				Cloak = CLOAKED;
-				if (ParticleSystems[ATTACHED_PARTICLE_NATURAL] != NULL) {
-					delete ParticleSystems[ATTACHED_PARTICLE_NATURAL];
-					ParticleSystems[ATTACHED_PARTICLE_NATURAL] = NULL;
+				if (ParticleSys[ATTACHED_PARTICLE_NATURAL] != NULL) {
+					delete ParticleSys[ATTACHED_PARTICLE_NATURAL];
+					ParticleSys[ATTACHED_PARTICLE_NATURAL] = NULL;
 				}
 			}
 		}
@@ -9494,9 +9494,9 @@ void BuildingClass::Cloaking_AI(bool fast)
 			Set_Anim_Translucency(TranslucencyLevel);
 			if (TranslucencyLevel == 0) {
 				Cloak = UNCLOAKED;
-				if (ParticleSystems[ATTACHED_PARTICLE_NATURAL] == NULL && Class->NaturalParticleLocation != COORD_NONE) {
+				if (ParticleSys[ATTACHED_PARTICLE_NATURAL] == NULL && Class->NaturalParticleLocation != COORD_NONE) {
 					Coord coord = Coord(Class->NaturalParticleLocation);
-					ParticleSystems[ATTACHED_PARTICLE_NATURAL] = new ParticleSystemClass(Class->NaturalParticleSystem, PositionCoord + coord, &Map[Get_Coord()], NULL);
+					ParticleSys[ATTACHED_PARTICLE_NATURAL] = new ParticleSystemClass(Class->NaturalParticleSystem, PositionCoord + coord, &Map[Get_Coord()], NULL);
 				}
 			}
 		}

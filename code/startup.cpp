@@ -299,6 +299,10 @@ static void RegisterClasses(void)
 	REGISTER_CLASS(AITriggerTypeClass, ClassID_AITriggerTypeClass);
 	REGISTER_CLASS(FoggedObjectClass, ClassID_FoggedObjectClass);
 	REGISTER_CLASS(AlphaShapeClass, ClassID_AlphaShapeClass);
+
+	//Custom
+	REGISTER_CLASS(IonBlastClass, ClassID_IonBlastClass);
+	//REGISTER_CLASS(IonBlastClass, ClassID_SWStateMachine);
 }
 
 /// <summary>

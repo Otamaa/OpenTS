@@ -661,7 +661,7 @@ void SuperClass::Place(Cell const & cell, bool player)
 						Map.IsTargettingMode = SUPER_NONE;
 					}
 					House->IsRecalcNeeded = true;
-					new IonBlastClass(coord);
+					new IonBlastClass(coord, false);
 				}
 			}
 			break;

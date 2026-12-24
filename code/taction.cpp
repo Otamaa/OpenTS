@@ -2455,7 +2455,7 @@ bool TActionClass::TAction_ION_CANNON(HouseClass * , ObjectClass * , TriggerClas
 	Coord coord = Coord (waypoint);
 	coord.Z = Map.Get_Height_GL(coord);
 
-	new IonBlastClass(coord);
+	new IonBlastClass(coord, false);
 	return(true);
 }
 

@@ -108,13 +108,6 @@ class AbstractClass : public IPersistent
 		virtual int Fetch_ID(void) const;
 		virtual void Create_ID(void);
 
-		AbstractClass & operator = (const AbstractClass & that)
-		{
-			ID = that.ID;
-			Dirty = that.Dirty;
-			return(*this);
-		}
-
 		/*
 		 * Lists this object's members for the save game. An implementation serializes its
 		 * base class first and then names every member it owns in the order the header

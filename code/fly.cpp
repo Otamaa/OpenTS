@@ -243,7 +243,7 @@ void FlyLocomotionClass::Move_To(Coord to)
 
 			if ((Coord)to == COORD_NONE) {
 				int landing_altitude = 0;
-				IFlyControl * const flyctrl = dynamic_cast<IFlyControl *>(LinkedTo);
+				AircraftClass * const flyctrl = dynamic_cast<AircraftClass *>(LinkedTo);
 				if (flyctrl != NULL) {
 					landing_altitude = flyctrl->Landing_Altitude();
 				}
@@ -262,7 +262,7 @@ void FlyLocomotionClass::Move_To(Coord to)
 					DestinationCoord.Z = LinkedTo->TClass->Flight_Level() + Map.Get_Height_GL(to);
 				}
 
-				IFlyControl * const flyctrl = dynamic_cast<IFlyControl *>(LinkedTo);
+				AircraftClass * const flyctrl = dynamic_cast<AircraftClass *>(LinkedTo);
 				int landing_altitude = 0;
 				if (flyctrl != NULL) {
 					landing_altitude = flyctrl->Landing_Altitude();
@@ -609,7 +609,7 @@ void FlyLocomotionClass::Movement_AI(void)
 
 	if (current_height < FlightLevel && LinkedTo->Strength > 0) {
 		bool is_loaded = false;
-		IFlyControl * const flyctrl = dynamic_cast<IFlyControl *>(LinkedTo);
+		AircraftClass * const flyctrl = dynamic_cast<AircraftClass *>(LinkedTo);
 		if (flyctrl != NULL) {
 			is_loaded = flyctrl->Is_Loaded() != 0;
 		}
@@ -699,7 +699,7 @@ void FlyLocomotionClass::Movement_AI(void)
 	}
 
 	if (LinkedTo->Strength > 0 && Is_In_Flight() && DestinationCoord != COORD_NONE) {
-		IFlyControl * const flyctrl = dynamic_cast<IFlyControl *>(LinkedTo);
+		AircraftClass * const flyctrl = dynamic_cast<AircraftClass *>(LinkedTo);
 
 		if (!Needs_To_Land()) {
 			TargetSpeed = 1.0;
@@ -882,7 +882,7 @@ bool FlyLocomotionClass::Process_Take_Off(void)
 		height -= BRIDGE_LEPTON_HEIGHT;
 	}
 
-	IFlyControl * const flyctrl = dynamic_cast<IFlyControl *>(LinkedTo);
+	AircraftClass * const flyctrl = dynamic_cast<AircraftClass *>(LinkedTo);
 	int landing_altitude = 0;
 	if (flyctrl) {
 		landing_altitude = flyctrl->Landing_Altitude();
@@ -963,7 +963,7 @@ bool FlyLocomotionClass::Process_Landing(void)
 	TargetSpeed = 0;
 
 	int landing_altitude = 0;
-	IFlyControl * const flyctrl = dynamic_cast<IFlyControl *>(LinkedTo);
+	AircraftClass * const flyctrl = dynamic_cast<AircraftClass *>(LinkedTo);
 	if (flyctrl) {
 		landing_altitude = flyctrl->Landing_Altitude();
 	}
@@ -1073,7 +1073,7 @@ bool FlyLocomotionClass::Process_Landing(void)
 /// <returns>Returns with the distance remaining to the destination.</returns>
 int FlyLocomotionClass::Nearing_Target(bool stage_approach, Coord coord)
 {
-	IFlyControl * const flyctrl = dynamic_cast<IFlyControl *>(LinkedTo);
+	AircraftClass * const flyctrl = dynamic_cast<AircraftClass *>(LinkedTo);
 
 	/*
 	 * A strafing aircraft that is over an ammo-bearing attack run should ignore the
@@ -1402,7 +1402,7 @@ Matrix3D FlyLocomotionClass::Draw_Matrix(int * key)
 Point2D FlyLocomotionClass::Draw_Point(void)
 {
 	int y = 0;
-	IFlyControl * const flyctrl = dynamic_cast<IFlyControl *>(LinkedTo);
+	AircraftClass * const flyctrl = dynamic_cast<AircraftClass *>(LinkedTo);
 
 	int landing_altitude = 0;
 	if (flyctrl) {
@@ -1722,7 +1722,7 @@ bool FlyLocomotionClass::Needs_To_Land(void)
 		return(true);
 	}
 
-	IFlyControl * const flyctrl = dynamic_cast<IFlyControl *>(LinkedTo);
+	AircraftClass * const flyctrl = dynamic_cast<AircraftClass *>(LinkedTo);
 	if (Should_Continue_Strafe_Pass()) {
 		return(false);
 	}
@@ -1756,7 +1756,7 @@ bool FlyLocomotionClass::Is_Locked_To_Straight_Flight(void)
 		return(true);
 	}
 
-	IFlyControl * const flyctrl = dynamic_cast<IFlyControl *>(LinkedTo);
+	AircraftClass * const flyctrl = dynamic_cast<AircraftClass *>(LinkedTo);
 	if (flyctrl) {
 		if (flyctrl->Is_Locked()) {
 			return(true);
@@ -1771,6 +1771,6 @@ bool FlyLocomotionClass::Is_Locked_To_Straight_Flight(void)
 /// </summary>
 bool FlyLocomotionClass::Should_Continue_Strafe_Pass() const
 {
-	auto flyctrl = dynamic_cast<IFlyControl *>(LinkedTo);
+	auto flyctrl = dynamic_cast<AircraftClass *>(LinkedTo);
 	return flyctrl != nullptr && flyctrl->Is_Strafe() && (LinkedTo->Has_Ammo_Remaining() || flyctrl->Is_Locked());
 }

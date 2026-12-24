@@ -52,6 +52,7 @@
 #include "version.h"
 #include "wsproto.h"
 #include "wspudp.h"
+#include "ionblast.h"
 
 #include "house.hh"
 #include "special.hh"
@@ -174,7 +175,7 @@ DynamicVectorClass<TechnoClass *>				Technos;
 DynamicVectorClass<TechnoTypeClass *>			TechnoTypes;
 DynamicVectorClass<ObjectClass *>				Objects;
 DynamicVectorClass<AbstractTypeClass *>			AbstractTypes;
-
+DynamicVectorClass<IonBlastClass *>				IonBlasts;
 
 int NewINIFormat = 0;
 

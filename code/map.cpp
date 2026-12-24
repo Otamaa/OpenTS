@@ -405,7 +405,7 @@ CellClass & MapClass::operator[](Coord const & coord) const
 
 	int cellnum = x + y * MAP_CELL_H;
 
-	if (cellnum >= 0 && cellnum < Array.Length() && Array[cellnum] != NULL) {
+	if (cellnum >= 0 && cellnum < (int)Array.size() && Array[cellnum] != NULL) {
 		return(*Array[cellnum]);
 	}
 
@@ -466,7 +466,7 @@ int MapClass::Cell_Slot(Cell const & cell) const
 	}
 
 	int const cellnum = cell.X + cell.Y * MAP_CELL_W;
-	if (cellnum >= Array.Length()) {
+	if (cellnum >= (int)Array.size()) {
 		return(-1);
 	}
 	return(cellnum);
@@ -574,8 +574,8 @@ void MapClass::Alloc_Cells(void)
 	**	Assume that whatever the contents of the VectorClass are is garbage
 	**	(it may have been loaded from a save-game file), so zero it out first.
 	*/
-	new (&Array) VectorClass<CellClass *>;
-	Array.Resize(Size);
+	new (&Array) std::vector<CellClass *>;
+	Array.resize(Size, NULL);
 
 	for (int i = 0; i < Size; i++) {
 		Array[i] = NULL;
@@ -604,29 +604,17 @@ void MapClass::Alloc_Cells(void)
  *=============================================================================================*/
 void MapClass::Free_Cells(void)
 {
-	int i;
-
-	for (i = 0; i < Array.Length(); i++) {
-		CellClass * cptr = Array[i];
-		if (cptr != NULL) {
-			cptr->BridgeDeckCell = NULL;
+	std::ranges::for_each(Array, [](auto *& ptr) {
+		if (ptr != NULL) {
+			ptr->BridgeDeckCell = NULL;
+			delete std::exchange(ptr, nullptr);
 		}
-	}
-
-	for (i = 0; i < Array.Length(); i++) {
-		if (Array[i] != NULL) {
-			delete Array[i];
-			Array[i] = NULL;
-		}
-	}
+	});
 
 	IsometricTileTypeClass::Free_Unused_Drawers(0, true);
 
-	if (Array.Length() < MAP_CELL_TOTAL) {
-		Array.Resize(MAP_CELL_TOTAL);
-		for (i = 0; i < Array.Length(); i++) {
-			Array[i] = NULL;
-		}
+	if ((int)Array.size() < MAP_CELL_TOTAL) {
+		Array.resize(MAP_CELL_TOTAL, NULL);
 	}
 }
 
@@ -656,7 +644,7 @@ void MapClass::Init_Cells(void)
 	for (int y = 0; y < MAP_CELL_H; y++) {
 		for (int x = 0; x < MAP_CELL_W; x++) {
 			int cellnum = x + y * MAP_CELL_H;
-			if (cellnum < Array.Length() && Array[cellnum] != NULL) {
+			if (cellnum < (int)Array.size() && Array[cellnum] != NULL) {
 				new (Array[cellnum]) CellClass;
 			}
 		}
@@ -683,48 +671,42 @@ void MapClass::Init_Cells(void)
  * HISTORY:                                                                                    *
  *   05/14/1994 JLB : Created.                                                                 *
  *=============================================================================================*/
-void MapClass::Set_Map_Dimensions(Rect const & rect, bool reset_cells, int cell_height, bool refresh_map)
+// ----------------------------------------------------------------
+void MapClass::Flatten_Cells_Outside_Radar(int cell_height)
 {
-	int i = 0;
-
-	int w = PlayRect.Width;
-	int h = 2 * Map.PlayRect.Height + 8;
-	CellClass *cptr;
-	CellClass *cells = NULL;
-	CellClass *cells_base = NULL;
-
-	Cell cell(CELL_NONE);
-
-	for (i = 0; i < Objects.Count(); i++) {
-		Objects[i]->Mark(MARK_UP);
-	}
-
-	for (i = 0; i < Array.Length(); i++) {
-		if (!In_Radar(Cell(i % MAP_CELL_W, i / MAP_CELL_H))) {
-			CellClass *c = Array[i];
-			if (c != NULL) {
-				c->Height = cell_height;
-			}
+	for (int i = 0; i < (int)Array.size(); i++) {
+		if (!Array[i] || In_Radar(Cell(i % MAP_CELL_W, i / MAP_CELL_W))) {
+			continue;
 		}
+		Array[i]->Height = cell_height;
+	}
+}
+
+// ----------------------------------------------------------------
+void MapClass::Take_Old_Cells(std::vector<CellClass *> & out, Cell & old_origin)
+{
+	Reset_Iterator();
+	CellClass * first = Iterate();
+	if (first) {
+		old_origin = first->Fetch_CellID();
 	}
 
-	int cellcount = 0;
+	out = std::move(Array);
+	Array.assign(out.size(), nullptr);
+}
 
-	if (!reset_cells) {
-		cells = (CellClass *) new char[sizeof(CellClass) * w * h];//new CellClass[w * h];
-		cells_base = cells;
-		Reset_Iterator();
-		cptr = Iterate();
-		cell = cptr->Fetch_CellID();
-		while (cptr != NULL) {
-			*cells = *cptr;
-			cells->BridgeDeckCell = NULL;
-			cptr = Iterate();
-			cellcount++;
-			cells++;
-		}
+// ----------------------------------------------------------------
+void MapClass::Free_Cells(std::vector<CellClass *> & cells)
+{
+	for (CellClass * c : cells) {
+		delete c;
 	}
+	cells.clear();
+}
 
+// ----------------------------------------------------------------
+void MapClass::Apply_New_Rects(const Rect & rect)
+{
 	PlayRect = rect;
 	PlayRect.X = 0;
 	PlayRect.Y = 0;
@@ -733,181 +715,232 @@ void MapClass::Set_Map_Dimensions(Rect const & rect, bool reset_cells, int cell_
 		Map.Set_Radar_Scale(2);
 	}
 
-	MapRegionClass::MapStartDiagonal = Map.PlayRect.Width;
-	MapRegionClass::MapEndDiagonal = Map.PlayRect.Width + 2 * Map.PlayRect.Height;
+	MapRegionClass::MapStartDiagonal = PlayRect.Width;
+	MapRegionClass::MapEndDiagonal = PlayRect.Width + 2 * PlayRect.Height;
 
-	MapRect.X = 1;
-	MapRect.Y = 1;
-	int msize = rect.Height + rect.Width - 1;
-	MapRect.Width = msize;
-	MapRect.Height = msize;
+	const int msize = rect.Height + rect.Width - 1;
+	MapRect = Rect(1, 1, msize, msize);
+}
 
+// ----------------------------------------------------------------
+void MapClass::Rebuild_Radar_Cells(int cell_height)
+{
 	for (int y = 0; y < 2 * MapRect.Height + 2; y++) {
 		for (int x = 0; x < MapRect.Width + 2; x++) {
-			Cell cell(x, y);
-			if (In_Radar(cell)) {
-				int idx = (MAP_CELL_H * y) + x;
-				CellClass *c = Array[idx];
-				if (c == NULL) {
-					CellClass *cc = new CellClass;
-					cc->Set_CellID(cell);
-					Array[idx] = cc;
-				} else {
-					c = new(c) CellClass;
-					c->Set_CellID(cell);
-				}
-				Array[idx]->Height = cell_height;
+			const Cell cell(x, y);
+			if (!In_Radar(cell)) {
+				continue;
 			}
+
+			CellClass * c = new CellClass;
+			c->Set_CellID(cell);
+			c->Height = cell_height;
+			Array[MAP_CELL_W * y + x] = c;
+		}
+	}
+}
+
+// ----------------------------------------------------------------
+void MapClass::Move_Cells(std::vector<CellClass *> & old_cells, Cell shift)
+{
+	for (CellClass * src : old_cells) {
+		if (!src) {
+			continue;
+		}
+
+		const Cell new_id = src->CellID + shift;
+		if (!In_Radar(new_id)) {
+			delete src; // fell outside the new map
+			continue;
+		}
+
+		const int idx = new_id.X + new_id.Y * MAP_CELL_W;
+		delete Array[idx]; // discard fresh placeholder
+		Array[idx] = src;
+
+		src->Set_CellID(new_id);
+		src->BridgeDeckCell = NULL; // relinked later
+	}
+	old_cells.clear();
+}
+
+// ----------------------------------------------------------------
+void MapClass::Reset_Cells_Outside_Diamond(const Rect & rect, int old_w, int old_h, int cell_height)
+{
+	const int w = PlayRect.Width;
+
+	Reset_Iterator();
+	for (CellClass * cptr = Iterate(); cptr; cptr = Iterate()) {
+		const Cell c = cptr->Fetch_CellID();
+
+		const bool outside = c.X + c.Y < w - 2 * rect.Y + 1 || c.Y - c.X > w + 2 * rect.X - 1 || c.X + c.Y > w + 2 * (old_h - rect.Y) || c.X - c.Y > w + 2 * (old_w - rect.X - w) - 1;
+
+		if (!outside) {
+			continue;
+		}
+
+		const int idx = c.X + c.Y * MAP_CELL_W;
+		delete Array[idx];
+
+		CellClass * fresh = new CellClass;
+		fresh->Set_CellID(c);
+		fresh->ITType = ISOTILE_NONE;
+		fresh->SubTile = 0;
+		fresh->Ramp = 0;
+		fresh->Overlay = OVERLAY_NONE;
+		fresh->Height = cell_height;
+		Array[idx] = fresh;
+	}
+}
+
+// ----------------------------------------------------------------
+void MapClass::Shift_Scenario_Data(Cell shift)
+{
+	for (int i = 0; i < WAYPT_COUNT; i++) {
+		if (Scen->Is_Valid_Waypoint(i)) {
+			Scen->Set_Waypoint(i, Scen->Get_Waypoint_Cell(i) + shift);
 		}
 	}
 
-	if (!reset_cells) {
-		Reset_Iterator();
-		Cell icell = Iterate()->CellID;
-		Cell cellpos = Cell(rect.Y + rect.X, rect.Y - rect.X);
-		cell = (icell - cell) - cellpos;
+	for (int i = 0; i < Tubes.Count(); i++) {
+		Tubes[i]->Enter += shift;
+		Tubes[i]->Exit += shift;
+	}
+}
 
-		cells = cells_base;
-		while (cellcount > 0) {
-			cptr = cells;
-			Cell scell = cptr->CellID;
-			Cell shifted = scell + cell;
+// ----------------------------------------------------------------
+void MapClass::Shift_Objects(Cell shift)
+{
+	const Coord delta = Coord(shift, 0) - Coord(CELL_LEPTON_W / 2, CELL_LEPTON_H / 2, 0);
 
-			CellClass *c = &(*this)[shifted];
+	for (int i = 0; i < Objects.Count(); i++) {
+		ObjectClass * obj = Objects[i];
+		if (obj->RTTI != RTTI_ANIM) {
+			obj->Set_Coord(delta + obj->Get_Coord());
+		}
+	}
 
-			Cell dcell = c->CellID;
-			if (c != NULL) {
-				*c = *cptr;
-				c->Set_CellID(dcell);
-			}
+	for (int i = 0; i < Anims.Count(); i++) {
+		AnimClass * anim = Anims[i];
+		if (!anim->xObject) {
+			anim->Set_Coord(delta + anim->Get_Coord());
+		}
+	}
+}
 
-			cellcount--;
-			cells++;
+// ----------------------------------------------------------------
+static bool Is_Gas_Particle(const ObjectClass * obj)
+{
+	if (obj->RTTI != RTTI_PARTICLESYSTEM) {
+		return false;
+	}
+	return static_cast<const ParticleSystemClass *>(obj)->Class->Behaves_Like() == PSYS_BEHAVIOR_GAS;
+}
+
+static bool Has_Cell_Outside_Radar(const MapClass & map, ObjectClass * obj)
+{
+	const Cell base = obj->PositionCell;
+	for (const Cell * list = obj->Occupy_List(); *list != REFRESH_EOL; list++) {
+		if (!map.In_Radar(base + *list)) {
+			return true;
+		}
+	}
+	return false;
+}
+
+void MapClass::Purge_Objects_Outside_Radar()
+{
+	ScenarioInit++;
+
+	for (int i = 0; i < Objects.Count(); i++) {
+		ObjectClass * obj = Objects[i];
+		if (Is_Gas_Particle(obj) || !Has_Cell_Outside_Radar(*this, obj)) {
+			continue;
 		}
 
-		Reset_Iterator();
-		cptr = Iterate();
-		while (cptr != NULL) {
+		obj->Limbo();
+		delete obj;
+		i--; // dtor removed it from Objects
+	}
 
-			Cell c = cptr->Fetch_CellID();
+	ScenarioInit--;
+}
 
-			if (c.X + c.Y < PlayRect.Width - 2 * rect.Y + 1 ||
-				c.Y - c.X > PlayRect.Width + 2 * rect.X - 1 ||
-				c.X + c.Y > PlayRect.Width + 2 * (h + PlayRect.Height - rect.Y - Map.PlayRect.Height) ||
-				c.X - c.Y > PlayRect.Width + 2 * (w - rect.X - Map.PlayRect.Width) - 1) {
-
-				int cellindex = c.X + c.Y * MAP_CELL_W;
-
-				delete Array[cellindex];
-				Array[cellindex] = new CellClass;
-				Array[cellindex]->Set_CellID(c);
-				Array[cellindex]->ITType = ISOTILE_NONE;
-				Array[cellindex]->SubTile = 0;
-				Array[cellindex]->Ramp = 0;
-				Array[cellindex]->Overlay = OVERLAY_NONE;
-				Array[cellindex]->Height = cell_height;
-			}
-			cptr = Iterate();
+// ----------------------------------------------------------------
+void MapClass::Relink_Bridge_Decks()
+{
+	Reset_Iterator();
+	for (CellClass * cptr = Iterate(); cptr; cptr = Iterate()) {
+		if (!cptr->IsBridgeDeck || cptr->BridgeDeckCell) {
+			continue;
 		}
 
-		for (i = 0; i < WAYPT_COUNT; i++) {
-			if (Scen->Is_Valid_Waypoint(i)) {
-				Scen->Set_Waypoint(i, Scen->Get_Waypoint_Cell(i) + cell);
-			}
+		const FacingType facing = cptr->IsBridgeEastWest ? FACING_N : FACING_E;
+		const bool road_bridge = cptr->Overlay == OVERLAY_BRIDGE1 || cptr->Overlay == OVERLAY_BRIDGE2;
+
+		if (road_bridge) {
+			cptr->Set_Under_Bridge(facing);
+		} else {
+			cptr->Set_Under_Rail_Bridge(facing);
 		}
+	}
+}
 
-		for (i = 0; i < Tubes.Count(); i++) {
-			Tubes[i]->Enter += cell;
-			Tubes[i]->Exit += cell;
-		}
+// ------------------------------------------------------Main------
+void MapClass::Set_Map_Dimensions(Rect const & rect, bool reset_cells, int cell_height, bool refresh_map)
+{
+	const int old_w = PlayRect.Width;
+	const int old_h = 2 * PlayRect.Height + 8;
 
-		Coord coord = Coord(cell, 0) - Coord(CELL_LEPTON_W / 2, CELL_LEPTON_H / 2, 0);
+	for (int i = 0; i < Objects.Count(); i++) {
+		Objects[i]->Mark(MARK_UP);
+	}
 
-		for (i = 0; i < Objects.Count(); i++) {
-			ObjectClass *obj = Objects[i];
-			if (obj->RTTI != RTTI_ANIM) {
-				obj->Set_Coord(coord + obj->Get_Coord());
-			}
-		}
+	// ---- take ownership of old cells ----
+	Flatten_Cells_Outside_Radar(cell_height);
 
-		for (i = 0; i < Anims.Count(); i++) {
-			AnimClass *anim = Anims[i];
-			if (anim->xObject == NULL) {
-				anim->Set_Coord(coord + anim->Get_Coord());
-			}
-		}
+	Cell old_origin(CELL_NONE);
+	std::vector<CellClass *> old_cells;
+	Take_Old_Cells(old_cells, old_origin); // Array is now all nullptr
 
-		ScenarioInit++;
+	// ---- new dimensions + fresh cells in every radar slot ----
+	Apply_New_Rects(rect);
+	Rebuild_Radar_Cells(cell_height);
 
-		for (i = 0; i < Objects.Count(); i++) {
-			if (Objects[i]->RTTI != RTTI_PARTICLESYSTEM || ((ParticleSystemClass *)Objects[i])->Class->Behaves_Like() != PSYS_BEHAVIOR_GAS) {
-				Cell cell = Objects[i]->PositionCell;
-				const Cell *list = Objects[i]->Occupy_List();
-				while (*list != REFRESH_EOL) {
-					Cell ncell = cell + *list;
-					if (!In_Radar(ncell)) {
-						Objects[i]->Limbo();
-						delete Objects[i];
-						i--;
-						break;
-					}
-					list++;
-				}
-			}
-		}
-
-		ScenarioInit--;
-
-		for (i = 0; i < Array.Length(); i++) {
-			CellClass *c1 = Array[i];
-			CellClass **c2 = &Array[i];
-			if (c1 != NULL) {
-				if (!In_Radar(Cell(i % MAP_CELL_W, i / MAP_CELL_H))) {
-					*c2 = NULL;
-					delete c1;
-				}
-			}
-		}
-
-		Reset_Iterator();
-		cptr = Iterate();
-		while (cptr != NULL) {
-			if (cptr->IsBridgeDeck && cptr->BridgeDeckCell == NULL) {
-				FacingType facing = cptr->IsBridgeEastWest ? FACING_N : FACING_E;
-				if (cptr->Overlay == OVERLAY_BRIDGE1 || cptr->Overlay == OVERLAY_BRIDGE2) {
-					cptr->Set_Under_Bridge(facing);
-				} else {
-					cptr->Set_Under_Rail_Bridge(facing);
-				}
-			}
-			cptr = Iterate();
-		}
-
-		bool freshcalled;
+	// ---- simple path: nothing carried over ----
+	if (reset_cells) {
+		Free_Cells(old_cells);
 		if (refresh_map) {
 			Fresh_Map();
-			freshcalled = true;
-		} else {
-			freshcalled = false;
 		}
-
-		for (i = 0; i < Objects.Count(); i++) {
-			Objects[i]->Mark(MARK_DOWN);
-		}
-
-		Map.Flag_To_Redraw(GS_REDRAW_ALL);
-
-		if (freshcalled) {
-			refresh_map = false;
-		}
+		new (&BlubCell) CellClass;
+		return;
 	}
+
+	// ---- carry-over path ----
+	Reset_Iterator();
+	CellClass * first = Iterate();
+	const Cell new_origin = first ? first->CellID : old_origin;
+	const Cell cellpos(rect.Y + rect.X, rect.Y - rect.X);
+	const Cell shift = (new_origin - old_origin) - cellpos;
+
+	Move_Cells(old_cells, shift);
+	Reset_Cells_Outside_Diamond(rect, old_w, old_h, cell_height);
+	Shift_Scenario_Data(shift);
+	Shift_Objects(shift);
+	Purge_Objects_Outside_Radar();
+	Relink_Bridge_Decks();
 
 	if (refresh_map) {
 		Fresh_Map();
 	}
 
-	new(&BlubCell) CellClass;
-	delete (void *)cells_base; /// operator delete is called directly here.
+	for (int i = 0; i < Objects.Count(); i++) {
+		Objects[i]->Mark(MARK_DOWN);
+	}
+
+	Flag_To_Redraw(GS_REDRAW_ALL);
+	new (&BlubCell) CellClass;
 }
 
 
@@ -1930,37 +1963,32 @@ int MapClass::Write_Binary_1(Pipe & pipe)
 	LCWPipe comp(LCWPipe::COMPRESS);
 	comp.Put_To(&pipe);
 
-	for (int i = 0; i < Array.Length(); i++) {
-		CellClass * cellptr = Array[i];
-		if (cellptr) {
-			total += comp.Put(&cellptr->ITType, 2);
-		}
-		else {
+	std::ranges::for_each(Array, [&total, &comp](auto * ptr) {
+		if (ptr) {
+			total += comp.Put(&ptr->ITType, 2);
+		} else {
 			total += comp.Put(&BlubCell.ITType, 2);
 		}
-	}
+	});
 
-	for (int j = 0; j < Array.Length(); j++) {
-		CellClass * cellptr = Array[j];
-		if (cellptr) {
-			total += comp.Put(&cellptr->SubTile, 1);
-		}
-		else {
+	std::ranges::for_each(Array, [&total, &comp](auto * ptr) {
+		if (ptr) {
+			total += comp.Put(&ptr->SubTile, 1);
+		} else {
 			total += comp.Put(&BlubCell.SubTile, 1);
 		}
-	}
+	});
 
-	for (int k = 0; k < Array.Length(); k++) {
-		CellClass * cellptr = Array[k];
-		if (cellptr) {
-			total += comp.Put(&cellptr->Height, 1);
-		}
-		else {
+	std::ranges::for_each(Array, [&total, &comp](auto * ptr) {
+		if (ptr) {
+			total += comp.Put(&ptr->Height, 1);
+		} else {
 			total += comp.Put(&BlubCell.Height, 1);
 		}
-	}
+	});
 
-	return(total);
+
+	return (total);
 }
 
 
@@ -1978,8 +2006,7 @@ int MapClass::Write_Binary_2(Pipe & pipe)
 	LCWPipe comp(LCWPipe::COMPRESS);
 	comp.Put_To(&pipe);
 
-	int i;
-	for (i = 0; i < Array.Length(); i++) {
+	for (size_t i = 0; i < Array.size(); i++) {
 		CellClass * cellptr = Array[i];
 		if (i != 0 && cellptr) {
 			if (In_Radar(cellptr->Fetch_CellID())) {
@@ -1996,7 +2023,7 @@ int MapClass::Write_Binary_2(Pipe & pipe)
 
 	Cell empty = CELL_NONE;
 	total += comp.Put(&empty, sizeof(empty));
-	for (i = 0; i < 100; i++) {
+	for (int i = 0; i < 100; i++) {
 		total += comp.Put(&empty, sizeof(empty));
 	}
 	comp.End();
@@ -2016,7 +2043,7 @@ int MapClass::Write_Binary_3(Pipe & pipe)
 {
 	int total = 0;
 
-	for (int i = 0; i < Array.Length(); i++) {
+	for (size_t i = 0; i < Array.size(); i++) {
 		CellClass * cellptr = Array[i];
 		if (i != 0 && cellptr) {
 			if (In_Radar(cellptr->Fetch_CellID())) {
@@ -2051,7 +2078,7 @@ int MapClass::Write_Binary_4(Pipe & pipe)
 	comp.Put_To(&pipe);
 	int total = 0;
 
-	for (int i = 0; i < Array.Length(); i++) {
+	for (size_t i = 0; i < Array.size(); i++) {
 		CellClass * cellptr = Array[i];
 		if (i != 0 && cellptr) {
 			if (In_Radar(cellptr->Fetch_CellID())) {
@@ -2070,7 +2097,7 @@ int MapClass::Write_Binary_4(Pipe & pipe)
 	total += comp.Put(&empty, sizeof(empty));
 	total += comp.End();
 
-	return(total);
+	return (total);
 }
 
 
@@ -2087,7 +2114,7 @@ int MapClass::Write_Binary_5(Pipe & pipe)
 	comp.Put_To(&pipe);
 	int total = 0;
 
-	for (int i = 0; i < Array.Length(); i++) {
+	for (size_t i = 0; i < Array.size(); i++) {
 		CellClass * cellptr = Array[i];
 		if (i != 0 && cellptr) {
 			if (In_Radar(cellptr->Fetch_CellID())) {
@@ -2107,7 +2134,7 @@ int MapClass::Write_Binary_5(Pipe & pipe)
 	total += comp.Put(&empty, sizeof(empty));
 	total += comp.End();
 
-	return(total);
+	return (total);
 }
 
 

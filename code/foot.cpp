@@ -2330,9 +2330,9 @@ void FootClass::Assign_Destination(AbstractClass * target, bool)
 	NavCom = target;
 
 	if (NavCom != NULL) {
-		if (ParticleSystems[ATTACHED_PARTICLE_FIRE] != NULL) {
-			ParticleSystems[ATTACHED_PARTICLE_FIRE]->Delete_Me();
-			ParticleSystems[ATTACHED_PARTICLE_FIRE] = NULL;
+		if (ParticleSys[ATTACHED_PARTICLE_FIRE] != NULL) {
+			ParticleSys[ATTACHED_PARTICLE_FIRE]->Delete_Me();
+			ParticleSys[ATTACHED_PARTICLE_FIRE] = NULL;
 		}
 
 		ClassID const locoid = Locomotion_Class_ID(Locomotion.get());

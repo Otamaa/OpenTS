@@ -101,6 +101,8 @@ class SpecialClass;
 class EventClass;
 class FrameTimerClass;
 
+class IonBlastClass;
+
 extern bool ScenarioActive;
 extern bool Debug_ForceScenario;
 extern bool Debug_Create_Maps;
@@ -206,6 +208,15 @@ extern std::deque<EventClass>							DoList;
 extern DynamicVectorClass<ObjectClass *>				CurrentObject;
 extern DynamicVectorClass<TagClass *>					LogicTags;
 extern DynamicVectorClass<TagClass *>					MapTags;
+
+//custom
+
+/*
+* This is the list of every ion blast currently in progress. A blast adds itself]
+* as it is created and removes itself as it dies, so the game logic and the
+* renderer have only to walk this list to look after them all.
+*/
+extern DynamicVectorClass<IonBlastClass *>				IonBlasts;
 
 /*
 **	Miscellaneous globals.

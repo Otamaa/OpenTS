@@ -147,6 +147,7 @@
 #include "wave.h"
 #include "waypoint.h"
 #include "weapon.h"
+#include "ionblast.h"
 
 #include "objheaps.hh"
 
@@ -716,6 +717,22 @@ static bool Put_All(SaveStreamClass & stream, int save_net)
 		DebugString("\t***** FAILED!\n");
 		return(false);
 	}
+
+	//
+	DebugString("Saving IonBlastClass\n");
+	if (!Save_Vector(stream, IonBlasts)) { /// IonBlast
+		DebugString("\t***** FAILED!\n");
+		return (false);
+	}
+
+	//DebugString("Saving SuperStateMachineClass\n");
+	//if (!Save_Vector(stream, SWStateMachines)) { /// SuperStateMachineClass
+	//	DebugString("\t***** FAILED!\n");
+	//	return (false);
+	//}
+
+	//
+
 	DebugString("Saving RadarEvents\n");
 	if (!RadarEventClass::Save(stream)) {
 		DebugString("\t***** FAILED!\n");
@@ -977,6 +994,17 @@ static bool Get_All(SaveStreamClass & stream, bool save_net)
 	if (!VeinholeMonsterClass::Load_All(stream)) {
 		return(false);
 	}
+
+	//
+	if (!Load_Vector<IonBlastClass>(stream)) { /// IonBlast
+		return (false);
+	}
+
+	//if (!Load_Vector<SWStateMachines>(stream)) { /// SuperStateMachineClass
+	//	return (false);
+	//}
+	//
+
 	if (!RadarEventClass::Load(stream)) {
 		return(false);
 	}

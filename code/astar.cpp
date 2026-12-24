@@ -66,6 +66,9 @@ unsigned int MapCellStride;
 
 int AStarFacingToOffset[FACING_COUNT];
 
+std::vector<Cell> AStarClass::LineCells;
+std::vector<unsigned short> AStarClass::StraightSubzones[SUBZONE_COUNT];
+std::vector<int> AStarClass::IsStraightFlag[SUBZONE_COUNT];
 
 /// <summary>
 /// Fetches the cell that lies one step away in the given direction.
@@ -408,13 +411,14 @@ PathStruct * AStarClass::Find_Path_Regular(Cell const & from, Cell const & to, F
 			}
 
 			bool base_level = !neighbor_cell->IsUnderBridge || abs(CurrentCellHeight - neighbor_cell->Height) <= 1;
-
-			int zone_index = Map.Get_Cell_Zone_Index(neighbor_id);
-			CellSubzoneStruct * subzones = Map.CellSubzones;
-
-			int subzone_id = subzones[zone_index].SubzoneID[SUBZONE_FINE];
-			if (fine_final_ids[subzone_id] != UniqueID && base_level && !neighbor_cell->AdjacentObjectCount && with_hs) {
-				continue;
+			short subzone_id = 0;
+			if (with_hs) {
+				int zone_index = Map.Get_Cell_Zone_Index(neighbor_id);
+				CellSubzoneStruct * subzones = Map.CellSubzones;
+				subzone_id = subzones[zone_index].SubzoneID[SUBZONE_FINE];
+				if (fine_final_ids[subzone_id] != UniqueID && base_level && !neighbor_cell->AdjacentObjectCount) {
+					continue;
+				}
 			}
 
 			if (base_level && Is_Visited(0, true, node_index) && (working_node->MovementCost + 1.009) > RegularMovementCosts[node_index]) {
@@ -482,7 +486,7 @@ PathStruct * AStarClass::Find_Path_Regular(Cell const & from, Cell const & to, F
 					RegularBridgeVisited[node_index] = UniqueID;
 					RegularBridgeMovementCosts[node_index] = new_node.MovementCost;
 				}
-				if (subzone_id == HierSubzonePath[SUBZONE_FINE][HierNodeIndex + 1]) {
+				if (with_hs && subzone_id == HierSubzonePath[SUBZONE_FINE][HierNodeIndex + 1]) {
 					HierNodeIndex++;
 					HierLastNodeCell = neighbor_cell->CellID;
 				}
@@ -543,6 +547,7 @@ breakout:
 /// <returns>Returns with the new open set entry, naming a cell record taken from the pool.</returns>
 AStarClass::RegularOpenNode AStarClass::Create_Node(std::optional<RegularOpenNode> const & parent, CellClass ** cell, Cell const & to, float movement_cost)
 {
+
 	RegularOpenNode open_node;
 	RegularNode * node_data = &RegularNodes->Nodes[RegularNodes->ActiveCount++];
 	node_data->CellSlot = cell;
@@ -615,6 +620,10 @@ void AStarClass::Clear(void)
 				working_ids[j] = 0;
 				costs[j] = 0;
 			}
+		}
+
+		for (i = 0; i < ARRAY_SIZE(IsStraightFlag); i++) {
+			std::fill(IsStraightFlag[i].begin(), IsStraightFlag[i].end(), 0);
 		}
 
 		UniqueID++;
@@ -1589,6 +1598,8 @@ void AStarClass::Reset(void)
 		for (j = Map.SubzoneTrackingEntryCount[i] - 1; j >= 0; j--) {
 			costs[j] = 0;
 		}
+
+		IsStraightFlag[i].clear();
 	}
 }
 
@@ -1622,6 +1633,42 @@ bool AStarClass::Find_Path_Hierarchical(Cell const & from, Cell const & to, MZon
 
 	double threat_avoidance = foot != NULL ? foot->Threat_Avoidance_Value() : threat_avoidance = 0.0;
 
+	{
+		LineCells.clear();
+
+		int x0 = from.X;
+		int y0 = from.Y;
+		int x1 = to.X;
+		int y1 = to.Y;
+		int dx = abs(x1 - x0);
+		int sx = (x0 < x1) ? 1 : -1;
+		int dy = abs(y1 - y0);
+		int sy = (y0 < y1) ? 1 : -1;
+		int err = dx - dy;
+		int x = x0;
+		int y = y0;
+
+		while (true) {
+			LineCells.emplace_back(x, y);
+
+			if (x == x1 && y == y1) {
+				break;
+			}
+
+			int e2 = 2 * err;
+
+			if (e2 > -dy) {
+				err -= dy;
+				x += sx;
+			}
+
+			if (e2 < dx) {
+				err += dx;
+				y += sy;
+			}
+		}
+	}
+
 	HouseClass * house = foot != NULL ? foot->House : NULL;
 
 	bool avoid_threats = threat_avoidance > 0.00001;
@@ -1634,6 +1681,10 @@ bool AStarClass::Find_Path_Hierarchical(Cell const & from, Cell const & to, MZon
 		int start_subzone = start_cell_subzones.SubzoneID[subzone_level];
 		CellSubzoneStruct & end_cell_subzones = Map.CellSubzones[Map.Get_Cell_Zone_Index(to)];
 		int end_subzone = end_cell_subzones.SubzoneID[subzone_level];
+
+		if (Find_Rectilinear_Path(subzone_level, mzone)) {
+			continue;
+		}
 
 		bool is_coarse = subzone_level == SUBZONE_COARSE;
 		int * coarser_final_ids;
@@ -1692,6 +1743,14 @@ bool AStarClass::Find_Path_Hierarchical(Cell const & from, Cell const & to, MZon
 
 					static const float _passability_scores[PASSABLE_COUNT] = {1.0, 0.0, 0.0, 1.0, 1.0, 0.0, 1.0, 1.0};
 					float score = _passability_scores[passability] + best_node->Score + (double)threat + extra_score;
+
+					{
+						constexpr float RECTILINEAR_DISCOUNT = 0.1f;
+						std::vector<int> & straight_flags = IsStraightFlag[subzone_level];
+						if (to_subzone < (int)straight_flags.size() && straight_flags[to_subzone] == UniqueID) {
+							score *= RECTILINEAR_DISCOUNT;
+						}
+					}
 
 					if ((working_ids[to_subzone] != UniqueID || costs[to_subzone] > score) && (is_coarse || coarser_final_ids[to_coarser_subzone] == UniqueID || passability == PASSABLE_CRUSH) && pass_table[passability] == TRAVERSAL_PASSABLE) {
 						if (no_banned_edges || !Subzone_Edge_Banned(from_subzone, to_subzone, subzone_level)) {
@@ -2101,4 +2160,87 @@ int AStarClass::Test_Cell_Walk(Cell const & from, Cell const & to, FootClass con
 	}
 
 	return(INT_MAX);
+}
+
+/// in Find_Path_Hierarchical (AStarClass::LineCells) is collapsed into the unique chain of
+/// subzones it crosses at this level. If every consecutive pair in that chain is directly
+/// connected and passable, the chain *is* the corridor for this level and the full
+/// Dijkstra-style subzone search below can be skipped outright. If the chain breaks
+/// partway, the subzones that were still connected are stamped in IsStraightFlag so the
+/// full search can bias its costs toward them (see the RECTILINEAR_DISCOUNT use in
+/// Find_Path_Hierarchical).
+/// </summary>
+/// <param name="subzone_level">The hierarchy level to test (SUBZONE_FINE..SUBZONE_COARSE).</param>
+/// <param name="mzone">The movement zone passability is tested against.</param>
+/// <returns>bool; Was the entire straight-line run connected and passable at this level?</returns>
+bool AStarClass::Find_Rectilinear_Path(int subzone_level, MZoneType mzone)
+{
+	std::vector<unsigned short> & straight_subzones = StraightSubzones[subzone_level];
+	std::vector<int> & straight_flags = IsStraightFlag[subzone_level];
+	straight_subzones.clear();
+
+	{
+		int last_id = -1;
+		for (Cell const & c : LineCells) {
+			int zone_index = Map.Get_Cell_Zone_Index(c);
+			int subzone_id = Map.CellSubzones[zone_index].SubzoneID[subzone_level];
+			if (subzone_id != last_id) {
+				straight_subzones.push_back((unsigned short)subzone_id);
+				last_id = subzone_id;
+			}
+		}
+	}
+
+	if (straight_subzones.empty()) {
+		return (false);
+	}
+
+	auto are_connected = [subzone_level, mzone](unsigned int from_id, unsigned int to_id) -> bool {
+		if (from_id == to_id) {
+			return (true);
+		}
+
+		DynamicVectorClass<SubzoneConnectionStruct> & connections = Map.SubzoneTracking[subzone_level][from_id].Connections;
+		int count = connections.Count();
+
+		for (int i = 0; i < count; i++) {
+			if (connections[i].SubzoneID == to_id) {
+				PassabilityType passability = Map.SubzoneTracking[subzone_level][to_id].Passability;
+				int * pass_table = (int *)MZonePassability[mzone];
+				return (pass_table[passability] == TRAVERSAL_PASSABLE);
+			}
+		}
+
+		return (false);
+	};
+
+	size_t straight_count = straight_subzones.size();
+	for (size_t i = 0; i + 1 < straight_count; i++) {
+		if (!are_connected(straight_subzones[i], straight_subzones[i + 1])) {
+			size_t subzone_count = (size_t)Map.SubzoneTrackingEntryCount[subzone_level];
+
+			if (straight_flags.size() < subzone_count) {
+				straight_flags.resize(subzone_count, 0);
+			}
+
+			for (unsigned short id : straight_subzones) {
+				straight_flags[id] = UniqueID;
+			}
+
+			return (false);
+		}
+	}
+
+	HierSubzonePathCount[subzone_level] = (int)straight_count;
+
+	for (size_t i = 0; i < straight_count; i++) {
+		HierSubzonePath[subzone_level][i] = straight_subzones[i];
+	}
+
+	int * final_ids = HierOnPath[subzone_level];
+	for (unsigned short id : straight_subzones) {
+		final_ids[id] = UniqueID;
+	}
+
+	return (true);
 }

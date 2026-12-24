@@ -8,19 +8,31 @@
  ******************************************************************************/
 
 #pragma once
-
+#include "abstract.h"
 #include "coord.h"
 
 template<class T> class DynamicVectorClass;
 
-class IonBlastClass
+class IonBlastClass : public AbstractClass
 {
-	public:
-		IonBlastClass(Coord coord);
-		~IonBlastClass(void);
+		typedef AbstractClass BASECLASS;
 
-		void AI(void);
+	public:
+		IonBlastClass(Coord coord, bool disableIonBeam);
+		IonBlastClass(void);
+
+		virtual ~IonBlastClass(void) override;
+
+		void IonAI(void);
+
 		void Draw_It(void);
+
+		virtual ClassID Class_ID(void) const override;
+		virtual void Serialize(SaveStreamClass & stream) override;
+		virtual int What_Am_I(void) const override { return (IonBlastClass::Fetch_RTTI()); };
+		virtual RTTIType Fetch_RTTI(void) const override { return (RTTI_IONBLAST); }
+		virtual void Compute_CRC(CRCEngine & crc) const override;
+		virtual void Detach(AbstractClass const * target, bool all) override;
 
 		static void One_Time(void);
 		static void Update_All(void);
@@ -43,11 +55,5 @@ class IonBlastClass
 		 */
 		int Lifetime;
 
-	public:
-		/*
-		 * This is the list of every ion blast currently in progress. A blast adds itself
-		 * as it is created and removes itself as it dies, so the game logic and the
-		 * renderer have only to walk this list to look after them all.
-		 */
-		static DynamicVectorClass<IonBlastClass *> IonBlasts;
+		bool DisableIonBeam;
 };

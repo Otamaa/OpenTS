@@ -163,14 +163,14 @@ namespace StateHash
 		Add_Heap_Part(parts, "IsometricTileTypes", IsometricTileTypes);
 
 		CRCEngine cell_crc;
-		int cells = 0;
-		for (int index = 0; index < Map.Array.Length(); index++) {
-			CellClass const * const cell = Map.Array[index];
-			if (cell != NULL) {
-				cell->Compute_CRC(cell_crc);
-				cells++;
+		int cells = std::ranges::count_if(Map.Array, [&cells, &cell_crc](auto *& ptr) {
+			if (ptr) {
+				ptr->Compute_CRC(cell_crc);
+				return true;
 			}
-		}
+
+			return false;
+		});
 		parts.push_back({"Cells", cells, (unsigned int)cell_crc()});
 	}
 

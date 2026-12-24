@@ -76,7 +76,7 @@ struct UISkirmishState
 	int TechLevel = 1;
 	int TechLevelMax = 1;
 	int AILevel = 0;
-	int AIPlayers = 1;
+	int AIPlayers = 0;
 	int AIPlayersMax = 7;
 	int GameSpeed = 0;
 };

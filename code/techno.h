@@ -200,7 +200,7 @@ class TechnoClass :	public RadioClass,
 		 * its damage smoke or the trail of its railgun. An occupied slot blocks another system
 		 * of that kind, and for a weapon effect it also holds off the weapon that spawned it.
 		 */
-		ParticleSystemClass * ParticleSystems[ATTACHED_PARTICLE_COUNT];
+		ParticleSystemClass * ParticleSys[ATTACHED_PARTICLE_COUNT];
 
 		/*
 		 * This is the sonic wave this object has in flight. A sonic weapon cannot fire again

@@ -71,4 +71,7 @@ namespace DetMath
 	template<typename T, typename U> requires (!(std::same_as<T, double> && std::same_as<U, double>) && !(std::same_as<T, float> && std::same_as<U, float>))
 	double pow(T x, U y) { return(pow(double(x), double(y))); }
 	template<std::integral T> double log(T x) { return(log(double(x))); }
+
+	//TODO : sync most math operation avaible to single centralized place
+	//template<std::integral T> inline auto sqrt(T x) { return std::sqrt(x); }
 }

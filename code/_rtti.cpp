@@ -87,6 +87,9 @@ struct {
 	{ "AlphaShape",			RTTI_ALPHASHAPE },
 	{ "VeinholeMonster",	RTTI_VEINHOLEMONSTER },
 	{ "ArmorType",			RTTI_ARMORTYPE },
+	{ "IonBlast",			RTTI_IONBLAST},
+	{"SWStateMachine", RTTI_SWSTATEMACHINE},
+
 };
 
 static char UNKNOWN_RTTI_NAME[] = { "Unknown" };

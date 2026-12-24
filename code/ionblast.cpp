@@ -27,6 +27,7 @@
 #include "goptions.h"
 #include "infantry.h"
 #include "rules.h"
+#include "savestream.h"
 #include "tactical.h"
 #include "unit.h"
 #include "vector.h"
@@ -59,11 +60,50 @@ const double WaveSpeedScale = 0.0125;
 double WaveSpeed = ((256.0 - WaveStartDistance) + WaveBandWidth) * WaveSpeedScale;
 double WavePhaseSpeed = WaveSpeed;
 
-DynamicVectorClass<IonBlastClass *> IonBlastClass::IonBlasts;
-
 int Point_To_Spiral_Index(Point2D point);
 void Calculate_Index_To_Surface_LUT(int stride);
 Point2D Spiral_Index_To_Point(int index);
+
+
+IonBlastClass::IonBlastClass(void) : AbstractClass()
+	,Lifetime(0)
+	,Position()
+	,DisableIonBeam(false)
+{
+	IonBlasts.Add(this);
+}
+
+
+void IonBlastClass::Compute_CRC(CRCEngine & crc) const
+{
+	BASECLASS::Compute_CRC(crc);
+	crc(Position.X);
+	crc(Position.Y);
+	crc(Position.Z);
+	crc(Lifetime);
+	crc(DisableIonBeam);
+}
+
+
+void IonBlastClass::Detach(AbstractClass const * target, bool all)
+{
+
+}
+
+
+void IonBlastClass::Serialize(SaveStreamClass & stream)
+{
+	BASECLASS::Serialize(stream);
+	stream.Serialize(Position);
+	stream.Serialize(Lifetime);
+	stream.Serialize(DisableIonBeam);
+}
+
+
+ClassID IonBlastClass::Class_ID(void) const
+{
+	return (ClassID_IonBlastClass);
+}
 
 
 /// <summary>
@@ -72,10 +112,12 @@ Point2D Spiral_Index_To_Point(int index);
 /// there until its ripple has expired. The ion cannon superweapon and the trigger
 /// action of the same name are the two things that set one off.
 /// </summary>
-IonBlastClass::IonBlastClass(Coord coord) :
-	Lifetime(0),
-	Position(coord)
+IonBlastClass::IonBlastClass(Coord coord, bool disableIonBeam) : AbstractClass()
+	, Lifetime(0)
+	, Position(coord)
+	, DisableIonBeam(disableIonBeam)
 {
+	Create_ID();
 	IonBlasts.Add(this);
 }
 
@@ -96,7 +138,7 @@ IonBlastClass::~IonBlastClass(void)
 /// of the infantry and vehicles it rolls over, bringing them to a halt and rocking them
 /// away from the center. Once the wave has run its course the blast deletes itself.
 /// </summary>
-void IonBlastClass::AI(void)
+void IonBlastClass::IonAI(void)
 {
 	if (Lifetime >= 79) {
 		delete this;
@@ -118,8 +160,11 @@ void IonBlastClass::AI(void)
 		} else {
 			new AnimClass(Rule->IonBlast, Position + Coord(0,0,5), 0, 1, (ShapeFlags_Type)(SHAPE_CENTER|SHAPE_WIN_REL), 0);
 		}
-		new AnimClass(Rule->IonBeam, Position + Coord(0,0,5), 0, 1, (ShapeFlags_Type)(SHAPE_CENTER|SHAPE_WIN_REL), 0);
 
+		if (!DisableIonBeam) {
+			new AnimClass(Rule->IonBeam, Position + Coord(0, 0, 5), 0, 1, (ShapeFlags_Type)(SHAPE_CENTER | SHAPE_WIN_REL), 0);
+		}
+		
 		if (Map[Position].IsUnderBridge) {
 			coord.X = Position.X;
 			coord.Z = BRIDGE_LEPTON_HEIGHT + Position.Z;
@@ -280,7 +325,7 @@ void IonBlastClass::AI(void)
 void IonBlastClass::Update_All(void)
 {
 	for (int i = IonBlasts.Count() - 1; i >= 0; i--) {
-		IonBlasts[i]->AI();
+		IonBlasts[i]->IonAI();
 	}
 }
 

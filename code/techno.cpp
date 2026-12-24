@@ -314,8 +314,8 @@ TechnoClass::TechnoClass(HouseClass * house) :
 	Technos.Add(this);
 	HousePtrTracker.Add(this);
 
-	for (int i = 0; i < ARRAY_SIZE(ParticleSystems); i++) {
-		ParticleSystems[i] = NULL;
+	for (int i = 0; i < ARRAY_SIZE(ParticleSys); i++) {
+		ParticleSys[i] = NULL;
 	}
 	SoundRandomSeed = Scen->RandomNumber();
 }
@@ -1283,8 +1283,8 @@ RadioMessageType TechnoClass::Receive_Message(RadioClass * from, RadioMessageTyp
 					Strength += step;
 
 					if (HealthRatio > Rule->ConditionYellow || HeightAGL < -10) {
-						if (ParticleSystems[ATTACHED_PARTICLE_DAMAGE]) {
-							ParticleSystems[ATTACHED_PARTICLE_DAMAGE]->Delete_Me();
+						if (ParticleSys[ATTACHED_PARTICLE_DAMAGE]) {
+							ParticleSys[ATTACHED_PARTICLE_DAMAGE]->Delete_Me();
 						}
 					}
 
@@ -3245,8 +3245,8 @@ void TechnoClass::AI(void)
 	if (Should_Self_Heal_Now()) {
 		Strength = std::min(Strength + TClass->Self_Heal_Step(), TClass->MaxStrength);
 		if (HealthRatio > Rule->ConditionYellow || HeightAGL < -10) {
-			if (ParticleSystems[ATTACHED_PARTICLE_DAMAGE] != NULL) {
-				ParticleSystems[ATTACHED_PARTICLE_DAMAGE]->Delete_Me();
+			if (ParticleSys[ATTACHED_PARTICLE_DAMAGE] != NULL) {
+				ParticleSys[ATTACHED_PARTICLE_DAMAGE]->Delete_Me();
 			}
 		}
 	}
@@ -3358,10 +3358,10 @@ void TechnoClass::AI(void)
 			}
 		}
 
-		if (ParticleSystems[ATTACHED_PARTICLE_SPARK] == NULL && sparks.Count() > 0) {
+		if (ParticleSys[ATTACHED_PARTICLE_SPARK] == NULL && sparks.Count() > 0) {
 			double probability = HealthRatio < Rule->ConditionRed ? Rule->ConditionRedSparkingProbability : Rule->ConditionYellowSparkingProbability;
 			if (Random_Double(0.0, 1.0) < probability) {
-				ParticleSystems[ATTACHED_PARTICLE_SPARK] = new ParticleSystemClass(sparks[Random_Pick(0, sparks.Count() - 1)], Center_Coord() + TClass->DamageSmokeOffset, NULL, this);
+				ParticleSys[ATTACHED_PARTICLE_SPARK] = new ParticleSystemClass(sparks[Random_Pick(0, sparks.Count() - 1)], Center_Coord() + TClass->DamageSmokeOffset, NULL, this);
 			}
 		}
 	}
@@ -3755,9 +3755,9 @@ FireErrorType TechnoClass::Can_Fire(AbstractClass * target, int which) const
 
 	other_weapon = Get_Class_Weapon_Data(which == 0 ? 1 : 0)->Weapon;
 	if (other_weapon != NULL) {
-		if ((other_weapon->UseFireParticles && ParticleSystems[ATTACHED_PARTICLE_FIRE])
-			|| (other_weapon->IsRailgun && ParticleSystems[ATTACHED_PARTICLE_RAILGUN])
-			|| (other_weapon->UseSparkParticles && ParticleSystems[ATTACHED_PARTICLE_SPARK])
+		if ((other_weapon->UseFireParticles && ParticleSys[ATTACHED_PARTICLE_FIRE])
+			|| (other_weapon->IsRailgun && ParticleSys[ATTACHED_PARTICLE_RAILGUN])
+			|| (other_weapon->UseSparkParticles && ParticleSys[ATTACHED_PARTICLE_SPARK])
 			|| (other_weapon->IsSonic && Wave)) {
 
 			goto CANT_FIRE;
@@ -3791,9 +3791,9 @@ FireErrorType TechnoClass::Can_Fire(AbstractClass * target, int which) const
 	*/
 	if (check_rearm && Arm != 0) return(FIRE_REARM);
 
-	if (weapon->UseFireParticles && ParticleSystems[ATTACHED_PARTICLE_FIRE]) return(FIRE_REARM);
-	if (weapon->IsRailgun && ParticleSystems[ATTACHED_PARTICLE_RAILGUN]) return(FIRE_REARM);
-	if (weapon->UseSparkParticles && ParticleSystems[ATTACHED_PARTICLE_SPARK]) return(FIRE_REARM);
+	if (weapon->UseFireParticles && ParticleSys[ATTACHED_PARTICLE_FIRE]) return(FIRE_REARM);
+	if (weapon->IsRailgun && ParticleSys[ATTACHED_PARTICLE_RAILGUN]) return(FIRE_REARM);
+	if (weapon->UseSparkParticles && ParticleSys[ATTACHED_PARTICLE_SPARK]) return(FIRE_REARM);
 	if (weapon->IsSonic && Wave) return(FIRE_REARM);
 
 	/*
@@ -3940,10 +3940,10 @@ void TechnoClass::Assign_Target(AbstractClass * target)
 		BurstResetTimer = 0;
 	}
 
-	if (ParticleSystems[ATTACHED_PARTICLE_FIRE]) {
+	if (ParticleSys[ATTACHED_PARTICLE_FIRE]) {
 		if (!In_Range(target)) {
-			ParticleSystems[ATTACHED_PARTICLE_FIRE]->Delete_Me();
-			ParticleSystems[ATTACHED_PARTICLE_FIRE] = NULL;
+			ParticleSys[ATTACHED_PARTICLE_FIRE]->Delete_Me();
+			ParticleSys[ATTACHED_PARTICLE_FIRE] = NULL;
 		}
 	}
 }
@@ -3990,9 +3990,9 @@ int TechnoClass::Rearm_Delay(int which) const
 	}
 
 	if (weapon->IsSonic
-		|| (weapon->UseSparkParticles && ParticleSystems[ATTACHED_PARTICLE_SPARK])
-		|| (weapon->UseFireParticles && ParticleSystems[ATTACHED_PARTICLE_FIRE])
-		|| (weapon->IsRailgun && ParticleSystems[ATTACHED_PARTICLE_RAILGUN])) {
+		|| (weapon->UseSparkParticles && ParticleSys[ATTACHED_PARTICLE_SPARK])
+		|| (weapon->UseFireParticles && ParticleSys[ATTACHED_PARTICLE_FIRE])
+		|| (weapon->IsRailgun && ParticleSys[ATTACHED_PARTICLE_RAILGUN])) {
 
 		return(weapon->ROF);
 	}
@@ -4179,9 +4179,9 @@ BulletClass * TechnoClass::Fire_At(AbstractClass * target, int which)
 		return(NULL);
 	}
 
-	if ((weapon->UseFireParticles && ParticleSystems[ATTACHED_PARTICLE_FIRE])
-		|| (weapon->IsRailgun && ParticleSystems[ATTACHED_PARTICLE_RAILGUN])
-		|| (weapon->UseSparkParticles && ParticleSystems[ATTACHED_PARTICLE_SPARK])
+	if ((weapon->UseFireParticles && ParticleSys[ATTACHED_PARTICLE_FIRE])
+		|| (weapon->IsRailgun && ParticleSys[ATTACHED_PARTICLE_RAILGUN])
+		|| (weapon->UseSparkParticles && ParticleSys[ATTACHED_PARTICLE_SPARK])
 		|| (weapon->IsSonic && Wave)) {
 
 		return(NULL);
@@ -4332,16 +4332,16 @@ BulletClass * TechnoClass::Fire_At(AbstractClass * target, int which)
 					}
 				}
 
-				if (weapon->UseFireParticles && ParticleSystems[ATTACHED_PARTICLE_FIRE] == NULL) {
-					ParticleSystems[ATTACHED_PARTICLE_FIRE] = new ParticleSystemClass(weapon->AttachedParticleSystem, Fire_Coord(which), target, this);
+				if (weapon->UseFireParticles && ParticleSys[ATTACHED_PARTICLE_FIRE] == NULL) {
+					ParticleSys[ATTACHED_PARTICLE_FIRE] = new ParticleSystemClass(weapon->AttachedParticleSystem, Fire_Coord(which), target, this);
 				}
-				if (weapon->UseSparkParticles && ParticleSystems[ATTACHED_PARTICLE_SPARK] == NULL) {
-					ParticleSystems[ATTACHED_PARTICLE_SPARK] = new ParticleSystemClass(weapon->AttachedParticleSystem, Fire_Coord(which), target, this);
+				if (weapon->UseSparkParticles && ParticleSys[ATTACHED_PARTICLE_SPARK] == NULL) {
+					ParticleSys[ATTACHED_PARTICLE_SPARK] = new ParticleSystemClass(weapon->AttachedParticleSystem, Fire_Coord(which), target, this);
 				}
-				if (weapon->IsRailgun && ParticleSystems[ATTACHED_PARTICLE_RAILGUN] == NULL) {
+				if (weapon->IsRailgun && ParticleSys[ATTACHED_PARTICLE_RAILGUN] == NULL) {
 					Coord start = Fire_Coord(which);
 					Coord end = Railgun_Beam_Damage(start, target, (WeaponTypeClass *)weapon);
-					ParticleSystems[ATTACHED_PARTICLE_RAILGUN] = new ParticleSystemClass(weapon->AttachedParticleSystem, start, NULL, this, end);
+					ParticleSys[ATTACHED_PARTICLE_RAILGUN] = new ParticleSystemClass(weapon->AttachedParticleSystem, start, NULL, this, end);
 				}
 
 				BurstIndex++;
@@ -5265,9 +5265,9 @@ ResultType TechnoClass::Take_Damage(int & damage, int distance, WarheadTypeClass
 			/*
 			 * Clean up the primary attached particle system.
 			 */
-			if (ParticleSystems[0] != NULL) {
-				ParticleSystems[0]->Delete_Me();
-				ParticleSystems[0] = NULL;
+			if (ParticleSys[0] != NULL) {
+				ParticleSys[0]->Delete_Me();
+				ParticleSys[0] = NULL;
 			}
 
 			/*
@@ -5414,8 +5414,8 @@ ResultType TechnoClass::Take_Damage(int & damage, int distance, WarheadTypeClass
 		Do_Shimmer();
 
 		if (HealthRatio > Rule->ConditionYellow) {
-			if (ParticleSystems[3] != NULL) {
-				ParticleSystems[3]->Delete_Me();
+			if (ParticleSys[3] != NULL) {
+				ParticleSys[3]->Delete_Me();
 			}
 		} else {
 			if (result == RESULT_HALF || result == RESULT_MAJOR) {
@@ -5428,9 +5428,9 @@ ResultType TechnoClass::Take_Damage(int & damage, int distance, WarheadTypeClass
 					}
 				}
 
-				if (ParticleSystems[3] == NULL && systems.Count() > 0 && HeightAGL > -10) {
+				if (ParticleSys[3] == NULL && systems.Count() > 0 && HeightAGL > -10) {
 					Coord spawn = TClass->DamageSmokeOffset;
-					ParticleSystems[3] = new ParticleSystemClass(systems[Scen->RandomNumber(0, systems.Count() - 1)], Get_Coord() + spawn, NULL, this, COORD_NONE);
+					ParticleSys[3] = new ParticleSystemClass(systems[Scen->RandomNumber(0, systems.Count() - 1)], Get_Coord() + spawn, NULL, this, COORD_NONE);
 				}
 			}
 		}
@@ -6680,8 +6680,8 @@ void TechnoClass::Detach(AbstractClass const * target, bool all)
 	}
 
 	for (int i = 0; i < ATTACHED_PARTICLE_COUNT; i++) {
-		if (ParticleSystems[i] == target) {
-			ParticleSystems[i] = NULL;
+		if (ParticleSys[i] == target) {
+			ParticleSys[i] = NULL;
 		}
 	}
 
@@ -8540,7 +8540,7 @@ void TechnoClass::Serialize(SaveStreamClass & stream)
 	stream.Serialize(Arm);
 	stream.Serialize(Ammo);
 	stream.Serialize(PurchasePrice);
-	stream.Serialize(ParticleSystems);
+	stream.Serialize(ParticleSys);
 	stream.Serialize(Wave);
 	stream.Serialize(AngleRotatedSideways);
 	stream.Serialize(AngleRotatedForwards);
@@ -8627,7 +8627,7 @@ void TechnoClass::Compute_CRC(CRCEngine & crc) const
 	crc(Ammo);
 	crc(PurchasePrice);
 	for (int i = 0; i < ATTACHED_PARTICLE_COUNT; i++) {
-		if (ParticleSystems[i] != NULL) crc(ParticleSystems[i]->Fetch_ID());
+		if (ParticleSys[i] != NULL) crc(ParticleSys[i]->Fetch_ID());
 	}
 	if (Wave != NULL) crc(Wave->Fetch_ID());
 	crc(AngleRotatedSideways);
@@ -9320,8 +9320,8 @@ int TechnoClass::Get_Collateral_Damage(void) const
 void TechnoClass::Remove_Damage_Particle(void)
 {
 	if (HealthRatio > Rule->ConditionYellow || HeightAGL < -10) {
-		if (ParticleSystems[ATTACHED_PARTICLE_DAMAGE]) {
-			ParticleSystems[ATTACHED_PARTICLE_DAMAGE]->Delete_Me();
+		if (ParticleSys[ATTACHED_PARTICLE_DAMAGE]) {
+			ParticleSys[ATTACHED_PARTICLE_DAMAGE]->Delete_Me();
 		}
 	}
 }

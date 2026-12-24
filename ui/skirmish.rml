@@ -66,7 +66,7 @@
 				</div>
 				<div class="setting" id="setting-aiplayers">
 					<span class="caption">AI Players:</span>
-					<div class="row"><input type="range" id="aiplayers" step="1" min="1" data-attr-max="aiplayersmax" data-attr-value="aiplayers" data-event-change="queue('aiplayers', ev.value)"/><span class="trough">{{aiplayers}}</span><span class="trough-edge"></span></div>
+					<div class="row"><input type="range" id="aiplayers" step="1" min="0" data-attr-max="aiplayersmax" data-attr-value="aiplayers" data-event-change="queue('aiplayers', ev.value)"/><span class="trough">{{aiplayers}}</span><span class="trough-edge"></span></div>
 				</div>
 				<div class="setting" id="setting-speed">
 					<span class="caption">Game Speed</span>

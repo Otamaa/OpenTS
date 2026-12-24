@@ -40,6 +40,53 @@ class BuildingClass;
 class SuperWeaponTypeClass;
 class HouseClass;
 
+// borrowed concept from Ares
+// this class suppose to hold the superweapon after it fired
+// and also processing it verious states
+// TODO :
+class SuperStateMachineClass : public AbstractClass
+{
+		typedef AbstractClass BASECLASS;
+
+	public:
+
+		enum Identifier {
+				Invalid = -1,
+				Droppod = 0,
+
+				count
+		};
+
+		SuperStateMachineClass(Cell coord, int Duration, SuperClass * pSuper) {};
+		SuperStateMachineClass(void) {};
+
+		virtual ~SuperStateMachineClass() = default;
+		virtual bool Finished() { return Clock(); }
+
+		/*
+		virtual void AI(void) override ;
+		virtual ClassID Class_ID(void) const override;
+		virtual void Serialize(SaveStreamClass & stream) override;
+		virtual int What_Am_I(void) const override { return (SuperStateMachineClass::Fetch_RTTI()); };
+		virtual RTTIType Fetch_RTTI(void) const override { return (RTTI_SWSTATEMACHINE); }
+		virtual void Compute_CRC(CRCEngine & crc) const override;
+		virtual void Detach(AbstractClass const * target, bool all) override;
+		virtual Identifier GetIdentifier(void) const = 0;
+		virtual const char * GetIdentifierStrings(void) const = 0;
+		*/
+
+		//update the global lighning state if any
+		//static bool Update_Ligtning();
+
+	protected:
+		SuperClass * Super;
+		CDTimerClass<FrameTimerClass> Clock;
+		Cell Location;
+};
+
+//example :
+//class DroppodStateMachine : public SuperStateMachineClass { };
+
 class SuperClass : public AbstractClass
 {
 		typedef AbstractClass BASECLASS;
@@ -59,7 +106,7 @@ class SuperClass : public AbstractClass
 
 		virtual void Compute_CRC(CRCEngine & crc) const override;
 
-		void Detach(AbstractClass const * target, bool all) override;
+		virtual void Detach(AbstractClass const * target, bool all) override;
 
 		bool Suspend(bool on);
 		bool Enable(bool onetime = false, bool player=false, bool quiet=false);

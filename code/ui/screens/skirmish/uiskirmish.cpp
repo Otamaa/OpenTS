@@ -75,7 +75,7 @@ void UISkirmishPresenterClass::Execute(UIIntent const & intent)
 	} else if (intent.Name == "ailevel") {
 		State.AILevel = Clamp(intent.Value, 0, 2);
 	} else if (intent.Name == "aiplayers") {
-		State.AIPlayers = Clamp(intent.Value, 1, State.AIPlayersMax);
+		State.AIPlayers = Clamp(intent.Value, 0, State.AIPlayersMax);
 	} else if (intent.Name == "speed") {
 		State.GameSpeed = Clamp(intent.Value, 0, 6);
 	} else if (intent.Name == "map") {
