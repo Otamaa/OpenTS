@@ -4639,7 +4639,7 @@ bool BuildingClass::Captured(HouseClass * newowner)
 		/*
 		**	If there is something loaded, then it gets captured as well.
 		*/
-		TechnoClass * tech = Cargo.Attached_Object();
+		TechnoClass * tech = Cargo.Next_To_Unload();
 		if (tech) tech->Captured(newowner);
 
 		/*

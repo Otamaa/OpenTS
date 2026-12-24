@@ -1352,7 +1352,7 @@ int TeamClass::Recruit(int typeindex)
 						**	If a transport is added to the team, the occupants
 						**	are added by default.
 						*/
-						FootClass * f = best->Cargo.Attached_Object();
+						FootClass * f = best->Cargo.Next_To_Unload();
 						while (f) {
 							Add(f);
 							f = (FootClass *)(ObjectClass *)f->Next;

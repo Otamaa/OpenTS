@@ -41,217 +41,110 @@
 #include "foot.h"
 #include "mono.h"
 
+#include <algorithm>
 
+// ----------------------------------------------------------------
 #ifdef _DEBUG
-/***********************************************************************************************
- * CargoClass::Debug_Dump -- Displays the cargo value to the monochrome screen.                *
- *                                                                                             *
- *    This routine is used to dump the current cargo value to the monochrome monitor.          *
- *                                                                                             *
- * INPUT:   none                                                                               *
- *                                                                                             *
- * OUTPUT:  none                                                                               *
- *                                                                                             *
- * WARNINGS:   none                                                                            *
- *                                                                                             *
- * HISTORY:                                                                                    *
- *   06/02/1994 JLB : Created.                                                                 *
- *=============================================================================================*/
 void CargoClass::Debug_Dump(MonoClass * mono) const
 {
-	if (How_Many()) {
-		mono->Set_Cursor(63, 3);
-		mono->Printf("(%d)%04X", How_Many(), Attached_Object());
+	if (!How_Many()) {
+		return;
 	}
+	mono->Set_Cursor(63, 3);
+	mono->Printf("(%d)%04X", How_Many(), Next_To_Unload());
 }
 #endif
 
-
-/***********************************************************************************************
- * CargoClass::Attach_Group -- Add a chained group of units to a cargo hold.                   *
- *                                                                                             *
- *    This routine will add the specified unit to the cargo hold. The                          *
- *    unit will chain to any existing units in the hold. The chaining is                       *
- *    in a LIFO order.                                                                         *
- *                                                                                             *
- * INPUT:   object-- Pointer to the object to attach to the cargo hold.                        *
- *                                                                                             *
- * OUTPUT:  none                                                                               *
- *                                                                                             *
- * WARNINGS:   none                                                                            *
- *                                                                                             *
- * HISTORY:                                                                                    *
- *   04/23/1994 JLB : Created.                                                                 *
- *   10/31/94   JLB : Handles chained objects.                                                 *
- *=============================================================================================*/
-void CargoClass::Attach_Group(FootClass * object)
-{
-	/*
-	**	If there is no object, then no action is necessary.
-	*/
-	if (object == NULL) return;
-
-	object->Limbo();
-
-	/*
-	**	Attach any existing cargo hold object to the end of the list as indicated by the
-	**	object pointer passed into this routine. This is necessary because several objects may
-	**	be attached at one time or several objects may be attached as a result of several calls
-	**	to this routine. Either case must be handled properly.
-	*/
-	ObjectClass * o = NULL;
-	if (object->Next && object->Next->Is_Foot()) {
-		o = object->Next;
-		while (o != NULL) {
-			if (o->Next == NULL) break;
-			if (!o->Next->Is_Foot()) {
-				o = NULL;
-				break;
-			}
-			o = o->Next;
-			if (o == NULL) break;
-		}
-	}
-	if (o != NULL) {
-		o->Next = CargoHold;
-	} else {
-		object->Next = CargoHold;
-	}
-
-	/*
-	**	Finally, assign the object pointer as the first object attached to this cargo hold.
-	*/
-	CargoHold = object;
-	Quantity = 0;
-	object = CargoHold;
-	while (object != NULL) {
-		Quantity++;
-		if (object->Next == (void*)NULL) break;
-		if (!object->Next->Is_Foot()) break;
-		object = (FootClass *)(ObjectClass *)object->Next;
-	}
-}
-
-
-/***********************************************************************************************
- * CargoClass::Detach_Object -- Removes a unit from the cargo hold.                            *
- *                                                                                             *
- *    This routine will take a unit from the cargo hold and extract it.                        *
- *    The unit extracted is the last unit added to the hold. If there                          *
- *    is no unit in the hold or the occupant is not a unit, then NULL is                       *
- *    returned.                                                                                *
- *                                                                                             *
- * INPUT:   none                                                                               *
- *                                                                                             *
- * OUTPUT:  Returns with a pointer to the unit that has been extracted.                        *
- *                                                                                             *
- * WARNINGS:   none                                                                            *
- *                                                                                             *
- * HISTORY:                                                                                    *
- *   04/23/1994 JLB : Created.                                                                 *
- *   06/07/1994 JLB : Handles generic object types.                                            *
- *=============================================================================================*/
-FootClass * CargoClass::Detach_Object(void)
-{
-	TechnoClass * unit = Attached_Object();
-
-	if (unit != NULL) {
-		CargoHold = (FootClass *)(ObjectClass *)unit->Next;
-		unit->Next = 0;
-		Quantity--;
-	}
-	return((FootClass *)unit);
-}
-
-
-/***********************************************************************************************
- * CargoClass::Attached_Object -- Determine attached unit pointer.                             *
- *                                                                                             *
- *    This routine will return with a pointer to the attached unit if one                      *
- *    is present. One would need to know this if this is a transport                           *
- *    unit and it needs to unload.                                                             *
- *                                                                                             *
- * INPUT:   none                                                                               *
- *                                                                                             *
- * OUTPUT:  Returns a pointer to the attached unit. If there is no                             *
- *          attached unit, then return NULL.                                                   *
- *                                                                                             *
- * WARNINGS:   none                                                                            *
- *                                                                                             *
- * HISTORY:                                                                                    *
- *   09/07/1992 JLB : Created.                                                                 *
- *   06/07/1994 JLB : Handles generic object types.                                            *
- *=============================================================================================*/
-FootClass * CargoClass::Attached_Object(void) const
-{
-	if (Is_Something_Attached()) {
-		return(CargoHold);
-	}
-	return(NULL);
-}
-
-
-/// <summary>
-/// Takes one object aboard, ignoring whatever its Next points at. Next doubles as the cell
-/// occupier chain, so following it would drag whatever shares the passenger's cell into the
-/// hold, the transport included. Attach_Group takes a deliberately chained group.
-/// </summary>
-/// <param name="object">The passenger to take aboard.</param>
+// ----------------------------------------------------------------
+// Takes one object aboard. Next is the cell occupier chain, so it is
+// cleared and never followed.
 void CargoClass::Attach(FootClass * object)
 {
-	if (object == NULL) return;
+	if (!object) {
+		return;
+	}
 
 	object->Limbo();
-	object->Next = CargoHold;
-	CargoHold = object;
-	Quantity++;
+	object->Next = nullptr;
+	Hold.push_front(object);
 }
 
-
-/// <summary>
-/// Returns the combined Size of every passenger aboard. A hold whose passengers all carry
-/// the default Size of one reports the same figure as How_Many.
-/// </summary>
-int CargoClass::Total_Size(void) const
+// ----------------------------------------------------------------
+// Collects the leading chain of foot objects, matching the original:
+// if the chain ends in a non-foot, only 'object' itself is taken.
+static void Collect_Foot_Chain(FootClass * object, std::vector<FootClass *> & out)
 {
-	int size = 0;
+	out.push_back(object);
 
-	ObjectClass * object = CargoHold;
-	while (object != NULL) {
-		size += object->TClass->Size;
-		if (object->Next == NULL || !object->Next->Is_Foot()) break;
-		object = object->Next;
+	std::vector<FootClass *> chain;
+	ObjectClass * o = object->Next;
+	while (o && o->Is_Foot()) {
+		chain.push_back(static_cast<FootClass *>(o));
+		o = o->Next;
 	}
 
-	return(size);
+	if (o) {
+		return; // chain ended in a non-foot: original dropped the chain
+	}
+	out.insert(out.end(), chain.begin(), chain.end());
 }
 
+void CargoClass::Attach_Group(FootClass * object)
+{
+	if (!object) {
+		return;
+	}
 
-/// <summary>
-/// Removes a specific object from the cargo hold.
-/// This routine will unlink the object from the passenger list wherever it happens to sit
-/// in the chain. Use Detach_Object when unloading passengers in the normal order; use this
-/// routine when one particular passenger must leave out of turn.
-/// </summary>
-/// <param name="object">The passenger to remove from the cargo hold.</param>
+	object->Limbo();
+
+	std::vector<FootClass *> group; // group[0] is the old head
+	Collect_Foot_Chain(object, group);
+
+	for (FootClass * f : group) {
+		f->Next = nullptr; // no longer a chain, the vector is the list
+	}
+
+	// Old code put group head on top of the existing hold, so push reversed.
+	for (auto it = group.rbegin(); it != group.rend(); ++it) {
+		Hold.push_back(*it);
+	}
+}
+
+// ----------------------------------------------------------------
+FootClass * CargoClass::Detach_Object()
+{
+	if (Hold.empty()) {
+		return nullptr;
+	}
+
+	FootClass * unit = Hold.front();
+	Hold.pop_front();
+	unit->Next = nullptr;
+	return unit;
+}
+
+// ----------------------------------------------------------------
 void CargoClass::Detach(FootClass * object)
 {
-	if (object != NULL && CargoHold != NULL) {
-		if (CargoHold == object) {
-			CargoHold = (FootClass *)CargoHold->Next;
-			object->Next = NULL;
-			Quantity--;
-		} else {
-			FootClass * o = CargoHold;
-			if (o->Next != NULL) {
-				while (o->Next != NULL && object != o->Next) {
-					o = (FootClass*)o->Next;
-					if (o->Next == NULL) return;
-				}
-				o->Next = o->Next->Next;
-				object->Next = NULL;
-				Quantity--;
-			}
-		}
+	if (!object) {
+		return;
 	}
+
+	auto it = std::find(Hold.begin(), Hold.end(), object);
+	if (it == Hold.end()) {
+		return;
+	}
+
+	Hold.erase(it);
+	object->Next = nullptr;
+}
+
+// ----------------------------------------------------------------
+int CargoClass::Total_Size() const
+{
+	int size = 0;
+	for (const FootClass * obj : Hold) {
+		size += obj->TClass->Size;
+	}
+	return size;
 }

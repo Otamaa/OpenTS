@@ -4361,7 +4361,7 @@ ActionType UnitClass::What_Action(ObjectClass const * object, bool disallow_forc
 						can_deploy = true;
 					} else {
 						CellClass * cellptr = &Map[(Coord const &)PositionCoord];
-						ObjectClass * object = Cargo.Attached_Object();
+						ObjectClass * object = Cargo.Next_To_Unload();
 						if (object == NULL || Rule->Ground[cellptr->Land_Type()].Cost[object->TClass->Speed] >= 0.01) {
 							can_deploy = true;
 						}
