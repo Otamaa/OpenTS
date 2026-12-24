@@ -3969,13 +3969,24 @@ void TechnoClass::Assign_Target(AbstractClass * target)
  *=============================================================================================*/
 int TechnoClass::Rearm_Delay(int which) const
 {
-	if (RTTI == RTTI_BUILDING && Ammo > 1) {
+	BuildingClass const * building = RTTI == RTTI_BUILDING ? dynamic_cast<BuildingClass const *>(this) : NULL;
+	bool emp_normal_firing = building != NULL && building->Class->IsEMPulseCannon && building->Class->IsEMPulseNormalFiring;
+	if (RTTI == RTTI_BUILDING && Ammo > 1 && !emp_normal_firing) {
+
 		return(1);
 	}
 
 	WeaponTypeClass const * weapon = Get_Class_Weapon_Data(which)->Weapon;
 	if (weapon == NULL) {
 		return(1);
+	}
+
+	if (emp_normal_firing) {
+		int delay = weapon->ROF * House->ROFBias + Random_Pick(0, 2);
+		if (Has_Ability(ABILITY_ROF)) {
+			delay = (1.0 / (Rule->VeteranROF + 1.0)) * delay;
+		}
+		return (std::max(delay, 1));
 	}
 
 	if (weapon->IsSonic

@@ -1687,7 +1687,12 @@ void BuildingClass::AI(void)
 	/*
 	**	Building ammo is instantly reloaded.
 	*/
-	if (!Ammo && !Class->IsHospital && !Class->IsArmory) {
+	if (!Ammo
+		&& !Class->IsHospital
+		&& !Class->IsArmory
+		&& !(Class->IsEMPulseCannon
+		&& Class->IsEMPulseNormalFiring && Arm != 0)) {
+
 		Ammo = Class->MaxAmmo;
 	}
 
@@ -4479,7 +4484,7 @@ Coord BuildingClass::Destination_Coord(void) const
  *=============================================================================================*/
 FireErrorType BuildingClass::Can_Fire(AbstractClass * target, int which) const
 {
-	if (Class->IsEMPulseCannon) {
+	if (Class->IsEMPulseCannon && !Class->IsEMPulseNormalFiring) {
 		return(FIRE_CANT);
 	}
 
@@ -6232,6 +6237,40 @@ int BuildingClass::Do_MISSION_MISSILE(void)
 			FIRE,
 			DONE
 		};
+
+		// Negative status stores the remaining shots in this volley.
+		if (Class->IsEMPulseNormalFiring) {
+		
+			if (Status == FIRE) {
+				Status = -Class->EMPulseBurst;
+			}
+
+			if (Status < 0) {
+				int shots_left = -Status;
+				if (House->EMPDest == CELL_NONE || !Is_Powered_On() || Ammo <= 0) {
+					Status = DONE;
+				} else {
+					CellClass * target = &Map[House->EMPDest];
+					FireErrorType error = Can_Fire(target, 0);
+					if (error == FIRE_REARM) {
+						return (std::max((int)Arm, 1));
+					}
+					if (error == FIRE_FACING) {
+						PrimaryFacing.Set_Desired(Aim_Direction(target));
+						BarrelPitch.Set_Desired(Barrel_Pitch(target));
+						return (1);
+					}
+					if (error != FIRE_OK || Fire_At(target, 0) == NULL) {
+						Status = DONE;
+					} else if (Ammo <= 0 || shots_left <= 1) {
+						Status = DONE;
+					} else {
+						Status = -(shots_left - 1);
+					}
+				}
+				return (std::max((int)Arm, 1));
+			}
+		}
 
 		switch (Status) {
 			case INITIAL: {

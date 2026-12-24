@@ -305,6 +305,8 @@ BuildingTypeClass::BuildingTypeClass(char const * ininame) :
 	IsHospital(false),
 	IsArmory(false),
 	IsEMPulseCannon(false),
+	IsEMPulseNormalFiring(false),
+	EMPulseBurst(3),
 	IsTickTank(false),
 	IsTurretAnimAVoxel(false),
 	IsCloakGenerator(false),
@@ -1264,7 +1266,11 @@ bool BuildingTypeClass::Read_INI(CCINIClass const & ini)
 		IsArmory = ini.Get_Bool(Name(), "Armory", IsArmory);
 		IsGDIBarracks = ini.Get_Bool(Name(), "GDIBarracks", IsGDIBarracks);
 		IsNODBarracks = ini.Get_Bool(Name(), "NODBarracks", IsNODBarracks);
+
 		IsEMPulseCannon = ini.Get_Bool(Name(), "EMPulseCannon", IsEMPulseCannon);
+		IsEMPulseNormalFiring = ini.Get_Bool(Name(), "EMPulse.NormalFiring", IsEMPulseNormalFiring);
+		EMPulseBurst = std::max(ini.Get_Int(Name(), "EMPulse.Burst", EMPulseBurst), 1);
+
 		IsTickTank = ini.Get_Bool(Name(), "TickTank", IsTickTank);
 		SuperWeapon = ini.Get_SuperWeaponType(Name(), "SuperWeapon", SuperWeapon);
 		SuperWeapon2 = ini.Get_SuperWeaponType(Name(), "SuperWeapon2", SuperWeapon2);
@@ -1805,7 +1811,11 @@ void BuildingTypeClass::Compute_CRC(CRCEngine & crc) const
 	crc(IsFirestormWall);
 	crc(IsHospital);
 	crc(IsArmory);
+
 	crc(IsEMPulseCannon);
+	crc(IsEMPulseNormalFiring);
+	crc(EMPulseBurst);
+
 	crc(IsTickTank);
 	crc(IsTurretAnimAVoxel);
 	crc(IsCloakGenerator);
@@ -1978,7 +1988,11 @@ void BuildingTypeClass::Serialize(SaveStreamClass & stream)
 	stream.Serialize(IsFirestormWall);
 	stream.Serialize(IsHospital);
 	stream.Serialize(IsArmory);
+
 	stream.Serialize(IsEMPulseCannon);
+	stream.Serialize(IsEMPulseNormalFiring);
+	stream.Serialize(EMPulseBurst);
+
 	stream.Serialize(IsTickTank);
 	stream.Serialize(IsTurretAnimAVoxel);
 	stream.Serialize(IsCloakGenerator);

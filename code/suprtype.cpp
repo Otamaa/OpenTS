@@ -308,14 +308,44 @@ ActionType SuperWeaponTypeClass::What_Action(Cell const & cell, ObjectClass * ob
 	if (Type != SUPER_EM_PULSE) {
 		return(Action);
 	}
+AbstractClass * target;
+	Cell target_cell;
 
-	if (HeapID >= PlayerPtr->SuperWeapon.Count()) {
+	if (object != NULL) {
+		target = object;
+		target_cell = object->PositionCell;
+	} else {
+		target = &Map[cell];
+		target_cell = cell;
+	}
+
+	BuildingClass * cannon = NULL;
+	int mindist = INT_MAX;
+
+	for (int i = 0; i < Buildings.Count(); i++) {
+		BuildingClass * building = Buildings[i];
+		bool loaded_and_ready = !building->Class->IsEMPulseCannon || !building->Class->IsEMPulseNormalFiring
+			|| (building->Ammo > 0 && building->Arm == 0);
+		if (!building->IsInLimbo && building->Class->IsEMPulseCannon && loaded_and_ready
+			&& building->House == PlayerPtr && building->Is_Powered_On()) {
+			if (building->Distance(target) < mindist) {
+				mindist = building->Distance(target);
+				cannon = building;
+			}
+		}
+	}
+
+	if (cannon == NULL) {
 		return(ACTION_EMPULSE_RANGE);
 	}
 
-	SuperClass const * super = PlayerPtr->SuperWeapon[HeapID];
-	if (super->Pulse_Launch_Site(cell) == NULL || !super->Is_In_Range(cell)) {
-		return(ACTION_EMPULSE_RANGE);
+	WeaponTypeClass *weap = cannon->Get_Class_Weapon_Data()->Weapon;
+	int range = weap->Range / CELL_LEPTON;
+	Cell cannon_cell = cannon->PositionCell;
+	Cell dist(target_cell - cannon_cell);
+	if (dist.X * dist.X + dist.Y * dist.Y < range * range) {
+		return(ACTION_EMPULSE);
 	}
-	return(ACTION_EMPULSE);
+
+	return(ACTION_EMPULSE_RANGE);
 }

@@ -574,6 +574,9 @@ class BuildingTypeClass : public TechnoTypeClass
 		 * point on the ground but never fires a weapon of its own.
 		 */
 		bool IsEMPulseCannon;
+		/* If enabled, EMP superweapon fire consumes ammo and follows weapon rearm timing. */
+		bool IsEMPulseNormalFiring;
+		int EMPulseBurst;
 
 		/*
 		 * If this building is the deployed form of a Tick Tank, then this flag will be true.
