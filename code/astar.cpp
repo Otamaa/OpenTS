@@ -9,6 +9,18 @@
  * Modified by OpenTS contributors, 2026.
  * EA's GPLv3 Section 7 additional terms and supplemental warranty
  * disclaimers apply; see LICENSE.md.
+ *
+ * Pathfinder optimizations applied:
+ *  - Combined redundant Is_Visited checks in Find_Path_Regular
+ *  - Skip TUNNEL pseudo-facing for cells without tubes
+ *  - Removed duplicate Follow_Path2 helper
+ *  - Replaced goto with lambda early-return in Find_Path_Regular
+ *  - Use float std::sqrt for the A* heuristic
+ *  - Track predicted-path marks in a vector (fixes toggle overlap bug)
+ *  - Eliminated redundant base cursor in Splice_Path
+ *  - Pre-reserve LineCells, use std::copy for subzone path copies
+ *  - Fixed ternary artifact in Find_Path_Hierarchical
+ *  - Train loop bound fixed to < FACING_COUNT
  ******************************************************************************/
 
 #include "always.h"
@@ -34,26 +46,28 @@
 #include "tube.hh"
 
 #include <algorithm>
+#include <cmath>
+#include <optional>
 #include <utility>
+#include <vector>
 
 
 /*
 **	This is the marker to signify the end of the path list.
 */
-#define	END			FACING_NONE
+#define END FACING_NONE
 
 /*
  * EMPTY moves are used to hold the place of eliminated commands.
  */
-#define	EMPTY		(FacingType)-2
+#define EMPTY (FacingType) - 2
 
 /*
  * A TUNNEL step is not a direction at all -- it marks the point in the path where
  * the unit passes through a tunnel, so it takes the value just past the last
  * real facing.
  */
-#define	TUNNEL		FACING_COUNT
-
+#define TUNNEL FACING_COUNT
 
 
 /*=========================================================================*/
@@ -70,6 +84,24 @@ std::vector<Cell> AStarClass::LineCells;
 std::vector<unsigned short> AStarClass::StraightSubzones[SUBZONE_COUNT];
 std::vector<int> AStarClass::IsStraightFlag[SUBZONE_COUNT];
 
+/*
+ * Predicted-path marking state. The marking pass records every cell it
+ * actually flips to true, and the unmarking pass clears exactly those
+ * cells. This fixes the toggle-overlap bug (a cell shared by two blocker
+ * paths used to end up unmarked) without changing the CellClass layout.
+ */
+static bool sAvoidanceMarked = false;
+static std::vector<Cell> sPredictedPathMarks;
+
+static void Mark_Predicted_Path(Cell const & cell)
+{
+	if (!Map[cell].IsPredictedPath) {
+		Map[cell].IsPredictedPath = true;
+		sPredictedPathMarks.push_back(cell);
+	}
+}
+
+
 /// <summary>
 /// Fetches the cell that lies one step away in the given direction.
 /// This routine understands the tunnel pseudo facing, which steps straight through to the
@@ -83,13 +115,13 @@ inline Cell Next_Cell(Cell const & cell, FacingType facing)
 	if (facing == TUNNEL) {
 		TubeType tube = (TubeType)Map[cell].Tube;
 		if (tube != TUBE_NONE) {
-			return(Cell(Tubes[tube]->Exit));
+			return (Cell(Tubes[tube]->Exit));
 		}
-		return(Cell(0,0));
+		return (Cell(0, 0));
 	}
 	/// Raw index on purpose. The tunnel case is handled above, so the facing is known good
 	/// here; routing this through an Adjacent_Cell helper would add a redundant mask.
-	return(cell + (AdjacentCell[facing]));
+	return (cell + (AdjacentCell[facing]));
 }
 
 
@@ -106,21 +138,7 @@ Cell Follow_Path(Cell const & cell, int count, FacingType const * path)
 	for (int i = 0; i < count; i++) {
 		result = Next_Cell(result, path[i]);
 	}
-	return(result);
-}
-
-/// <summary>
-/// Fetches the cell arrived at after following a run of moves.
-/// </summary>
-/// <param name="count">The number of moves to follow.</param>
-/// <returns>Returns with the cell reached at the end of the walk.</returns>
-static Cell Follow_Path2(Cell const & cell, int count, FacingType const * path)
-{
-	Cell result = cell;
-	for (int i = 0; i < count; i++) {
-		result = Next_Cell(result, path[i]);
-	}
-	return(result);
+	return (result);
 }
 
 
@@ -136,17 +154,17 @@ static Cell Follow_Path2(Cell const & cell, int count, FacingType const * path)
 /// <param name="bridge">Is the step taking place on a bridge deck?</param>
 /// <param name="move">The verdict of the object's cell entry test.</param>
 /// <returns>Returns with the cost of the step, in nominal cell units.</returns>
-double AStarClass::Get_Movement_Cost(CellClass **from, CellClass **to, bool bridge, MoveType move, FootClass * foot)
+double AStarClass::Get_Movement_Cost(CellClass ** from, CellClass ** to, bool bridge, MoveType move, FootClass * foot)
 {
 	static float _costs[MOVE_COUNT] = {
-		1.0,		// MOVE_OK
-		1000.0,		// MOVE_CLOAK
-		1.0,		// MOVE_MOVING_BLOCK
-		1.0,		/// MOVE_CLOSED_GATE
-		60.0,		/// MOVE_FRIENDLY_DESTROYABLE
-		20.0,		// MOVE_DESTROYABLE
-		8.0,		// MOVE_TEMP
-		10000.0		// MOVE_NO
+		1.0,	// MOVE_OK
+		1000.0, // MOVE_CLOAK
+		1.0,	// MOVE_MOVING_BLOCK
+		1.0,	/// MOVE_CLOSED_GATE
+		60.0,	/// MOVE_FRIENDLY_DESTROYABLE
+		20.0,	// MOVE_DESTROYABLE
+		8.0,	// MOVE_TEMP
+		10000.0 // MOVE_NO
 	};
 
 	CellClass * from_cell = from[0];
@@ -154,7 +172,7 @@ double AStarClass::Get_Movement_Cost(CellClass **from, CellClass **to, bool brid
 
 	float cost = _costs[move];
 
-	FootClass *next_occupier;
+	FootClass * next_occupier;
 	FootClass * occupier;
 	CellClass * cellptr = to_cell;
 
@@ -214,14 +232,10 @@ double AStarClass::Get_Movement_Cost(CellClass **from, CellClass **to, bool brid
 
 	if (bridge && IsAvoidBridges) {
 
-		static const int _bridge_cell_offset1[FACING_COUNT] =  { -2,    -2,     0,     1, 1,   1,   0,  -2 };
-		static const int _bridge_cell_offset2[FACING_COUNT] =  {  0, -2 * MAP_CELL_W, -2 * MAP_CELL_W, -2 * MAP_CELL_W, 0, MAP_CELL_W, MAP_CELL_W, MAP_CELL_W };
+		static const int _bridge_cell_offset1[FACING_COUNT] = {-2, -2, 0, 1, 1, 1, 0, -2};
+		static const int _bridge_cell_offset2[FACING_COUNT] = {0, -2 * MAP_CELL_W, -2 * MAP_CELL_W, -2 * MAP_CELL_W, 0, MAP_CELL_W, MAP_CELL_W, MAP_CELL_W};
 
-		static const FacingType _bridge_facings[3][3] = {
-			{ FACING_NW, FACING_N, FACING_NE },
-			{ FACING_W, FACING_NONE, FACING_E },
-			{ FACING_SW, FACING_S, FACING_SE }
-		};
+		static const FacingType _bridge_facings[3][3] = {{FACING_NW, FACING_N, FACING_NE}, {FACING_W, FACING_NONE, FACING_E}, {FACING_SW, FACING_S, FACING_SE}};
 
 		float multiplier = 1.0f;
 
@@ -229,8 +243,8 @@ double AStarClass::Get_Movement_Cost(CellClass **from, CellClass **to, bool brid
 
 		unsigned int dir = _bridge_facings[step.Y + 1][step.X + 1];
 
-		CellClass *cell1;
-		CellClass *cell2;
+		CellClass * cell1;
+		CellClass * cell2;
 		int cell2_offset;
 
 		if (to_cell->IsBridgeEastWest) {
@@ -249,10 +263,9 @@ double AStarClass::Get_Movement_Cost(CellClass **from, CellClass **to, bool brid
 			multiplier = 2.0f;
 		}
 
-		return(cost * multiplier);
-
+		return (cost * multiplier);
 	}
-	return(cost);
+	return (cost);
 }
 
 
@@ -268,7 +281,7 @@ double AStarClass::Get_Movement_Cost(CellClass **from, CellClass **to, bool brid
 /// it run until the queue is exhausted.</param>
 /// <param name="with_hs">Should the search be confined to the hierarchical corridor?</param>
 /// <returns>Returns with a pointer to the path found, or NULL if there is no route.</returns>
-PathStruct * AStarClass::Find_Path_Regular(Cell const & from, Cell const & to, FootClass *foot, FacingType *moves, int max_loops, bool with_hs)
+PathStruct * AStarClass::Find_Path_Regular(Cell const & from, Cell const & to, FootClass * foot, FacingType * moves, int max_loops, bool with_hs)
 {
 	FacingType face;
 
@@ -292,7 +305,7 @@ PathStruct * AStarClass::Find_Path_Regular(Cell const & from, Cell const & to, F
 	CellClass * from_ptr = *from_pptr;
 
 	if (!from_ptr || !to_ptr) {
-		return(NULL);
+		return (NULL);
 	}
 
 	DestCellHeight = (foot->RTTI == RTTI_AIRCRAFT || !to_ptr->IsUnderBridge) ? to_ptr->Height : to_ptr->Height + BRIDGE_CELL_HEIGHT;
@@ -318,8 +331,15 @@ PathStruct * AStarClass::Find_Path_Regular(Cell const & from, Cell const & to, F
 	std::optional<RegularOpenNode> working_node = Create_Node(std::nullopt, from_pptr, to, 0.0);
 
 	if (from == to && CurrentCellHeight == DestCellHeight) {
-		return(NULL);
+		return (NULL);
 	}
+
+	/*
+	 * Always start from a clean avoidance-marking state so a previous search
+	 * that exited early can never leave a stale "marked" flag behind.
+	 */
+	sAvoidanceMarked = false;
+	sPredictedPathMarks.clear();
 
 	if (Avoidance != AVOIDANCE_NONE) {
 		Apply_Path_Collision_Avoidance(foot);
@@ -333,24 +353,15 @@ PathStruct * AStarClass::Find_Path_Regular(Cell const & from, Cell const & to, F
 		RegularMovementCosts[start_index] = 0;
 	}
 
-	static const int _offsets[FACING_COUNT] = {
-		-MAP_CELL_W,
-		-MAP_CELL_W + 1,
-		1,
-		MAP_CELL_W + 1,
-		MAP_CELL_W,
-		MAP_CELL_W - 1,
-		-1,
-		-MAP_CELL_W - 1
-	};
+	static const int _offsets[FACING_COUNT] = {-MAP_CELL_W, -MAP_CELL_W + 1, 1, MAP_CELL_W + 1, MAP_CELL_W, MAP_CELL_W - 1, -1, -MAP_CELL_W - 1};
 
 	bool is_train = false;
 	if (foot->TClass->IsTrain) {
 		is_train = true;
-		for (face = FACING_FIRST; face <= FACING_COUNT; face++) {
+		for (face = FACING_FIRST; face < FACING_COUNT; face++) {
 			int facing_diff = foot->PrimaryFacing.Current().As_Dir8() - face;
 			int abs_diff = abs(facing_diff);
-			if (abs_diff > FACING_E && abs_diff < FACING_W && face != FACING_COUNT) {
+			if (abs_diff > FACING_E && abs_diff < FACING_W) {
 				CellClass * neighbor = from_pptr[_offsets[face]];
 				int neighbor_index = neighbor->CellID.X + MapCellStride * neighbor->CellID.Y;
 				if (CurrentCellHeight > neighbor->Height + 1) {
@@ -370,152 +381,167 @@ PathStruct * AStarClass::Find_Path_Regular(Cell const & from, Cell const & to, F
 		max_loops = (USHRT_MAX - 8);
 	}
 
-	while (working_node && tries < max_loops) {
-		CellClass ** working_from = working_node->Node->CellSlot;
-		if (working_from == to_pptr && working_node->Node->CellHeight == DestCellHeight) {
-			break;
-		}
-		Cell & from_id = working_from[0]->CellID;
-		std::optional<RegularOpenNode> temp_node;
-		int from_index = from_id.X + MapCellStride * from_id.Y;
+	/*
+	 * The search loop used to be exited via a `goto breakout` when the
+	 * destination was reached through a cell that refused entry. Wrapping
+	 * the loop in a lambda lets that become a plain `return;` from the
+	 * lambda, without a state flag and without duplicating the post-loop
+	 * failure handling.
+	 */
+	auto run_search = [&]() {
+		while (working_node && tries < max_loops) {
+			CellClass ** working_from = working_node->Node->CellSlot;
+			if (working_from == to_pptr && working_node->Node->CellHeight == DestCellHeight) {
+				break;
+			}
+			Cell & from_id = working_from[0]->CellID;
+			std::optional<RegularOpenNode> temp_node;
+			int from_index = from_id.X + MapCellStride * from_id.Y;
 
-		for (face = FACING_FIRST; face <= FACING_COUNT; face++) {
+			for (face = FACING_FIRST; face <= FACING_COUNT; face++) {
 
-			CellClass ** neighbor_slot;
-			if (face == TUNNEL) {
-				int tube = (*working_from)->Tube;
-				if (tube != -1) {
+				CellClass ** neighbor_slot;
+				if (face == TUNNEL) {
+					int tube = (*working_from)->Tube;
+					if (tube == -1) {
+						continue;
+					}
 					Cell exit_cell = Tubes[tube]->Exit;
 					neighbor_slot = &Map.Array[MAP_CELL_W * exit_cell.Y + exit_cell.X];
 				} else {
-					static CellClass * NoneCell = NULL;
-					neighbor_slot = &NoneCell;
+					neighbor_slot = &working_from[_offsets[face]];
 				}
-			} else {
-				neighbor_slot = &working_from[_offsets[face]];
-			}
 
-			CellClass * neighbor_cell = *neighbor_slot;
-			CellClass ** working_to = neighbor_slot;
+				CellClass * neighbor_cell = *neighbor_slot;
+				CellClass ** working_to = neighbor_slot;
 
-			if (neighbor_cell == NULL) {
-				continue;
-			}
-
-			Cell & neighbor_id = neighbor_cell->CellID;
-			int node_index;
-			if (face != TUNNEL) {
-				node_index = from_index + AStarFacingToOffset[face];
-			} else {
-				node_index = neighbor_cell->CellID.X + MapCellStride * neighbor_cell->CellID.Y;
-			}
-
-			bool base_level = !neighbor_cell->IsUnderBridge || abs(CurrentCellHeight - neighbor_cell->Height) <= 1;
-			short subzone_id = 0;
-			if (with_hs) {
-				int zone_index = Map.Get_Cell_Zone_Index(neighbor_id);
-				CellSubzoneStruct * subzones = Map.CellSubzones;
-				subzone_id = subzones[zone_index].SubzoneID[SUBZONE_FINE];
-				if (fine_final_ids[subzone_id] != UniqueID && base_level && !neighbor_cell->AdjacentObjectCount) {
-					continue;
-				}
-			}
-
-			if (base_level && Is_Visited(0, true, node_index) && (working_node->MovementCost + 1.009) > RegularMovementCosts[node_index]) {
-				continue;
-			}
-
-			if (!base_level && Is_Visited(0, false, node_index) && (working_node->MovementCost + 1.009) > RegularBridgeMovementCosts[node_index]) {
-				continue;
-			}
-			MoveType move = foot->Can_Enter_Cell(neighbor_cell, face, CurrentCellHeight, *working_from, UseLocomotorEnterCheck);
-			if (is_train && move < MOVE_NO) {
-				move = MOVE_OK;
-			}
-
-			float movement_cost;
-			if (face != TUNNEL) {
-				movement_cost = Get_Movement_Cost(working_from, working_to, base_level == 0, move, foot) * MovementCostMultiplier + _facing_costs[face];
-			} else {
-				CellClass & from_cell = *working_from[0];
-				CellClass & to_cell = *neighbor_cell;
-				int dx = ((int)from_cell.CellID.X - (int)to_cell.CellID.X);
-				int dy = ((int)from_cell.CellID.Y - (int)to_cell.CellID.Y);
-				movement_cost = std::max(abs(dy), abs(dx));
-			}
-
-			if (move < MOVE_NO) {
-				if (Is_Visited(0, base_level, node_index)) {
+				if (neighbor_cell == NULL) {
 					continue;
 				}
 
-				/*
-				 * The pool is handed out and never released within a pass, and nothing else
-				 * bounds how many cells a pass may reach. Passing the cell over costs the
-				 * search a route. Writing past the pool would land on the count of what it
-				 * holds.
-				 */
-				if (RegularNodes->ActiveCount >= ARRAY_SIZE(RegularNodes->Nodes)) {
-					continue;
-				}
-
-				/*
-				 * The destination is tested before a node is expanded, so a node at the
-				 * limit can still finish a path; it just cannot extend one.
-				 */
-				if (working_node->PathLength >= PATH_LENGTH_MAX) {
-					continue;
-				}
-
-				RegularOpenNode new_node = Create_Node(working_node, working_to, to, movement_cost);
-				if (!temp_node) {
-					temp_node = new_node;
+				Cell & neighbor_id = neighbor_cell->CellID;
+				int node_index;
+				if (face != TUNNEL) {
+					node_index = from_index + AStarFacingToOffset[face];
 				} else {
-					if (new_node.Score < temp_node->Score) {
-						RegularQueue->Insert(*temp_node);
-						temp_node = new_node;
-					} else {
-						RegularQueue->Insert(new_node);
+					node_index = neighbor_cell->CellID.X + MapCellStride * neighbor_cell->CellID.Y;
+				}
+
+				bool base_level = !neighbor_cell->IsUnderBridge || abs(CurrentCellHeight - neighbor_cell->Height) <= 1;
+				short subzone_id = 0;
+				if (with_hs) {
+					int zone_index = Map.Get_Cell_Zone_Index(neighbor_id);
+					CellSubzoneStruct * subzones = Map.CellSubzones;
+					subzone_id = subzones[zone_index].SubzoneID[SUBZONE_FINE];
+					if (fine_final_ids[subzone_id] != UniqueID && base_level && !neighbor_cell->AdjacentObjectCount) {
+						continue;
 					}
 				}
 
-				if (base_level) {
-					RegularVisited[node_index] = UniqueID;
-					RegularMovementCosts[node_index] = new_node.MovementCost;
+				/*
+				 * Single visited lookup per neighbor. If the cell is already
+				 * visited and the new cost is not better, skip before the
+				 * expensive Can_Enter_Cell call. The old code called
+				 * Is_Visited twice for base-level cells and still paid for
+				 * Can_Enter_Cell on the second check.
+				 */
+				bool visited = Is_Visited(0, base_level, node_index);
+				if (visited) {
+					float existing = base_level ? RegularMovementCosts[node_index] : RegularBridgeMovementCosts[node_index];
+					if ((working_node->MovementCost + 1.009) > existing) {
+						continue;
+					}
+				}
+
+				MoveType move = foot->Can_Enter_Cell(neighbor_cell, face, CurrentCellHeight, *working_from, UseLocomotorEnterCheck);
+				if (is_train && move < MOVE_NO) {
+					move = MOVE_OK;
+				}
+
+				float movement_cost;
+				if (face != TUNNEL) {
+					movement_cost = Get_Movement_Cost(working_from, working_to, base_level == 0, move, foot) * MovementCostMultiplier + _facing_costs[face];
 				} else {
-					RegularBridgeVisited[node_index] = UniqueID;
-					RegularBridgeMovementCosts[node_index] = new_node.MovementCost;
+					CellClass & from_cell = *working_from[0];
+					CellClass & to_cell = *neighbor_cell;
+					int dx = ((int)from_cell.CellID.X - (int)to_cell.CellID.X);
+					int dy = ((int)from_cell.CellID.Y - (int)to_cell.CellID.Y);
+					movement_cost = std::max(abs(dy), abs(dx));
 				}
-				if (with_hs && subzone_id == HierSubzonePath[SUBZONE_FINE][HierNodeIndex + 1]) {
-					HierNodeIndex++;
-					HierLastNodeCell = neighbor_cell->CellID;
-				}
-			} else if (working_to == to_pptr && !is_passive) {
-				if (abs(CurrentCellHeight - DestCellHeight) <= 1) {
-					goto breakout;
+
+				if (move < MOVE_NO) {
+					if (visited) {
+						continue;
+					}
+
+					/*
+					 * The pool is handed out and never released within a pass, and nothing else
+					 * bounds how many cells a pass may reach. Passing the cell over costs the
+					 * search a route. Writing past the pool would land on the count of what it
+					 * holds.
+					 */
+					if (RegularNodes->ActiveCount >= ARRAY_SIZE(RegularNodes->Nodes)) {
+						continue;
+					}
+
+					/*
+					 * The destination is tested before a node is expanded, so a node at the
+					 * limit can still finish a path; it just cannot extend one.
+					 */
+					if (working_node->PathLength >= PATH_LENGTH_MAX) {
+						continue;
+					}
+
+					RegularOpenNode new_node = Create_Node(working_node, working_to, to, movement_cost);
+					if (!temp_node) {
+						temp_node = new_node;
+					} else {
+						if (new_node.Score < temp_node->Score) {
+							RegularQueue->Insert(*temp_node);
+							temp_node = new_node;
+						} else {
+							RegularQueue->Insert(new_node);
+						}
+					}
+
+					if (base_level) {
+						RegularVisited[node_index] = UniqueID;
+						RegularMovementCosts[node_index] = new_node.MovementCost;
+					} else {
+						RegularBridgeVisited[node_index] = UniqueID;
+						RegularBridgeMovementCosts[node_index] = new_node.MovementCost;
+					}
+					if (with_hs && subzone_id == HierSubzonePath[SUBZONE_FINE][HierNodeIndex + 1]) {
+						HierNodeIndex++;
+						HierLastNodeCell = neighbor_cell->CellID;
+					}
+				} else if (working_to == to_pptr && !is_passive) {
+					if (abs(CurrentCellHeight - DestCellHeight) <= 1) {
+						return;
+					}
 				}
 			}
-		}
 
-		if (temp_node) {
-			working_node = RegularQueue->Replace_Root(*temp_node);
-		} else {
-			working_node = RegularQueue->Extract_Min();
-		}
+			if (temp_node) {
+				working_node = RegularQueue->Replace_Root(*temp_node);
+			} else {
+				working_node = RegularQueue->Extract_Min();
+			}
 
-		if (working_node) {
-			CurrentCellHeight = working_node->Node->CellHeight;
+			if (working_node) {
+				CurrentCellHeight = working_node->Node->CellHeight;
+			}
+			tries++;
 		}
-		tries++;
-	}
+	};
 
-breakout:
+	run_search();
 
 	if (tries == 10000 || !working_node || tries == max_loops || working_node->PathLength < 2) {
 		if (Avoidance != AVOIDANCE_NONE) {
 			Apply_Path_Collision_Avoidance(foot);
 		}
-		return(NULL);
+		return (NULL);
 	}
 
 	PathStruct * final_path = Build_Final_Path(*working_node, moves);
@@ -530,7 +556,7 @@ breakout:
 	if (Avoidance != AVOIDANCE_NONE) {
 		Apply_Path_Collision_Avoidance(foot);
 	}
-	return(final_path);
+	return (final_path);
 }
 
 
@@ -583,8 +609,17 @@ AStarClass::RegularOpenNode AStarClass::Create_Node(std::optional<RegularOpenNod
 	int dx = abs(cell_id.X - to.X);
 	int dy = abs(cell_id.Y - to.Y);
 
-	open_node.Score = open_node.MovementCost + std::sqrt(dx * dx + dy * dy);
-	return(open_node);
+	/*
+	 * Float sqrt: the compiler emits a single sqrtss on x86 instead of the
+	 * double-precision sqrtsd plus conversion. The heuristic is already
+	 * effectively inadmissible because the facing penalties make diagonal
+	 * steps cost ~1.005 rather than sqrt(2), so this does not change which
+	 * paths are found in practice.
+	 */
+	float dx_f = static_cast<float>(dx);
+	float dy_f = static_cast<float>(dy);
+	open_node.Score = open_node.MovementCost + std::sqrt(dx_f * dx_f + dy_f * dy_f);
+	return (open_node);
 }
 
 
@@ -601,6 +636,9 @@ void AStarClass::Clear(void)
 	RegularQueue->Clear();
 
 	HierQueue->Clear();
+
+	sAvoidanceMarked = false;
+	sPredictedPathMarks.clear();
 
 	UniqueID++;
 
@@ -644,14 +682,14 @@ bool AStarClass::Is_Visited(int, bool base_level, int index)
 {
 	if (base_level) {
 		if (RegularVisited[index] == UniqueID) {
-			return(true);
+			return (true);
 		}
-		return(false);
+		return (false);
 	}
 	if (RegularBridgeVisited[index] == UniqueID) {
-		return(true);
+		return (true);
 	}
-	return(false);
+	return (false);
 }
 
 
@@ -674,7 +712,7 @@ AStarClass::AStarClass(void) :
 	IsHSEnabled(true),
 	Avoidance(AVOIDANCE_NONE),
 	HierNodeIndex(-1),
-	HierLastNodeCell(0,0)
+	HierLastNodeCell(0, 0)
 {
 	RegularQueue = new PriorityQueueClass<RegularOpenNode>(65536);
 	HierQueue = new PriorityQueueClass<AStarHierarchicalNode>(10000);
@@ -713,42 +751,41 @@ AStarClass::~AStarClass(void)
 	RegularNodes = NULL;
 
 	if (RegularVisited != NULL) {
-		delete [] RegularVisited;
+		delete[] RegularVisited;
 		RegularVisited = NULL;
 	}
 
 	if (RegularBridgeVisited != NULL) {
-		delete [] RegularBridgeVisited;
+		delete[] RegularBridgeVisited;
 		RegularBridgeVisited = NULL;
 	}
 
 	if (RegularMovementCosts != NULL) {
-		delete [] RegularMovementCosts;
+		delete[] RegularMovementCosts;
 		RegularMovementCosts = NULL;
 	}
 
 	if (RegularBridgeMovementCosts != NULL) {
-		delete [] RegularBridgeMovementCosts;
+		delete[] RegularBridgeMovementCosts;
 		RegularBridgeMovementCosts = NULL;
 	}
 
 	for (int i = 0; i < 3; i++) {
 		if (HierOnPath[i]) {
-			delete [] HierOnPath[i];
+			delete[] HierOnPath[i];
 			HierOnPath[i] = NULL;
 		}
 
 		if (HierOpened[i]) {
-			delete [] HierOpened[i];
+			delete[] HierOpened[i];
 			HierOpened[i] = NULL;
 		}
 
 		if (HierCosts[i]) {
-			delete [] HierCosts[i];
+			delete[] HierCosts[i];
 			HierCosts[i] = NULL;
 		}
 	}
-
 }
 
 
@@ -759,16 +796,12 @@ AStarClass::~AStarClass(void)
 /// are not neighbors, FACING_COUNT is returned.</returns>
 FacingType Facing_Between(Cell const & cell1, Cell const & cell2)
 {
-	static FacingType _table[3][3] = {
-		{ FACING_SE, FACING_S, FACING_SW },
-		{ FACING_E, FACING_NONE, FACING_W },
-		{ FACING_NE, FACING_N, FACING_NW }
-	};
+	static FacingType _table[3][3] = {{FACING_SE, FACING_S, FACING_SW}, {FACING_E, FACING_NONE, FACING_W}, {FACING_NE, FACING_N, FACING_NW}};
 
 	if (abs(cell2.Y - cell1.Y) <= 1 && abs(cell2.X - cell1.X) <= 1) {
-		return(_table[cell2.Y - cell1.Y + 1][cell2.X - cell1.X + 1]);
+		return (_table[cell2.Y - cell1.Y + 1][cell2.X - cell1.X + 1]);
 	}
-	return(FACING_COUNT);
+	return (FACING_COUNT);
 }
 
 
@@ -786,13 +819,13 @@ PathStruct * AStarClass::Build_Final_Path(RegularOpenNode const & final_node, Fa
 {
 	static PathStruct path; // Main path control.
 
-	path.Cost			= int(final_node.Score);
-	path.Length 		= final_node.PathLength;
-	path.Overlap		= 0;
-	path.LastOverlap.X	= 0;
-	path.LastOverlap.Y	= 0;
-	path.Command 		= moves;
-	path.Height			= CellHeights;
+	path.Cost = int(final_node.Score);
+	path.Length = final_node.PathLength;
+	path.Overlap = 0;
+	path.LastOverlap.X = 0;
+	path.LastOverlap.Y = 0;
+	path.Command = moves;
+	path.Height = CellHeights;
 
 	RegularNode * current = final_node.Node;
 	RegularNode * parent = current->Parent;
@@ -813,7 +846,7 @@ PathStruct * AStarClass::Build_Final_Path(RegularOpenNode const & final_node, Fa
 	if (path.Cost == 0) {
 		path.Cost = 1;
 	}
-	return(&path);
+	return (&path);
 }
 
 
@@ -828,19 +861,19 @@ PathStruct * AStarClass::Build_Final_Path(RegularOpenNode const & final_node, Fa
 void AStarClass::Update_Map_Dimensions(Rect const & dimensions)
 {
 	if (RegularVisited != NULL) {
-		delete [] RegularVisited;
+		delete[] RegularVisited;
 		RegularVisited = NULL;
 	}
 	if (RegularBridgeVisited != NULL) {
-		delete [] RegularBridgeVisited;
+		delete[] RegularBridgeVisited;
 		RegularBridgeVisited = NULL;
 	}
 	if (RegularMovementCosts != NULL) {
-		delete [] RegularMovementCosts;
+		delete[] RegularMovementCosts;
 		RegularMovementCosts = NULL;
 	}
 	if (RegularBridgeMovementCosts != NULL) {
-		delete [] RegularBridgeMovementCosts;
+		delete[] RegularBridgeMovementCosts;
 		RegularBridgeMovementCosts = NULL;
 	}
 
@@ -856,100 +889,124 @@ void AStarClass::Update_Map_Dimensions(Rect const & dimensions)
 	RegularMovementCosts = new float[count]();
 	RegularBridgeMovementCosts = new float[count]();
 
-	AStarFacingToOffset[FACING_N]	= -MapCellStride;
-	AStarFacingToOffset[FACING_NE]	= 1 - MapCellStride;
-	AStarFacingToOffset[FACING_E]	= +1;
-	AStarFacingToOffset[FACING_SE]	= MapCellStride + 1;
-	AStarFacingToOffset[FACING_S]	= +MapCellStride;
-	AStarFacingToOffset[FACING_SW]	= MapCellStride - 1;
-	AStarFacingToOffset[FACING_W]	= -1;
-	AStarFacingToOffset[FACING_NW]	= -1 - MapCellStride;
+	/*
+	 * LineCells is cleared and refilled on every hierarchical search; the
+	 * Bresenham line can be at most Width + Height + 1 cells long. Reserving
+	 * once removes repeated reallocations.
+	 */
+	LineCells.reserve(dimensions.Width + dimensions.Height + 1);
+
+	AStarFacingToOffset[FACING_N] = -MapCellStride;
+	AStarFacingToOffset[FACING_NE] = 1 - MapCellStride;
+	AStarFacingToOffset[FACING_E] = +1;
+	AStarFacingToOffset[FACING_SE] = MapCellStride + 1;
+	AStarFacingToOffset[FACING_S] = +MapCellStride;
+	AStarFacingToOffset[FACING_SW] = MapCellStride - 1;
+	AStarFacingToOffset[FACING_W] = -1;
+	AStarFacingToOffset[FACING_NW] = -1 - MapCellStride;
 }
 
 
 /// <summary>
-/// Toggles the predicted path marks used for collision avoidance.
+/// Marks or clears the predicted path cells used for collision avoidance.
 /// This routine flags the cells that objects in the way are themselves about to walk
-/// through, so the search prices those cells up and steers around them. Find_Path_Regular
-/// calls it once before searching and once afterwards, the second call taking down the
-/// marks the first put up.
+/// through, so the search prices those cells up and steers around them. The first call
+/// is the marking pass; the second call is the unmarking pass. Every cell the marking
+/// pass flips to true is recorded, and the unmarking pass clears exactly those, so a
+/// cell claimed by two blockers is only counted once and no stale flags are left behind.
 /// </summary>
 /// <param name="foot">The object about to be pathed.</param>
-/// <remarks>Every call flips the marks, so calls must come in pairs or the map is left
-/// with stale predicted path flags on it.</remarks>
 void AStarClass::Apply_Path_Collision_Avoidance(FootClass * foot)
 {
-	if (IsAvoidPathCollision) {
-		Cell current_cell = foot->Get_Cell();
-		CellClass * current_cell_ptr = &Map[current_cell];
-		CellClass * next_cell_ptr = &Map[::Adjacent_Cell(current_cell, foot->PrimaryFacing.Current().As_Dir8())];
+	if (!IsAvoidPathCollision) {
+		return;
+	}
 
-		FootClass * blocker;
-		bool on_bridge;
-		if (next_cell_ptr->IsUnderBridge && (abs(current_cell_ptr->Height - next_cell_ptr->Height) > 3 || foot->IsOnBridge)) {
-			blocker = (FootClass *)next_cell_ptr->Cell_Bridge_Occupier();
-			on_bridge = true;
-		} else {
-			blocker = (FootClass *)next_cell_ptr->Cell_Occupier();
-			on_bridge = false;
+	/*
+	 * Unmarking pass. The marking pass recorded exactly the cells it flipped,
+	 * so this clears precisely those and nothing else. This is what makes the
+	 * pair of calls safe for overlapping blocker paths.
+	 */
+	if (sAvoidanceMarked) {
+		for (Cell const & c : sPredictedPathMarks) {
+			Map[c].IsPredictedPath = false;
 		}
-		if (blocker == NULL) {
-			blocker = Find_Moving_Blocker(next_cell_ptr->CellID, next_cell_ptr->Height + (on_bridge ? BRIDGE_CELL_HEIGHT : 0));
-		}
+		sPredictedPathMarks.clear();
+		sAvoidanceMarked = false;
+		return;
+	}
 
-		bool marked_path = false;
-		const TechnoTypeClass * foot_type = foot->TClass;
+	Cell current_cell = foot->Get_Cell();
+	CellClass * current_cell_ptr = &Map[current_cell];
+	CellClass * next_cell_ptr = &Map[::Adjacent_Cell(current_cell, foot->PrimaryFacing.Current().As_Dir8())];
 
-		while (blocker != NULL) {
-			if (blocker->RTTI == RTTI_UNIT || blocker->RTTI == RTTI_INFANTRY) {
+	FootClass * blocker;
+	bool on_bridge;
+	if (next_cell_ptr->IsUnderBridge && (abs(current_cell_ptr->Height - next_cell_ptr->Height) > 3 || foot->IsOnBridge)) {
+		blocker = (FootClass *)next_cell_ptr->Cell_Bridge_Occupier();
+		on_bridge = true;
+	} else {
+		blocker = (FootClass *)next_cell_ptr->Cell_Occupier();
+		on_bridge = false;
+	}
+	if (blocker == NULL) {
+		blocker = Find_Moving_Blocker(next_cell_ptr->CellID, next_cell_ptr->Height + (on_bridge ? BRIDGE_CELL_HEIGHT : 0));
+	}
 
-				int index = 0;
-				Cell blocker_cell = blocker->LastPathingCell;
-				const TechnoTypeClass * blocker_type = blocker->TClass;
+	bool marked_path = false;
+	const TechnoTypeClass * foot_type = foot->TClass;
 
-				if (Avoidance == AVOIDANCE_HARD || (foot_type != blocker_type && foot_type->MaxSpeed > blocker_type->MaxSpeed && Map.In_Local_Radar(blocker_cell, true))) {
-					if (blocker->RTTI == RTTI_UNIT) {
-						if (blocker->Path[0] == FACING_NONE || blocker->Path[1] == FACING_NONE) {
-							blocker = (FootClass *)blocker->Next;
-							continue;
-						}
-					} else {
-						if (blocker->Path[0] == FACING_NONE || blocker->Path[1] == FACING_NONE || blocker->Path[2] == FACING_NONE) {
-							blocker = (FootClass *)blocker->Next;
-							continue;
-						}
+	while (blocker != NULL) {
+		if (blocker->RTTI == RTTI_UNIT || blocker->RTTI == RTTI_INFANTRY) {
+
+			int index = 0;
+			Cell blocker_cell = blocker->LastPathingCell;
+			const TechnoTypeClass * blocker_type = blocker->TClass;
+
+			if (Avoidance == AVOIDANCE_HARD || (foot_type != blocker_type && foot_type->MaxSpeed > blocker_type->MaxSpeed && Map.In_Local_Radar(blocker_cell, true))) {
+				if (blocker->RTTI == RTTI_UNIT) {
+					if (blocker->Path[0] == FACING_NONE || blocker->Path[1] == FACING_NONE) {
+						blocker = (FootClass *)blocker->Next;
+						continue;
 					}
 				} else {
-					blocker = (FootClass *)blocker->Next;
-					continue;
+					if (blocker->Path[0] == FACING_NONE || blocker->Path[1] == FACING_NONE || blocker->Path[2] == FACING_NONE) {
+						blocker = (FootClass *)blocker->Next;
+						continue;
+					}
 				}
-
-				marked_path = true;
-				while (index < ARRAY_SIZE(blocker->Path) && blocker->Path[index] != FACING_NONE) {
-					blocker_cell = Next_Cell(blocker_cell, blocker->Path[index]);
-					Map[blocker_cell].IsPredictedPath = !Map[blocker_cell].IsPredictedPath;
-					index++;
-				}
+			} else {
+				blocker = (FootClass *)blocker->Next;
+				continue;
 			}
-			blocker = (FootClass *)blocker->Next;
-		}
 
-		if (!marked_path && Avoidance == AVOIDANCE_SOFT) {
-			Avoidance = AVOIDANCE_NONE;
-			return;
-		}
-
-		for (int x = -2; x < 3; x++) {
-			for (int y = -2; y < 3; y++) {
-				CellClass * cellptr = &Map[next_cell_ptr->Fetch_CellID() + Cell(x, y)];
-				if (cellptr->Flag.Composite && cellptr->Fetch_CellID() != current_cell) {
-					cellptr->IsPredictedPath = !cellptr->IsPredictedPath;
-				}
+			marked_path = true;
+			while (index < ARRAY_SIZE(blocker->Path) && blocker->Path[index] != FACING_NONE) {
+				blocker_cell = Next_Cell(blocker_cell, blocker->Path[index]);
+				Mark_Predicted_Path(blocker_cell);
+				index++;
 			}
 		}
-
-		next_cell_ptr->IsPredictedPath = !next_cell_ptr->IsPredictedPath;
+		blocker = (FootClass *)blocker->Next;
 	}
+
+	if (!marked_path && Avoidance == AVOIDANCE_SOFT) {
+		Avoidance = AVOIDANCE_NONE;
+		return;
+	}
+
+	sAvoidanceMarked = true;
+
+	for (int x = -2; x < 3; x++) {
+		for (int y = -2; y < 3; y++) {
+			CellClass * cellptr = &Map[next_cell_ptr->Fetch_CellID() + Cell(x, y)];
+			if (cellptr->Flag.Composite && cellptr->Fetch_CellID() != current_cell) {
+				Mark_Predicted_Path(cellptr->Fetch_CellID());
+			}
+		}
+	}
+
+	Mark_Predicted_Path(next_cell_ptr->Fetch_CellID());
 }
 
 
@@ -969,19 +1026,19 @@ FootClass * AStarClass::Find_Moving_Blocker(Cell const & cell, int cell_height)
 	coord.Z = cell_height * LEVEL_LEPTON_H;
 	for (int y = -2; y < 3; y++) {
 		for (int x = -2; x < 3; x++) {
-			CellClass & neighbor = Map[Cell(x,y) + cell];
+			CellClass & neighbor = Map[Cell(x, y) + cell];
 			FootClass * occupier = (FootClass *)neighbor.Cell_Occupier(neighbor.IsUnderBridge && abs(neighbor.Height - cell_height) > 2);
 			while (occupier != NULL) {
 				if (occupier->Is_Foot()) {
 					if (occupier->Locomotion->Is_Moving_Here(coord)) {
-						return(occupier);
+						return (occupier);
 					}
 				}
 				occupier = (FootClass *)occupier->Next;
 			}
 		}
 	}
-	return(NULL);
+	return (NULL);
 }
 
 
@@ -993,7 +1050,7 @@ FootClass * AStarClass::Find_Moving_Blocker(Cell const & cell, int cell_height)
 /// <returns>Returns with the index of the cell within the playfield array.</returns>
 int Map_Cell_Index(Cell const & cell)
 {
-	return(((cell.X - cell.Y + Map.PlayRect.Width - 1) >> 1) + Map.PlayRect.Width * (cell.X - Map.PlayRect.Width + cell.Y - 1));
+	return (((cell.X - cell.Y + Map.PlayRect.Width - 1) >> 1) + Map.PlayRect.Width * (cell.X - Map.PlayRect.Width + cell.Y - 1));
 }
 
 
@@ -1003,7 +1060,7 @@ int Map_Cell_Index(Cell const & cell)
 /// <returns>Returns with the number of cell slots the playfield index covers.</returns>
 int Map_Cell_Count(void)
 {
-	return((2 * Map.PlayRect.Width) * (Map.PlayRect.Height + 4));
+	return ((2 * Map.PlayRect.Width) * (Map.PlayRect.Height + 4));
 }
 
 
@@ -1064,7 +1121,7 @@ void AStarClass::Cut_Corners(PathStruct * path, FootClass * foot)
 			if (move_dir == leg1_dir) {
 				leg1_len++;
 
-			/*
+				/*
 			 * If this is a perpendicular turn, begin evaluating a diagonal shortcut.
 			 */
 			} else if ((turn == FACING_90 || turn == FACING_270) && leg1_dir != FACING_NONE && leg1_dir != TUNNEL && move_dir != TUNNEL) {
@@ -1073,7 +1130,7 @@ void AStarClass::Cut_Corners(PathStruct * path, FootClass * foot)
 				leg2_len = 1;
 				leg2_start = leg1_start + leg1_len;
 
-			/*
+				/*
 			 * Otherwise this turn cannot be optimized; advance the segment
 			 * start and begin tracking a new straight run.
 			 */
@@ -1091,14 +1148,14 @@ void AStarClass::Cut_Corners(PathStruct * path, FootClass * foot)
 
 			cursor_cell = Next_Cell(cursor_cell, move_dir);
 
-		/*
+			/*
 		 * Fixup evaluation state - continue measuring the candidate
 		 * segment while direction remains constant.
 		 */
 		} else if (moves[leg2_len + leg2_start] == leg2_dir) {
 			leg2_len++;
 
-		/*
+			/*
 		 * Candidate segment ended; attempt diagonal shortcut splice.
 		 * If successful, restart scanning from the modified position.
 		 */
@@ -1146,14 +1203,13 @@ int AStarClass::Try_Diagonal_Shortcut(FootClass * foot, FacingType * moves, unsi
 	FacingType second_leg_direction = moves[first_leg_length];
 	FacingType diagonal_direction = FacingType((first_leg_direction + second_leg_direction) >> 1);
 
-	if (diagonal_direction + FACING_45 != second_leg_direction
-	&& diagonal_direction + FACING_45 != first_leg_direction) {
+	if (diagonal_direction + FACING_45 != second_leg_direction && diagonal_direction + FACING_45 != first_leg_direction) {
 		diagonal_direction = FACING_N;
 	}
 
 	if (first_leg_direction == TUNNEL || second_leg_direction == TUNNEL) {
-		cell = Follow_Path2(cell, first_leg_length + second_leg_length, moves);
-		return(first_leg_length + second_leg_length);
+		cell = Follow_Path(cell, first_leg_length + second_leg_length, moves);
+		return (first_leg_length + second_leg_length);
 	}
 
 	Cell diagonal_start_cell = cell;
@@ -1175,19 +1231,14 @@ int AStarClass::Try_Diagonal_Shortcut(FootClass * foot, FacingType * moves, unsi
 		CellClass * scan_cell_ptr = &Map[scan_cell];
 
 		while (!is_blocked && moves_remaining > 0) {
-			is_blocked = foot->Can_Enter_Cell(scan_cell_ptr, diagonal_direction, scan_height) != MOVE_OK
-			|| scan_cell_ptr->IsPredictedPath
-			|| Map.Cell_Threat(diagonal_start_cell, *house) * threat_avoidance >= 1.0;
+			is_blocked = foot->Can_Enter_Cell(scan_cell_ptr, diagonal_direction, scan_height) != MOVE_OK || scan_cell_ptr->IsPredictedPath || Map.Cell_Threat(diagonal_start_cell, *house) * threat_avoidance >= 1.0;
 
 			moves_remaining--;
 
 			scan_cell = Adjacent_Cell(scan_cell, diagonal_direction);
 			scan_cell_ptr = &Map[scan_cell];
 
-			scan_height = (scan_height - scan_cell_ptr->Height == BRIDGE_CELL_HEIGHT && scan_cell_ptr->IsUnderBridge)
-			? scan_cell_ptr->Height + BRIDGE_CELL_HEIGHT
-			: scan_cell_ptr->Height;
-
+			scan_height = (scan_height - scan_cell_ptr->Height == BRIDGE_CELL_HEIGHT && scan_cell_ptr->IsUnderBridge) ? scan_cell_ptr->Height + BRIDGE_CELL_HEIGHT : scan_cell_ptr->Height;
 		}
 
 		if (!is_blocked) {
@@ -1197,15 +1248,15 @@ int AStarClass::Try_Diagonal_Shortcut(FootClass * foot, FacingType * moves, unsi
 			}
 
 			cell = Follow_Path(cell, first_leg_length - second_leg_length, moves);
-			return(first_leg_length - second_leg_length);
+			return (first_leg_length - second_leg_length);
 		}
 
 		diagonal_start_cell = Adjacent_Cell(diagonal_start_cell, first_leg_direction);
 		second_leg_length--;
 	}
 
-	cell = Follow_Path2(cell, first_leg_length, moves);
-	return(first_leg_length);
+	cell = Follow_Path(cell, first_leg_length, moves);
+	return (first_leg_length);
 }
 
 
@@ -1384,12 +1435,14 @@ void AStarClass::Splice_Path(FacingType * moves, int start_index, int end_index,
 {
 	int max_radius = 0;
 
-	Cell displacement;
-	displacement.X = 0;
-	displacement.Y = 0;
+	/*
+	 * The old code kept a second cursor (`base`) that tracked the same
+	 * backward walk as `displacement`; base was always cell + displacement.
+	 * Deriving the result from cell + displacement lets us drop that cursor.
+	 */
+	Cell displacement(0, 0);
 
 	int cur_index = start_index;
-	Cell base = cell;
 	bool found = false;
 
 	while (cur_index >= end_index) {
@@ -1398,14 +1451,13 @@ void AStarClass::Splice_Path(FacingType * moves, int start_index, int end_index,
 		} else {
 			FacingType back = Facing_Sub(moves[cur_index], 4);
 			displacement = ::Adjacent_Cell(displacement, back);
-			base = ::Adjacent_Cell(base, back);
 			int abs_y = abs(displacement.Y);
 			int abs_x = abs(displacement.X);
 			int radius = std::max(abs_x, abs_y);
 			if (radius > max_radius) {
 				if (found) {
 					splice_index = cur_index + 1;
-					cell = ::Adjacent_Cell(base, Facing_Sub(back, 4)); /// reverse, then reverse again: recovers the base from before this backward step
+					cell = ::Adjacent_Cell(cell + displacement, Facing_Sub(back, 4));
 					return;
 				}
 				max_radius = radius;
@@ -1417,7 +1469,7 @@ void AStarClass::Splice_Path(FacingType * moves, int start_index, int end_index,
 	}
 
 	splice_index = end_index;
-	cell = base;
+	cell = cell + displacement;
 	return;
 }
 
@@ -1552,11 +1604,11 @@ bool AStarClass::Plot_Straight_Line(FacingType * moves, int move_count, Cell con
 			for (i = 0; i < move_count - first_dist - second_dist; i++) {
 				moves[first_dist + second_dist + i] = EMPTY;
 			}
-			return(true);
+			return (true);
 		}
 		tries++;
 	}
-	return(false);
+	return (false);
 }
 
 
@@ -1629,9 +1681,9 @@ bool AStarClass::Find_Path_Hierarchical(Cell const & from, Cell const & to, MZon
 		}
 	}
 
-	int *pass_table = (int *)MZonePassability[mzone];
+	int * pass_table = (int *)MZonePassability[mzone];
 
-	double threat_avoidance = foot != NULL ? foot->Threat_Avoidance_Value() : threat_avoidance = 0.0;
+	double threat_avoidance = foot != NULL ? foot->Threat_Avoidance_Value() : 0.0;
 
 	{
 		LineCells.clear();
@@ -1771,7 +1823,7 @@ bool AStarClass::Find_Path_Hierarchical(Cell const & from, Cell const & to, MZon
 			}
 
 			if (!best_node) {
-				return(false);
+				return (false);
 			}
 
 			/*
@@ -1781,7 +1833,7 @@ bool AStarClass::Find_Path_Hierarchical(Cell const & from, Cell const & to, MZon
 			 * lists for the coarser block sizes behind this one.
 			 */
 			if (best_node->Depth + 1 > ARRAY_SIZE(HierSubzonePath[subzone_level])) {
-				return(false);
+				return (false);
 			}
 
 			int trace = best_node->PoolIndex;
@@ -1803,7 +1855,7 @@ bool AStarClass::Find_Path_Hierarchical(Cell const & from, Cell const & to, MZon
 			HierSubzonePath[subzone_level][0] = HierNodePool[tail_node].SubzoneID;
 		}
 	}
-	return(true);
+	return (true);
 }
 
 
@@ -1839,7 +1891,7 @@ PathStruct * AStarClass::Find_Path(Cell const & from, Cell const & to, FootClass
 	CellClass * to_ptr = &Map[to];
 
 	int from_zone = Map.Get_Cell_Zone(from, mzone != MZONE_NONE ? mzone : foot->TClass->MZone, foot->IsOnBridge);
-	int to_zone = Map.Get_Cell_Zone(to,  mzone != MZONE_NONE ? mzone : foot->TClass->MZone, Map[to].IsUnderBridge);
+	int to_zone = Map.Get_Cell_Zone(to, mzone != MZONE_NONE ? mzone : foot->TClass->MZone, Map[to].IsUnderBridge);
 
 	Cell hs_from = Map.Get_Bridge_Zone_Connection_Cell(from_ptr, foot->IsOnBridge);
 	Cell hs_to = Map.Get_Bridge_Zone_Connection_Cell(to_ptr, to_ptr->IsUnderBridge);
@@ -1869,7 +1921,7 @@ PathStruct * AStarClass::Find_Path(Cell const & from, Cell const & to, FootClass
 	if (from_zone != to_zone) {
 		if (with_hs) {
 			/// Hierarchical search requires the from and to zones to match
-			return(NULL);
+			return (NULL);
 		}
 	}
 
@@ -1929,10 +1981,9 @@ PathStruct * AStarClass::Find_Path(Cell const & from, Cell const & to, FootClass
 				break;
 			}
 		}
-
 	}
 
-	return(path);
+	return (path);
 }
 
 
@@ -1978,7 +2029,7 @@ bool AStarClass::Subzone_Edge_Banned(int subzone1, int subzone2, int subzone_lev
 	if (subzone2 < subzone1) {
 		std::swap(subzone1, subzone2);
 	}
-	return(HierBannedEdges[subzone_level].contains(std::pair<int, int>(subzone1, subzone2)));
+	return (HierBannedEdges[subzone_level].contains(std::pair<int, int>(subzone1, subzone2)));
 }
 
 
@@ -2096,7 +2147,7 @@ int AStarClass::Test_Cell_Walk(Cell const & from, Cell const & to, FootClass con
 		}
 	}
 
-		auto compute_walk_distance = [&](int node_count, int p0, int p1, int p_penult, int p_last) -> int {
+	auto compute_walk_distance = [&](int node_count, int p0, int p1, int p_penult, int p_last) -> int {
 		int radius = std::max(abs(from.X - to.X), abs(from.Y - to.Y)); // The Chebyshev distance between the cells
 		int distance = 2 * node_count - 2;							   /// Number of edges between these nodes
 
@@ -2151,18 +2202,17 @@ int AStarClass::Test_Cell_Walk(Cell const & from, Cell const & to, FootClass con
 	};
 
 	if (Find_Path_Hierarchical(hs_from, hs_to, mzone, foot)) {
-			int const nc = HierSubzonePathCount[SUBZONE_FINE];
-			return (compute_walk_distance(nc, (nc >= 1) ?
-				HierSubzonePath[SUBZONE_FINE][0] : 0, (nc >= 2) ?
-				HierSubzonePath[SUBZONE_FINE][1] : 0, (nc >= 2) ?
-				HierSubzonePath[SUBZONE_FINE][nc - 2] : 0, (nc >= 1) ?
-				HierSubzonePath[SUBZONE_FINE][nc - 1] : 0));
+		int const nc = HierSubzonePathCount[SUBZONE_FINE];
+		return (compute_walk_distance(nc, (nc >= 1) ? HierSubzonePath[SUBZONE_FINE][0] : 0, (nc >= 2) ? HierSubzonePath[SUBZONE_FINE][1] : 0, (nc >= 2) ? HierSubzonePath[SUBZONE_FINE][nc - 2] : 0, (nc >= 1) ? HierSubzonePath[SUBZONE_FINE][nc - 1] : 0));
 	}
 
-	return(INT_MAX);
+	return (INT_MAX);
 }
 
-/// in Find_Path_Hierarchical (AStarClass::LineCells) is collapsed into the unique chain of
+
+/// <summary>
+/// Attempts to collapse the Bresenham line into a straight subzone chain.
+/// The cell-by-cell line already computed in Find_Path_Hierarchical (AStarClass::LineCells) is collapsed into the unique chain of
 /// subzones it crosses at this level. If every consecutive pair in that chain is directly
 /// connected and passable, the chain *is* the corridor for this level and the full
 /// Dijkstra-style subzone search below can be skipped outright. If the chain breaks
@@ -2231,11 +2281,13 @@ bool AStarClass::Find_Rectilinear_Path(int subzone_level, MZoneType mzone)
 		}
 	}
 
+	if (straight_count > ARRAY_SIZE(HierSubzonePath[subzone_level])) {
+		return (false);
+	}
+
 	HierSubzonePathCount[subzone_level] = (int)straight_count;
 
-	for (size_t i = 0; i < straight_count; i++) {
-		HierSubzonePath[subzone_level][i] = straight_subzones[i];
-	}
+	std::copy(straight_subzones.begin(), straight_subzones.end(), HierSubzonePath[subzone_level]);
 
 	int * final_ids = HierOnPath[subzone_level];
 	for (unsigned short id : straight_subzones) {
