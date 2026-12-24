@@ -154,6 +154,9 @@ class AbstractClass : public IPersistent
 
 		virtual Coord As_Coord(void) const;
 
+		AbstractClass & operator=(const AbstractClass & that) = delete;
+		AbstractClass & operator=(AbstractClass & that) = delete;
+
 		/*
 		**	AI.
 		*/
