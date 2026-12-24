@@ -1606,6 +1606,18 @@ void AStarClass::Reset(void)
 /// <returns>bool; Was a corridor found at every level?</returns>
 bool AStarClass::Find_Path_Hierarchical(Cell const & from, Cell const & to, MZoneType mzone, FootClass const * foot)
 {
+	/*
+	**	Robustness guard: a start or destination outside the zone grid cannot be pathed (it
+	**	would index CellZones and the search arrays out of range). Such requests used to crash,
+	**	so failing them leaves every valid game unchanged.
+	*/
+	{
+		int stride = Map.PlayRect.Width + Map.PlayRect.Height + 1;
+		if (foot == NULL || from.X < 0 || from.Y < 0 || from.X >= stride || from.Y >= stride || to.X < 0 || to.Y < 0 || to.X >= stride || to.Y >= stride) {
+			return (NULL);
+		}
+	}
+
 	int *pass_table = (int *)MZonePassability[mzone];
 
 	double threat_avoidance = foot != NULL ? foot->Threat_Avoidance_Value() : threat_avoidance = 0.0;
@@ -2025,10 +2037,9 @@ int AStarClass::Test_Cell_Walk(Cell const & from, Cell const & to, FootClass con
 		}
 	}
 
-	if (Find_Path_Hierarchical(hs_from, hs_to, mzone, foot)) {
-		int radius = std::max(abs(from.X - to.X), abs(from.Y - to.Y));	// The Chebyshev distance between the cells
-		int node_count = HierSubzonePathCount[SUBZONE_FINE];		/// Number of nodes in the finest level path graph
-		int distance = 2 * node_count - 2;							/// Number of edges between these nodes
+		auto compute_walk_distance = [&](int node_count, int p0, int p1, int p_penult, int p_last) -> int {
+		int radius = std::max(abs(from.X - to.X), abs(from.Y - to.Y)); // The Chebyshev distance between the cells
+		int distance = 2 * node_count - 2;							   /// Number of edges between these nodes
 
 		bool add_bridge_dist = true;
 		if (to_bridge && from_bridge) {
@@ -2043,10 +2054,10 @@ int AStarClass::Test_Cell_Walk(Cell const & from, Cell const & to, FootClass con
 			if (to_bridge) {
 				Cell bridge_end = CELL_NONE;
 				if (node_count >= 4) {
-					bridge_end = Map.Find_Bridge_End_Cell_For_Subzone(to, SUBZONE_FINE, HierSubzonePath[SUBZONE_FINE][node_count - 2]);
+					bridge_end = Map.Find_Bridge_End_Cell_For_Subzone(to, SUBZONE_FINE, p_penult);
 				}
 				if (node_count < 4 || bridge_end == CELL_NONE) {
-					bridge_end = Map.Find_Bridge_End_Cell_For_Subzone(to, SUBZONE_FINE, HierSubzonePath[SUBZONE_FINE][node_count - 1]);
+					bridge_end = Map.Find_Bridge_End_Cell_For_Subzone(to, SUBZONE_FINE, p_last);
 				}
 				if (bridge_end == CELL_NONE) {
 					bridge_end = hs_to;
@@ -2059,10 +2070,10 @@ int AStarClass::Test_Cell_Walk(Cell const & from, Cell const & to, FootClass con
 			if (from_bridge) {
 				Cell bridge_end = CELL_NONE;
 				if (node_count >= 4) {
-					bridge_end = Map.Find_Bridge_End_Cell_For_Subzone(from, 0, HierSubzonePath[SUBZONE_FINE][1]);
+					bridge_end = Map.Find_Bridge_End_Cell_For_Subzone(from, 0, p1);
 				}
 				if (node_count < 4 || bridge_end == CELL_NONE) {
-					bridge_end = Map.Find_Bridge_End_Cell_For_Subzone(from, 0, HierSubzonePath[SUBZONE_FINE][0]);
+					bridge_end = Map.Find_Bridge_End_Cell_For_Subzone(from, 0, p0);
 				}
 				if (bridge_end == CELL_NONE) {
 					bridge_end = hs_from;
@@ -2073,11 +2084,21 @@ int AStarClass::Test_Cell_Walk(Cell const & from, Cell const & to, FootClass con
 			}
 
 			if (distance > radius) {
-				return(distance);
+				return (distance);
 			}
 		}
 
-		return(radius);
+		return (radius);
+	};
+
+	if (Find_Path_Hierarchical(hs_from, hs_to, mzone, foot)) {
+			int const nc = HierSubzonePathCount[SUBZONE_FINE];
+			return (compute_walk_distance(nc, (nc >= 1) ?
+				HierSubzonePath[SUBZONE_FINE][0] : 0, (nc >= 2) ?
+				HierSubzonePath[SUBZONE_FINE][1] : 0, (nc >= 2) ?
+				HierSubzonePath[SUBZONE_FINE][nc - 2] : 0, (nc >= 1) ?
+				HierSubzonePath[SUBZONE_FINE][nc - 1] : 0));
 	}
+
 	return(INT_MAX);
 }
