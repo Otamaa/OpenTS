@@ -52,6 +52,8 @@ ArmorTypeClass::ArmorTypeClass(char const * ininame) :
 {
 	Create_ID();
 	ArmorLookup.emplace(ininame, ArmorTypes.Count());
+	//todo : Ares tags are quite different for these
+	// need compatibility layer
 	ArmorTagsLookup.emplace_back(
 		std::move(std::string("ForceFire.") + ininame),
 		std::move(std::string("Retaliate.") + ininame),
