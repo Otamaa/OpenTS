@@ -323,7 +323,7 @@ void LogicClass::AI(void)
 
 	if (TheaterClass::As_Reference(Scen->Theater).IsIceGrowth && Rule->IceGrowthRate != 0 && Scen->IceGrowthTimer == 0) {
 		Scen->IceGrowthTimer = TICKS_PER_MINUTE * Rule->IceGrowthRate;
-		Map.DirtyIceCells.Clear();
+		Map.DirtyIceCells.clear();
 		if (Map.Ice_Growth_AI()) {
 			Map.Recalc_Ice_Cells();
 		}

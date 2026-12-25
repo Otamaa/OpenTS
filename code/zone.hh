@@ -106,7 +106,9 @@ struct ZoneConnectionClass
 {
 	public:
 		ZoneConnectionClass(void) : From(0,0), To(0,0), IsPassable(false), Type(-1) {}
-		ZoneConnectionClass(ZoneConnectionClass &that) : From(that.From), To(that.To), IsPassable(that.IsPassable), Type(that.Type) {}
+		ZoneConnectionClass(Cell from, Cell to, bool isPassable, int type) : From(from), To(to), IsPassable(isPassable), Type(type) {}
+
+		~ZoneConnectionClass() = default;
 
 		bool operator==(const ZoneConnectionClass & that) const { return(From == that.From && To == that.To); }
 		bool operator!=(const ZoneConnectionClass & that) const { return(From != that.From || To != that.To); }
@@ -171,6 +173,7 @@ struct CellZoneStruct
 	int ZoneID;
 
 	CellZoneStruct(void) : Passability(PASSABLE_OUTSIDE), Height(0), Padding(0), ZoneID(0) {}
+	~CellZoneStruct() = default;
 };
 
 
@@ -208,7 +211,8 @@ struct CellSubzoneStruct
 struct SubzoneConnectionStruct
 {
 	SubzoneConnectionStruct(void) : SubzoneID(0), IsCrossBlock(false) {}
-	SubzoneConnectionStruct(SubzoneConnectionStruct const &that) : SubzoneID(that.SubzoneID), IsCrossBlock(that.IsCrossBlock) {}
+	SubzoneConnectionStruct(int subzoneID, bool isCrossBlock) : SubzoneID(subzoneID), IsCrossBlock(isCrossBlock) {}
+	~SubzoneConnectionStruct() = default;
 
 	bool operator==(const SubzoneConnectionStruct & that) const { return(SubzoneID == that.SubzoneID); }
 	bool operator!=(const SubzoneConnectionStruct & that) const { return(SubzoneID != that.SubzoneID); }
@@ -234,11 +238,13 @@ struct SubzoneTrackingStruct
 {
 	SubzoneTrackingStruct(void)
 	{
-		Connections.Clear();
+		Connections.clear();
 		ParentSubzoneID = 0;
 		Passability = PASSABLE_LAND;
 		ThreatRegion = 0;
 	}
+
+	~SubzoneTrackingStruct() = default;
 
 	bool operator==(const SubzoneTrackingStruct & that) const { return(ParentSubzoneID == that.ParentSubzoneID && Passability == that.Passability); }
 	bool operator!=(const SubzoneTrackingStruct & that) const { return(ParentSubzoneID != that.ParentSubzoneID || Passability != that.Passability); }
@@ -247,7 +253,7 @@ struct SubzoneTrackingStruct
 	 * These are the subzones adjacent to this one at its own level of coarseness. Every
 	 * link appears in both lists, so the graph the hierarchical search walks is undirected.
 	 */
-	DynamicVectorClass<SubzoneConnectionStruct> Connections;
+	std::vector<SubzoneConnectionStruct> Connections;
 
 	/*
 	 * This is the subzone at the next coarser level that contains this one, or 0 at the

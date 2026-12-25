@@ -2387,7 +2387,7 @@ void UnitClass::Per_Cell_Process(PCPType why)
 
 		bool broke_ice = false;
 		if (TheaterClass::As_Reference(Scen->Theater).IsIceGrowth) {
-			Map.DirtyIceCells.Clear();
+			Map.DirtyIceCells.clear();
 			CellClass * cellptr = &Map[(Coord const &)PositionCoord];
 			// A ship leaves ice alone unless its type is an icebreaker.
 			bool const ship = Is_Water_Only_Zone(Class->MZone);

@@ -598,7 +598,7 @@ void Explosion_Damage(Coord const & coord, int strength, TechnoClass * source, W
 	}
 
 	if ((warhead->IsWallDestroyer || warhead->IsFire) && !(Map[coord].IsUnderBridge && coord.Z >= BRIDGE_LEPTON_HEIGHT + Map.Get_Height_GL(coord))) {
-		Map.DirtyIceCells.Clear();
+		Map.DirtyIceCells.clear();
 		if (Map.Crack_Ice(cellptr, NULL)) {
 			Map.Recalc_Ice_Cells();
 		}

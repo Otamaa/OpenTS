@@ -505,7 +505,7 @@ void MapClass::One_Time(void)
 
 	int i;
 	for (i = 0; i < ARRAY_SIZE(SubzoneTracking); i++) {
-		SubzoneTracking[i].Clear();
+		SubzoneTracking[i].clear();
 	}
 
 	for (i = 0; i < MZONE_COUNT; i++) {
@@ -972,7 +972,7 @@ void MapClass::Fresh_Map(void)
 
 	for (i = 0; i < SUBZONE_COUNT; i++) {
 		int v = (1 << (i + 1));
-		SubzoneTracking[i].Set_Growth_Step((4 * PlayRect.Width * PlayRect.Height) / (v * v));
+		SubzoneTracking[i].reserve((4 * PlayRect.Width * PlayRect.Height) / (v * v));
 	}
 
 	Overpass();
@@ -2816,11 +2816,10 @@ int MapClass::Zone_Reset(void)
 
 	ZoneCount = zone;
 
-	for (i = ZoneConnections.Count() - 1; i >= 0; i--) {
-		ZoneConnectionClass * connection = &ZoneConnections[i];
-		if (connection->IsPassable) {
-			int from_zone = Get_Cell_Zone_ID(connection->From);
-			int to_zone = Get_Cell_Zone_ID(connection->To);
+	for (auto & connection : ZoneConnections | std::views::reverse) {
+		if (connection.IsPassable) {
+			int from_zone = Get_Cell_Zone_ID(connection.From);
+			int to_zone = Get_Cell_Zone_ID(connection.To);
 			if (to_zone != from_zone) {
 				if (to_zone < from_zone) {
 					std::swap(to_zone, from_zone);
@@ -3342,7 +3341,7 @@ void MapClass::Compute_Zone_Connections(void)
 		 4,  4, 4,  2,  2, 2, 2, 2
 	};
 
-	ZoneConnections.Clear();
+	ZoneConnections.clear();
 	Reset_Iterator();
 	CellClass * cptr = Iterate();
 
@@ -3361,12 +3360,7 @@ void MapClass::Compute_Zone_Connections(void)
 					Cell cell = cptr->Get_Tunnel()->Exit;
 					if (Map_Cell_Index(cptr->CellID) < Map_Cell_Index(cell)) {
 						Cell exit = cptr->Get_Tunnel()->Exit;
-						ZoneConnectionClass con;
-						con.From = cptr->CellID;
-						con.To = exit;
-						con.IsPassable = true;
-						con.Type = 1;
-						ZoneConnections.Add(con);
+						ZoneConnections.emplace_back(cptr->CellID, exit , true , 1);
 					}
 				}
 			}
@@ -3425,12 +3419,14 @@ void MapClass::Compute_Zone_Connections(void)
 					/*
 					 * Record the bridge span as a zone connection.
 					 */
-					ZoneConnectionClass con;
-					con.From = cptr->CellID;
-					con.To = bptr->Adjacent_Cell(Facing_Sub((unsigned char)facing, FACING_180)).CellID;
-					con.IsPassable = passable;
-					con.Type = 0;
-					ZoneConnections.Add(con);
+
+					ZoneConnections.emplace_back(cptr->CellID,
+						bptr->Adjacent_Cell(Facing_Sub((unsigned char)facing,
+						FACING_180)).CellID,
+						passable,
+						0
+					);
+
 					break;
 				}
 			}
@@ -3451,22 +3447,26 @@ void MapClass::Compute_Zone_Connections(void)
 /// <returns>The matching connection index, or -1 if none found.</returns>
 int MapClass::Zone_Connection_Index(Cell const & cell, int maxdist, int index)
 {
-	for (int i = index; i < ZoneConnections.Count(); i++) {
-		ZoneConnectionClass * con = &ZoneConnections[i];
-		if (con->Type == 0) {
-			Cell f = con->From;
-			Cell t = con->To;
-			if ((f.X - t.X) == 0) {
-				if (cell.Y >= f.Y && cell.Y <= t.Y && abs(cell.X - f.X) <= maxdist) {
-					return(i);
-				}
+	if (index <= (int)ZoneConnections.size()) {
+		auto view = std::span(ZoneConnections).subspan(index);
+
+		auto it = std::ranges::find_if(view, [&](ZoneConnectionClass const & con) {
+			if (con.Type != 0) return false;
+
+			Cell f = con.From;
+			Cell t = con.To;
+			if (f.X == t.X) {
+				return cell.Y >= f.Y && cell.Y <= t.Y && std::abs(cell.X - f.X) <= maxdist;
 			} else {
-				if (cell.X <= t.X && cell.X >= f.X && abs(cell.Y - f.Y) <= maxdist) {
-					return(i);
-				}
+				return cell.X >= f.X && cell.X <= t.X && std::abs(cell.Y - f.Y) <= maxdist;
 			}
+		});
+
+		if (it != view.end()) {
+			return index + static_cast<size_t>(std::distance(view.begin(), it));
 		}
 	}
+
 	return(-1);
 }
 
@@ -6332,14 +6332,15 @@ bool MapClass::Damage_High_Bridge(Cell const & cell)
 void MapClass::Detach(AbstractClass const * target, bool all)
 {
 	if (target->RTTI == RTTI_TAG) {
-		for (int index = 0; index < TaggedCells.Count(); index++) {
-			CellClass *cellptr = &(*this)[TaggedCells[index]];
-			if (cellptr != NULL && cellptr->Tag == (TagClass *)target) {
-				cellptr->Attach_Tag(NULL);
-				TaggedCells.Delete(cellptr->CellID);
-				index--;
+		std::erase_if(TaggedCells, [this, target](auto const & cell_id) {
+			CellClass * cellptr = &(*this)[cell_id];
+			if (cellptr != nullptr && cellptr->Tag == (TagClass *)target) {
+				cellptr->Attach_Tag(nullptr);
+				return true;
 			}
-		}
+			return false;
+		});
+
 		BlubCell.Detach(target);
 	}
 
@@ -6862,8 +6863,9 @@ void MapClass::Smoothen_Ice(Cell const & cell, bool smooth_shore)
 		IsometricTileType ice3_end = IsometricTileType(IsometricTileTypeClass::Ice3Set + ICE_COUNT);
 
 		IsometricTileType tile = Map[cell].ITType;
-		DirtyIceCells.Delete(cell);
-		DirtyIceCells.Add(cell);
+
+		std::erase(DirtyIceCells, cell);
+		DirtyIceCells.push_back(cell);
 
 		if (tile == ice1 || tile == ice2 || tile == ice3) {
 			for (FacingType dir = FACING_FIRST; dir < FACING_COUNT; dir = FacingType(dir + FACING_90)) {
@@ -6988,8 +6990,8 @@ void MapClass::Smoothen_Full_Ice(Cell const & cell, bool not_cracked)
 			dirty.Y -= TacticalRect.Y;
 			TacticalMap->Register_Dirty_Area(dirty);
 
-			DirtyIceCells.Delete(cell);
-			DirtyIceCells.Add(cell);
+			std::erase(DirtyIceCells, cell);
+			DirtyIceCells.push_back(cell);
 		}
 	}
 }
@@ -7109,8 +7111,8 @@ void MapClass::Smoothen_Ice_Shore(Cell const & cell)
 			dirty.Y -= TacticalRect.Y;
 			TacticalMap->Register_Dirty_Area(dirty);
 
-			DirtyIceCells.Delete(cell);
-			DirtyIceCells.Add(cell);
+			std::erase(DirtyIceCells, cell);
+			DirtyIceCells.push_back(cell);
 
 		} else {
 			if (oldtile == newtile + IsometricTileTypeClass::IceShoreSet) {
@@ -7127,8 +7129,8 @@ void MapClass::Smoothen_Ice_Shore(Cell const & cell)
 			dirty.Y -= TacticalRect.Y;
 			TacticalMap->Register_Dirty_Area(dirty);
 
-			DirtyIceCells.Delete(cell);
-			DirtyIceCells.Add(cell);
+			std::erase(DirtyIceCells, cell);
+			DirtyIceCells.push_back(cell);
 		}
 	}
 }
@@ -7259,8 +7261,8 @@ void MapClass::Smoothen_Ice_Edge(Cell const & cell)
 			dirty.Y -= TacticalRect.Y;
 			TacticalMap->Register_Dirty_Area(dirty);
 
-			DirtyIceCells.Delete(cell);
-			DirtyIceCells.Add(cell);
+			std::erase(DirtyIceCells, cell);
+			DirtyIceCells.push_back(cell);
 
 		} else {
 			if (oldtile != newtile + ice1_edge - 1 && oldtile != newtile + ice2_edge - 1) {
@@ -7275,8 +7277,8 @@ void MapClass::Smoothen_Ice_Edge(Cell const & cell)
 				dirty.Y -= TacticalRect.Y;
 				TacticalMap->Register_Dirty_Area(dirty);
 
-				DirtyIceCells.Delete(cell);
-				DirtyIceCells.Add(cell);
+				std::erase(DirtyIceCells, cell);
+				DirtyIceCells.push_back(cell);
 
 				Smoothen_Full_Ice(cell + Cell(0, -1), false);
 				Smoothen_Full_Ice(cell + Cell(0, 1), false);
@@ -7316,10 +7318,7 @@ bool MapClass::Crack_Ice(CellClass * cellptr, FootClass * object)
 					Smoothen_Ice(cellptr->Fetch_CellID(), false);
 					cellptr->Recalc_Attributes();
 
-					CrackedIceStruct cracked_ice;
-					cracked_ice.CellID = cellptr->Fetch_CellID();
-					cracked_ice.SolidifyFrame = Frame + Rule->IceSolidifyDelay;
-					CrackedIce.Add(cracked_ice);
+					CrackedIce.emplace_back(cellptr->Fetch_CellID(), Frame + Rule->IceSolidifyDelay);
 
 					Rect dirty = cellptr->Cell_Render_Rect();
 					dirty.Y -= TacticalRect.Y;
@@ -7544,56 +7543,80 @@ bool MapClass::Ice_Growth_AI(void)
 void MapClass::Ice_Solidification_AI(void)
 {
 	if (!TheaterClass::As_Reference(Scen->Theater).IsIceGrowth) {
-		CrackedIce.Clear();
+		CrackedIce.clear();
 		return;
 	}
 
-	if (CrackedIce.Count() && Scen->IsIceGrowth) {
-		IsometricTileType ice1 = IsometricTileTypeClass::Ice1Set;
-		IsometricTileType ice2 = IsometricTileTypeClass::Ice2Set;
-		IsometricTileType ice3 = IsometricTileTypeClass::Ice3Set;
+	if (!Scen->IsIceGrowth || CrackedIce.empty()) {
+		return;
+	}
 
-		IsometricTileType ice1_cracked = IsometricTileType(IsometricTileTypeClass::Ice1Set + ICE_CRACKED);
-		IsometricTileType ice2_cracked = IsometricTileType(IsometricTileTypeClass::Ice2Set + ICE_CRACKED);
-		IsometricTileType ice3_cracked = IsometricTileType(IsometricTileTypeClass::Ice3Set + ICE_CRACKED);
+	IsometricTileType ice1 = IsometricTileTypeClass::Ice1Set;
+	IsometricTileType ice2 = IsometricTileTypeClass::Ice2Set;
+	IsometricTileType ice3 = IsometricTileTypeClass::Ice3Set;
 
-		for (int i = CrackedIce.Count() - 1; i >= 0; i--) {
-			Cell cracked_cell = CrackedIce[i].CellID;
-			int solidify_frame = CrackedIce[i].SolidifyFrame;
-			CellClass * cellptr = &Map[cracked_cell];
+	IsometricTileType ice1_cracked = IsometricTileType(ice1 + ICE_CRACKED);
+	IsometricTileType ice2_cracked = IsometricTileType(ice2 + ICE_CRACKED);
+	IsometricTileType ice3_cracked = IsometricTileType(ice3 + ICE_CRACKED);
 
-			if (solidify_frame < Frame) {
-				if (cellptr->ITType > ice1 && cellptr->ITType < ice1 + ICE_EDGE || cellptr->ITType > ice2 && cellptr->ITType < ice2 + ICE_EDGE || cellptr->ITType > ice3 && cellptr->ITType < ice3 + ICE_EDGE) {
-					Map[cracked_cell].ITType = Pick_Ice_Tile_Set();
-					for (int facing = FACING_FIRST; facing < FACING_COUNT; facing += FACING_90) {
-						CellClass * adjacent = &Map[cracked_cell].Adjacent_Cell(FacingType(facing));
-						if (adjacent->ITType == ice1_cracked || adjacent->ITType == ice2_cracked || adjacent->ITType == ice3_cracked) {
-							adjacent->ITType = Pick_Ice_Tile_Set();
-						}
-					}
+	const auto IsCrackedIce = [&](IsometricTileType type) {
+		return type == ice1_cracked || type == ice2_cracked || type == ice3_cracked;
+	};
 
-					Smoothen_Ice(cracked_cell, false);
+	const auto IsIceEdge = [&](IsometricTileType type) {
+		return (type > ice1 && type < ice1 + ICE_EDGE) || (type > ice2 && type < ice2 + ICE_EDGE) || (type > ice3 && type < ice3 + ICE_EDGE);
+	};
 
-					Rect dirty = Map[cracked_cell].Cell_Render_Rect();
-					dirty.Y -= TacticalRect.Y;
-					TacticalMap->Register_Dirty_Area(dirty);
+	const auto RegisterDirtyCell = [this](CellClass & cell) {
+		auto dirty = cell.Cell_Render_Rect();
+		dirty.Y -= TacticalRect.Y;
+		TacticalMap->Register_Dirty_Area(dirty);
+	};
 
-					Map[cracked_cell].Recalc_Attributes();
+	for (int i = (int)CrackedIce.size(); i-- > 0;) {
+		const auto & entry = CrackedIce[i];
 
-					for (int ffacing = FACING_FIRST; ffacing < FACING_COUNT; ffacing += FACING_90) {
-						CellClass * adjacent = &Map[cracked_cell].Adjacent_Cell(FacingType(ffacing));
-						Smoothen_Ice(adjacent->Fetch_CellID(), false);
-						if (adjacent->ITType == ice1 || adjacent->ITType == ice2 || adjacent->ITType == ice3) {
-							dirty = adjacent->Cell_Render_Rect();
-							dirty.Y -= TacticalRect.Y;
-							TacticalMap->Register_Dirty_Area(dirty);
-						}
-					}
+		if (entry.SolidifyFrame >= Frame) {
+			continue;
+		}
 
-					CrackedIce.Delete_Index(i);
-				}
+		const Cell cracked_cell = entry.CellID;
+		auto * cellptr = &Map[cracked_cell];
+
+		if (!IsIceEdge(cellptr->ITType)) {
+			continue;
+		}
+
+		cellptr->ITType = Pick_Ice_Tile_Set();
+
+		// Replace adjacent cracked ice.
+		for (int facing = FACING_FIRST; facing < FACING_COUNT; facing += FACING_90) {
+			auto * adjacent = &cellptr->Adjacent_Cell(FacingType(facing));
+
+			if (IsCrackedIce(adjacent->ITType)) {
+				adjacent->ITType = Pick_Ice_Tile_Set();
 			}
 		}
+
+		// Smoothen the solidified cell.
+		Smoothen_Ice(cracked_cell, false);
+
+		RegisterDirtyCell(*cellptr);
+
+		cellptr->Recalc_Attributes();
+
+		// Smoothen adjacent cells and register their dirty areas.
+		for (int facing = FACING_FIRST; facing < FACING_COUNT; facing += FACING_90) {
+			auto * adjacent = &cellptr->Adjacent_Cell(FacingType(facing));
+
+			Smoothen_Ice(adjacent->Fetch_CellID(), false);
+
+			if (adjacent->ITType == ice1 || adjacent->ITType == ice2 || adjacent->ITType == ice3) {
+				RegisterDirtyCell(*adjacent);
+			}
+		}
+
+		CrackedIce.erase(CrackedIce.begin() + i);
 	}
 }
 
@@ -9668,7 +9691,7 @@ void MapClass::Shutdown(void)
 	ZoneAdjacency.clear();
 
 	for (index = 0; index < SUBZONE_COUNT; index++) {
-		SubzoneTracking[index].Clear();
+		SubzoneTracking[index].clear();
 		SubzoneConnectionStaging[index].clear();
 	}
 
@@ -9938,7 +9961,7 @@ void MapClass::Collapse_Cliff(CellClass * cptr)
 void MapClass::Reset_All_Subzones(void)
 {
 	for (int index = SUBZONE_COUNT-1; index >= 0; index--) {
-		SubzoneTracking[index].Clear();
+		SubzoneTracking[index].clear();
 		Reset_Subzone(index);
 	}
 	Search.Reset();
@@ -9956,7 +9979,7 @@ void MapClass::Reset_Subzone(int subzone)
 {
 	SubzoneConnectionStaging[subzone].clear();
 
-	DynamicVectorClass<SubzoneTrackingStruct> * track = &SubzoneTracking[subzone];
+	std::vector<SubzoneTrackingStruct> * track = &SubzoneTracking[subzone];
 	CellSubzoneStruct * subend = &CellSubzones[CellZoneCount];
 
 	/*
@@ -9980,7 +10003,7 @@ void MapClass::Reset_Subzone(int subzone)
 	 * represents the "impassable" placeholder and is never a real subzone.
 	 */
 	int entry_count = 1;
-	track->Add(SubzoneTrackingStruct());
+	track->emplace_back();
 	(*track)[0].ParentSubzoneID = 0;
 	(*track)[0].Passability = PASSABLE_OUTSIDE;
 
@@ -10022,12 +10045,12 @@ void MapClass::Reset_Subzone(int subzone)
 			cell.X = X;
 			int count = Subzone_Span(subptr, subzone, entry_count, bounds, cell);
 
-			track->Add(SubzoneTrackingStruct());
+			track->emplace_back();
 
 			SubzoneTrackingStruct * added = &(*track)[entry_count];
 			added->ParentSubzoneID = parent;
 			added->Passability = (PassabilityType)passability;
-			added->Connections.Set_Growth_Step(16);
+			added->Connections.reserve(16);
 			added->ThreatRegion = (short)X / REGION_WIDTH + MAP_REGION_WIDTH * ((short)Y / REGION_HEIGHT) + (MAP_REGION_WIDTH + 1);
 
 			zoneptr = &zoneptr[count];
@@ -10292,8 +10315,7 @@ int MapClass::Subzone_Span(CellSubzoneStruct * seed, int subzone_level, int subz
 /// <param name="subzone">The subzone (coarseness) level to register connections for.</param>
 void MapClass::Register_Subzone_Zone_Connections(int subzone)
 {
-	for (int i = 0; i < ZoneConnections.Count(); i++) {
-		ZoneConnectionClass & connection = ZoneConnections[i];
+	for (auto & connection : ZoneConnections) {
 		if (connection.IsPassable) {
 			Register_Zone_Connection_Entries(connection, subzone);
 		}
@@ -10383,18 +10405,11 @@ void MapClass::Register_Zone_Connection_Entries(ZoneConnectionClass & connection
 /// <param name="subzone">The subzone level whose staged links are to be written out.</param>
 void MapClass::Register_Staged_Subzone_Connections(int subzone)
 {
-	DynamicVectorClass<SubzoneTrackingStruct> & track = SubzoneTracking[subzone];
+	std::vector<SubzoneTrackingStruct> & track = SubzoneTracking[subzone];
 
 	for (auto const & [link, crossblock] : SubzoneConnectionStaging[subzone]) {
-		SubzoneConnectionStruct conn;
-		conn.SubzoneID = link.first;
-		conn.IsCrossBlock = crossblock;
-		track[link.second].Connections.Add(conn);
-
-		SubzoneConnectionStruct conn2;
-		conn2.SubzoneID = link.second;
-		conn2.IsCrossBlock = crossblock;
-		track[link.first].Connections.Add(conn2);
+		track[link.second].Connections.emplace_back(link.first, crossblock);
+		track[link.first].Connections.emplace_back(link.second, crossblock);
 	}
 }
 
@@ -10655,7 +10670,7 @@ Cell MapClass::Find_Bridge_End_Cell_For_Subzone(Cell const & cell, int subzone_l
 /// <param name="foot">The unit whose ability to enter a cell decides what counts as
 /// blocked.</param>
 /// <returns>bool; Is part of the subzone itself cut off from the starting cell?</returns>
-bool MapClass::Build_Reachable_Subzones(CellClass * cptr, int subzone_level, DynamicVectorClass<int> & connections, FootClass const * foot)
+bool MapClass::Build_Reachable_Subzones(CellClass * cptr, int subzone_level, std::vector<int> & connections, FootClass const * foot)
 {
 	/*
 	 * The flood is bounded by one coarse block, so the scratch it needs is a fixed size and
@@ -10757,7 +10772,7 @@ bool MapClass::Build_Reachable_Subzones(CellClass * cptr, int subzone_level, Dyn
 	}
 
 	SubzoneTrackingStruct & track = SubzoneTracking[subzone_level][start_subzone];
-	int last = track.Connections.Count() - 1;
+	int last = (int)track.Connections.size() - 1;
 	if (last >= 0) {
 		SubzoneConnectionStruct * conn = &track.Connections[last];
 		int remaining = last + 1;
@@ -10771,7 +10786,7 @@ bool MapClass::Build_Reachable_Subzones(CellClass * cptr, int subzone_level, Dyn
 				}
 			}
 			if (j == -1) {
-				connections.Add(sub);
+				connections.push_back(sub);
 			}
 
 			conn--;
@@ -10823,7 +10838,7 @@ void MapClass::Update_Cell_Subzones(Cell const & cell)
 
 			DynamicVectorClass<int> collected;
 
-			DynamicVectorClass<SubzoneTrackingStruct> * track = &SubzoneTracking[subzone];
+			std::vector<SubzoneTrackingStruct> * track = &SubzoneTracking[subzone];
 
 			/*
 			 * Collect the distinct subzone ids that currently occupy the window and
@@ -10854,20 +10869,18 @@ void MapClass::Update_Cell_Subzones(Cell const & cell)
 			 * delete the mirror connection entry from every neighbor it connected to,
 			 * then clear its own connection list.
 			 */
-			for (int idx = collected.Count() - 1; idx >= 0; idx--) {
-				int subid = collected[idx];
-				SubzoneTrackingStruct * entry = &SubzoneTracking[subzone][subid];
-				for (int i = entry->Connections.Count() - 1; i >= 0; i--) {
-					SubzoneTrackingStruct * neighbor = &SubzoneTracking[subzone][entry->Connections[i].SubzoneID];
-					int j;
-					for (j = neighbor->Connections.Count() - 1; j >= 0; j--) {
-						if (neighbor->Connections[j].SubzoneID == subid) {
-							neighbor->Connections.Delete_Index(j);
-							break;
-						}
+			for (int subid : collected | std::views::reverse) {
+				auto & entry = SubzoneTracking[subzone][subid];
+
+				for (auto const & conn : entry.Connections) {
+					auto & neighbor_conns = SubzoneTracking[subzone][conn.SubzoneID].Connections;
+
+					if (auto it = std::ranges::find_if(neighbor_conns, [subid](auto const & c) { return c.SubzoneID == subid; }); it != neighbor_conns.end()) {
+						neighbor_conns.erase(it);
 					}
 				}
-				entry->Connections.Clear();
+
+				entry.Connections.clear();
 			}
 
 			/*
@@ -10891,7 +10904,7 @@ void MapClass::Update_Cell_Subzones(Cell const & cell)
 							trycell.X = x;
 							Subzone_Span(subptr, subzone, entry_count, bounds, trycell);
 
-							track->Add(SubzoneTrackingStruct());
+							track->emplace_back();
 
 							SubzoneTrackingStruct * added = &(*track)[entry_count];
 							int parent = 0;
@@ -10900,7 +10913,7 @@ void MapClass::Update_Cell_Subzones(Cell const & cell)
 							}
 							added->ParentSubzoneID = parent;
 							added->Passability = (PassabilityType)passability;
-							added->Connections.Set_Growth_Step(16);
+							added->Connections.reserve(16);
 							added->ThreatRegion = (short)x / REGION_WIDTH + MAP_REGION_WIDTH * ((short)y / REGION_HEIGHT) + (MAP_REGION_WIDTH + 1);
 
 							entry_count++;
@@ -10913,8 +10926,7 @@ void MapClass::Update_Cell_Subzones(Cell const & cell)
 			/*
 			 * Re-register any zone connections whose endpoints fall inside the window.
 			 */
-			for (int connection_index = ZoneConnections.Count() - 1; connection_index >= 0; connection_index--) {
-				ZoneConnectionClass & connection = ZoneConnections[connection_index];
+			for (auto & connection : ZoneConnections | std::views::reverse) {
 				if ((connection.From.X >= bounds.X && connection.From.X < bounds.Width + bounds.X
 					&& connection.From.Y >= bounds.Y && connection.From.Y < bounds.Y + bounds.Height)
 					|| (connection.To.X >= bounds.X && connection.To.X < bounds.Width + bounds.X
@@ -10986,45 +10998,33 @@ void MapClass::Unregister_Subzone_Connection(ZoneConnectionClass * connection)
 			int sidx1 = CellSubzones[Get_Cell_Subzone_Index(from)].SubzoneID[i];
 			int sidx2 = CellSubzones[Get_Cell_Subzone_Index(to)].SubzoneID[i];
 
-			SubzoneConnectionStruct conn1;
-			conn1.SubzoneID = sidx2;
-			conn1.IsCrossBlock = false;
-			SubzoneTracking[i][sidx1].Connections.Delete(conn1);
-
-			SubzoneConnectionStruct conn2;
-			conn2.SubzoneID = sidx1;
-			conn2.IsCrossBlock = false;
-			SubzoneTracking[i][sidx2].Connections.Delete(conn2);
+			SubzoneConnectionStruct conn1(sidx2, false);
+			std::erase(SubzoneTracking[i][sidx1].Connections, conn1);
+	
+			SubzoneConnectionStruct conn2(sidx1, false);
+			std::erase(SubzoneTracking[i][sidx2].Connections, conn2);
 		}
 
 		{
 			int sidx1 = CellSubzones[Get_Cell_Subzone_Index(from_adj1)].SubzoneID[i];
 			int sidx2 = CellSubzones[Get_Cell_Subzone_Index(to_adj1)].SubzoneID[i];
 
-			SubzoneConnectionStruct conn1;
-			conn1.SubzoneID = sidx2;
-			conn1.IsCrossBlock = false;
-			SubzoneTracking[i][sidx1].Connections.Delete(conn1);
+			SubzoneConnectionStruct conn1(sidx2, false);
+			std::erase(SubzoneTracking[i][sidx1].Connections, conn1);
 
-			SubzoneConnectionStruct conn2;
-			conn2.SubzoneID = sidx1;
-			conn2.IsCrossBlock = false;
-			SubzoneTracking[i][sidx2].Connections.Delete(conn2);
+			SubzoneConnectionStruct conn2(sidx1, false);
+			std::erase(SubzoneTracking[i][sidx2].Connections,conn2);
 		}
 
 		{
 			int sidx1 = CellSubzones[from_adj2.X + from_adj2.Y * (PlayRect.Width + PlayRect.Height + 1)].SubzoneID[i];
 			int sidx2 = CellSubzones[to_adj2.X + to_adj2.Y * (PlayRect.Width + PlayRect.Height + 1)].SubzoneID[i];
 
-			SubzoneConnectionStruct conn1;
-			conn1.SubzoneID = sidx2;
-			conn1.IsCrossBlock = false;
-			SubzoneTracking[i][sidx1].Connections.Delete(conn1);
+			SubzoneConnectionStruct conn1(sidx2, false);
+			std::erase(SubzoneTracking[i][sidx1].Connections,conn1);
 
-			SubzoneConnectionStruct conn2;
-			conn2.SubzoneID = sidx1;
-			conn2.IsCrossBlock = false;
-			SubzoneTracking[i][sidx2].Connections.Delete(conn2);
+			SubzoneConnectionStruct conn2(sidx1, false);
+			std::erase(SubzoneTracking[i][sidx2].Connections,conn2);
 		}
 	}
 }
@@ -11062,45 +11062,24 @@ void MapClass::Register_Subzone_Connection(ZoneConnectionClass * connection)
 			int sidx1 = CellSubzones[Get_Cell_Subzone_Index(from)].SubzoneID[i];
 			int sidx2 = CellSubzones[Get_Cell_Subzone_Index(to)].SubzoneID[i];
 
-			SubzoneConnectionStruct conn1;
-			conn1.SubzoneID = sidx2;
-			conn1.IsCrossBlock = false;
-			SubzoneTracking[i][sidx1].Connections.Add(conn1);
-
-			SubzoneConnectionStruct conn2;
-			conn2.SubzoneID = sidx1;
-			conn2.IsCrossBlock = false;
-			SubzoneTracking[i][sidx2].Connections.Add(conn2);
+			SubzoneTracking[i][sidx1].Connections.emplace_back(sidx2 , false);
+			SubzoneTracking[i][sidx2].Connections.emplace_back(sidx1, false);
 		}
 
 		{
 			int sidx1 = CellSubzones[Get_Cell_Subzone_Index(from_adj1)].SubzoneID[i];
 			int sidx2 = CellSubzones[Get_Cell_Subzone_Index(to_adj1)].SubzoneID[i];
 
-			SubzoneConnectionStruct conn1;
-			conn1.SubzoneID = sidx2;
-			conn1.IsCrossBlock = false;
-			SubzoneTracking[i][sidx1].Connections.Add(conn1);
-
-			SubzoneConnectionStruct conn2;
-			conn2.SubzoneID = sidx1;
-			conn2.IsCrossBlock = false;
-			SubzoneTracking[i][sidx2].Connections.Add(conn2);
+			SubzoneTracking[i][sidx1].Connections.emplace_back(sidx2, false);
+			SubzoneTracking[i][sidx2].Connections.emplace_back(sidx1, false);
 		}
 
 		{
 			int sidx1 = CellSubzones[Get_Cell_Subzone_Index(from_adj2)].SubzoneID[i];
 			int sidx2 = CellSubzones[to_adj2.X + to_adj2.Y * (PlayRect.Height + PlayRect.Width + 1)].SubzoneID[i];
 
-			SubzoneConnectionStruct conn1;
-			conn1.SubzoneID = sidx2;
-			conn1.IsCrossBlock = false;
-			SubzoneTracking[i][sidx1].Connections.Add(conn1);
-
-			SubzoneConnectionStruct conn2;
-			conn2.SubzoneID = sidx1;
-			conn2.IsCrossBlock = false;
-			SubzoneTracking[i][sidx2].Connections.Add(conn2);
+			SubzoneTracking[i][sidx1].Connections.emplace_back(sidx2, false);
+			SubzoneTracking[i][sidx2].Connections.emplace_back(sidx1, false);
 		}
 	}
 }
@@ -11688,6 +11667,23 @@ void MapClass::Recalc_Cells_In_List(DynamicVectorClass<Cell> const & vec)
 	}
 }
 
+void MapClass::Recalc_Cells_In_List(std::vector<Cell> const & vec)
+{
+	for (auto & i : vec | std::views::reverse) {
+		if (In_Local_Radar(i)) {
+			CellSubzones[Get_Cell_Zone_Index(i)].SubzoneID[0] = 0;
+			CellClass * cptr = &Map[i];
+			cptr->Recalc_Attributes();
+		}
+	}
+	for (auto & a : vec | std::views::reverse) {
+		if (In_Local_Radar(a)) {
+			if (CellSubzones[Get_Cell_Zone_Index(a)].SubzoneID[0] == 0) {
+				Update_Cell_Subzones(a);
+			}
+		}
+	}
+}
 
 /// <summary>
 /// Projects a cell onto the nearest edge of the map.
@@ -11735,19 +11731,17 @@ Cell MapClass::Closest_Edge_Cell(Cell const & cell, bool inset)
 /// </summary>
 void MapClass::Set_WasUnderBridge_Flags(void)
 {
-	for (int index = ZoneConnections.Count() - 1; index >= 0; index--) {
-		ZoneConnectionClass * con = &ZoneConnections[index];
-
-		if (con->Type == 0 && !con->IsPassable) {
+	for (auto & con : ZoneConnections | std::views::reverse) {
+		if (con.Type == 0 && !con.IsPassable) {
 
 			/*
 			 * A vertical connection (the bridge runs north/south) steps along the
 			 * Y axis. The cells that are flagged run perpendicular along the X axis.
 			 */
-			if (con->From.X == con->To.X) {
-				FacingType facing = con->From.Y < con->To.Y ? FACING_S : FACING_N;
-				Cell cell = Adjacent_Cell(con->From, facing);
-				for (; cell != con->To; cell = Adjacent_Cell(cell, facing)) {
+			if (con.From.X == con.To.X) {
+				FacingType facing = con.From.Y < con.To.Y ? FACING_S : FACING_N;
+				Cell cell = Adjacent_Cell(con.From, facing);
+				for (; cell != con.To; cell = Adjacent_Cell(cell, facing)) {
 					if (!Map[cell].IsUnderBridge) {
 						for (int offset = -2; offset <= 1; offset++) {
 							CellClass & cptr = Map[cell + Cell(offset, 0)];
@@ -11762,9 +11756,9 @@ void MapClass::Set_WasUnderBridge_Flags(void)
 			 * X axis. The cells that are flagged run perpendicular along the Y axis.
 			 */
 			} else {
-				FacingType facing = con->From.X < con->To.X ? FACING_E : FACING_W;
-				Cell cell = Adjacent_Cell(con->From, facing);
-				for (; cell != con->To; cell = Adjacent_Cell(cell, facing)) {
+				FacingType facing = con.From.X < con.To.X ? FACING_E : FACING_W;
+				Cell cell = Adjacent_Cell(con.From, facing);
+				for (; cell != con.To; cell = Adjacent_Cell(cell, facing)) {
 					if (!Map[cell].IsUnderBridge) {
 						for (int offset = -2; offset <= 1; offset++) {
 							CellClass & cptr = Map[cell + Cell(0, offset)];
@@ -11883,12 +11877,12 @@ Cell MapClass::Closest_Passable_Cell(Cell const & tarcell, Cell const & objcell)
 /// </summary>
 void MapClass::Recalc_Ice_Cells(void)
 {
-	for (int i = DirtyIceCells.Count() - 1; i >= 0; i--) {
-		Map[DirtyIceCells[i]].Recalc_Attributes();
+	for (auto & dirt : DirtyIceCells | std::views::reverse) {
+		Map[dirt].Recalc_Attributes();
 	}
 	Zone_Reset();
 	Recalc_Cells_In_List(DirtyIceCells);
-	DirtyIceCells.Clear();
+	DirtyIceCells.clear();
 }
 
 
@@ -11903,7 +11897,7 @@ void MapClass::Recalc_Ice_Cells(void)
 bool MapClass::Damage_Bridge(Cell const & cell)
 {
 	bool result = false;
-	PendingBridgeCells.Clear();
+	PendingBridgeCells.clear();
 	CellClass *cptr = &Map[cell];
 
 	if (cptr->Overlay >= OVERLAY_LOWBRIDGE_01 && cptr->Overlay <= OVERLAY_LOWBRIDGE_26) {
@@ -11946,11 +11940,11 @@ bool MapClass::Damage_Bridge(Cell const & cell)
 		}
 	}
 
-	for (int i = 0; i < PendingBridgeCells.Count(); i++) {
-		Map[PendingBridgeCells[i]].On_Bridge_Collapse();
+	for (auto & bridgeCells : PendingBridgeCells){
+		Map[bridgeCells].On_Bridge_Collapse();
 	}
 
-	PendingBridgeCells.Clear();
+	PendingBridgeCells.clear();
 	return(result);
 }
 

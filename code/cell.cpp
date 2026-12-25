@@ -1455,7 +1455,7 @@ void CellClass::Destroy_Bridge(void)
 			occupier = next;
 		}
 
-		Map.PendingBridgeCells.Add(CellID);
+		Map.PendingBridgeCells.push_back(CellID);
 
 		if (Rule->BridgeExplosions.Count() > 0 && Random_Double(0.0, 1.0) < 0.95) {
 			Coord coord = CellID;
@@ -5286,7 +5286,7 @@ void CellClass::Detach(AbstractClass const * target)
 			Tag->AttachCount--;
 		}
 		Tag = NULL;
-		Map.TaggedCells.Delete(CellID);
+		std::erase(Map.TaggedCells, CellID);
 	}
 	if (BridgeDeckCell == target) {
 		BridgeDeckCell = NULL;
@@ -5328,7 +5328,7 @@ void CellClass::Attach_Tag(TagClass *tag)
 
 	Tag = tag;
 	if (Tag != NULL) {
-		Map.TaggedCells.Add(CellID);
+		Map.TaggedCells.push_back(CellID);
 		Tag->AttachCount++;
 	}
 }

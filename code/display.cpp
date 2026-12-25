@@ -3132,7 +3132,7 @@ bool DisplayClass::Read_INI(CCINIClass const & ini)
 			if (tt) {
 				tt->Set_Position(cell);
 				(*this)[cell].Attach_Tag(tt);
-				TaggedCells.Add(cell);
+				TaggedCells.push_back(cell);
 			}
 		}
 	}

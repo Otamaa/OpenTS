@@ -1116,7 +1116,7 @@ void Clear_Scenario(void)
 
 	Map.Free_Cells();
 
-	Map.ZoneConnections.Clear();
+	Map.ZoneConnections.clear();
 
 	TagClass::Delete_All();
 

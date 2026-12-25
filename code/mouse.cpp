@@ -421,7 +421,7 @@ bool MouseClass::Load(SaveStreamClass & stream)
 		ZoneAdjacency.clear();
 
 		for (i = 0; i < SUBZONE_COUNT; i++) {
-			SubzoneTracking[i].Clear();
+			SubzoneTracking[i].clear();
 			SubzoneTrackingEntryCount[i] = 0;
 		}
 
@@ -459,9 +459,9 @@ bool MouseClass::Load(SaveStreamClass & stream)
 
 		for (i = 0; i < SUBZONE_COUNT; i++) {
 			int v = (1 << (i + 1));
-			SubzoneTracking[i].Clear();
+			SubzoneTracking[i].clear();
 			SubzoneTrackingEntryCount[i] = 0;
-			SubzoneTracking[i].Set_Growth_Step((4 * PlayRect.Width * PlayRect.Height) / (v * v));
+			SubzoneTracking[i].reserve((4 * PlayRect.Width * PlayRect.Height) / (v * v));
 		}
 
 		/*

@@ -152,7 +152,7 @@ class MapClass: public GScreenClass
 		Cell Get_Zone_Connection_Destination(Cell const & cell, Cell const & reference);
 		Cell Find_Bridge_Span_End_Cell(Cell const & cell, Cell const & reference);
 		Cell Find_Bridge_End_Cell_For_Subzone(Cell const & cell, int subzone_level, int subzone_id);
-		bool Build_Reachable_Subzones(CellClass * cptr, int subzone_level, DynamicVectorClass<int> & connections, FootClass const * foot);
+		bool Build_Reachable_Subzones(CellClass * cptr, int subzone_level, std::vector<int> & connections, FootClass const * foot);
 		void Update_Cell_Subzones(Cell const & cell);
 		void Register_Subzone_Connection(ZoneConnectionClass * connection);
 		void Unregister_Subzone_Connection(ZoneConnectionClass * connection);
@@ -293,6 +293,7 @@ class MapClass: public GScreenClass
 		void Area_Reduce_Tiberium(Cell const & cell);
 		void Recalc_Cells_In_Rect(Rect const & rect);
 		void Recalc_Cells_In_List(DynamicVectorClass<Cell> const & vec);
+		void Recalc_Cells_In_List(std::vector<Cell> const & vec);
 		void Set_WasUnderBridge_Flags(void);
 
 		/*
@@ -398,8 +399,8 @@ class MapClass: public GScreenClass
 		 * cliff between its ends, so a connection whose span has been destroyed is left out
 		 * of the zone and subzone graphs until it is repaired.
 		 */
-		DynamicVectorClass<ZoneConnectionClass> ZoneConnections;
-
+		std::vector<ZoneConnectionClass> ZoneConnections;
+	
 		/*
 		 * These are the per-cell zone and subzone layers, one entry each for every cell of the
 		 * rotated playfield square (CellZoneCount of them). CellZones records a cell's base
@@ -419,14 +420,14 @@ class MapClass: public GScreenClass
 		 */
 		int SubzoneTrackingEntryCount[SUBZONE_COUNT];
 		SubzoneLinkStaging SubzoneConnectionStaging[SUBZONE_COUNT];
-		DynamicVectorClass<SubzoneTrackingStruct> SubzoneTracking[SUBZONE_COUNT];
+		std::vector<SubzoneTrackingStruct> SubzoneTracking[SUBZONE_COUNT];
 
 		/*
 		 * These are the bridge cells that the damage pass in progress has destroyed. A cell
 		 * coming down kills its occupiers and disturbs its neighbors, so the collapse itself
 		 * is held back until the whole span has been resolved.
 		 */
-		DynamicVectorClass<Cell> PendingBridgeCells;
+		std::vector<Cell> PendingBridgeCells;
 
 		/*
 		 * These are the cells whose ice has been broken since the last recalculation. Ice
@@ -434,7 +435,7 @@ class MapClass: public GScreenClass
 		 * cheaper to redo in one go, so the cells are collected here and brought up to date
 		 * once the frame's damage has been tallied.
 		 */
-		DynamicVectorClass<Cell> DirtyIceCells;
+		std::vector<Cell> DirtyIceCells;
 
 		/*
 		 * This is the size of the whole isometric playfield -- the rotated "diamond" of cells
@@ -476,7 +477,9 @@ class MapClass: public GScreenClass
 		 */
 		struct CrackedIceStruct
 		{
-			CrackedIceStruct(int solidify_frame = 0) : CellID(0,0), SolidifyFrame(solidify_frame) {}
+			CrackedIceStruct() = default;
+			CrackedIceStruct(Cell cellid , int solidify_frame) : CellID(cellid), SolidifyFrame(solidify_frame) {}
+			~CrackedIceStruct() = default;
 
 			bool operator==(const CrackedIceStruct & that) const { return(that.CellID == CellID && that.SolidifyFrame == SolidifyFrame); }
 			bool operator!=(const CrackedIceStruct & that) const { return(that.CellID != CellID || that.SolidifyFrame != SolidifyFrame); }
@@ -521,7 +524,7 @@ class MapClass: public GScreenClass
 		 * at which it may freeze over again. Only the cells on this list have to be revisited
 		 * as the ice recovers, rather than every cell of the playfield.
 		 */
-		DynamicVectorClass<CrackedIceStruct> CrackedIce;
+		std::vector<CrackedIceStruct> CrackedIce;
 
 	public:
 		/*
@@ -567,7 +570,7 @@ class MapClass: public GScreenClass
 		 * tag has to reach every cell that references it, and walking this short list is far
 		 * cheaper than sweeping the whole map for it.
 		 */
-		DynamicVectorClass<Cell> TaggedCells;
+		std::vector<Cell> TaggedCells;
 };
 
 extern CellClass BlubCell;

@@ -1779,7 +1779,7 @@ bool AStarClass::Find_Path_Hierarchical(Cell const & from, Cell const & to, MZon
 
 				SubzoneConnectionStruct * connection = &Map.SubzoneTracking[subzone_level][from_subzone].Connections[0];
 
-				int conn_count = Map.SubzoneTracking[subzone_level][from_subzone].Connections.Count();
+				int conn_count = Map.SubzoneTracking[subzone_level][from_subzone].Connections.size();
 				for (int conn_idx = 0; conn_idx < conn_count; conn_idx++) {
 					int threat = 0;
 					int to_subzone = connection[conn_idx].SubzoneID;
@@ -1998,10 +1998,12 @@ void AStarClass::Ban_Blocked_Subzone_Edges(FootClass const * foot)
 {
 	CellSubzoneStruct & subzone = Map.CellSubzones[Map.Get_Cell_Zone_Index(HierLastNodeCell)];
 
+	std::vector<int> to_subzones;
+
 	for (int subzone_level = 0; subzone_level < SUBZONE_COUNT; subzone_level++) {
 		int from_subzone = subzone.SubzoneID[subzone_level];
-		DynamicVectorClass<int> to_subzones;
-		to_subzones.Clear();
+
+		to_subzones.clear();
 
 		if (Map.Build_Reachable_Subzones(&Map[HierLastNodeCell], subzone_level, to_subzones, foot)) {
 			CellSubzoneStruct & last_subzone = Map.CellSubzones[Map.Get_Cell_Zone_Index(HierLastNodeCell)];
@@ -2010,8 +2012,8 @@ void AStarClass::Ban_Blocked_Subzone_Edges(FootClass const * foot)
 			continue;
 		}
 
-		for (int j = to_subzones.Count() - 1; j >= 0; j--) {
-			Ban_Subzone_Edge(from_subzone, to_subzones[j], subzone_level);
+		for (auto & j : to_subzones | std::views::reverse) {
+			Ban_Subzone_Edge(from_subzone, j, subzone_level);
 		}
 	}
 }
@@ -2061,9 +2063,6 @@ void AStarClass::Ban_Subzone_Edge(int subzone1, int subzone2, int subzone_level)
 /// <param name="subzone_level">The coarseness level to work at.</param>
 void AStarClass::Ban_Neighborhood_Subzone_Edges(int subzone, int subzone_level)
 {
-	int i;
-	int j;
-
 	int path_count = HierSubzonePathCount[subzone_level];
 	if (path_count <= 1) {
 		IsHSEnabled = false;
@@ -2071,7 +2070,7 @@ void AStarClass::Ban_Neighborhood_Subzone_Edges(int subzone, int subzone_level)
 	}
 
 	int path_index = -1;
-	for (i = 0; i < path_count; i++) {
+	for (int i = 0; i < path_count; i++) {
 		if (HierSubzonePath[subzone_level][i] == subzone) {
 			path_index = i;
 			break;
@@ -2093,17 +2092,13 @@ void AStarClass::Ban_Neighborhood_Subzone_Edges(int subzone, int subzone_level)
 
 		Ban_Subzone_Edge(path_node, path_neighbor, subzone_level);
 
-		DynamicVectorClass<SubzoneConnectionStruct> & node_conn = Map.SubzoneTracking[subzone_level][path_node].Connections;
-		DynamicVectorClass<SubzoneConnectionStruct> & neighbor_conn = Map.SubzoneTracking[subzone_level][path_neighbor].Connections;
+		std::vector<SubzoneConnectionStruct> & node_conn = Map.SubzoneTracking[subzone_level][path_node].Connections;
+		std::vector<SubzoneConnectionStruct> & neighbor_conn = Map.SubzoneTracking[subzone_level][path_neighbor].Connections;
 
-		for (j = node_conn.Count() - 1; j >= 0; j--) {
-			int common_subzone = node_conn[j].SubzoneID;
-			if (common_subzone != path_neighbor) {
-				for (i = neighbor_conn.Count() - 1; i >= 0; i--) {
-					if (neighbor_conn[i].SubzoneID == common_subzone) {
-						Ban_Subzone_Edge(path_neighbor, common_subzone, subzone_level);
-					}
-				}
+		for (auto const & n_conn : node_conn) {
+			int common_subzone = n_conn.SubzoneID;
+			if (common_subzone != path_neighbor && std::ranges::any_of(neighbor_conn, [common_subzone](auto const & c) { return c.SubzoneID == common_subzone; })) {
+				Ban_Subzone_Edge(path_neighbor, common_subzone, subzone_level);
 			}
 		}
 	}
@@ -2250,15 +2245,12 @@ bool AStarClass::Find_Rectilinear_Path(int subzone_level, MZoneType mzone)
 			return (true);
 		}
 
-		DynamicVectorClass<SubzoneConnectionStruct> & connections = Map.SubzoneTracking[subzone_level][from_id].Connections;
-		int count = connections.Count();
+		auto const & connections = Map.SubzoneTracking[subzone_level][from_id].Connections;
 
-		for (int i = 0; i < count; i++) {
-			if (connections[i].SubzoneID == to_id) {
-				PassabilityType passability = Map.SubzoneTracking[subzone_level][to_id].Passability;
-				int * pass_table = (int *)MZonePassability[mzone];
-				return (pass_table[passability] == TRAVERSAL_PASSABLE);
-			}
+		if (std::ranges::contains(connections, to_id, &SubzoneConnectionStruct::SubzoneID)) {
+			PassabilityType passability = Map.SubzoneTracking[subzone_level][to_id].Passability;
+			auto const * pass_table = reinterpret_cast<int const *>(MZonePassability[mzone]);
+			return (pass_table[passability] == TRAVERSAL_PASSABLE);
 		}
 
 		return (false);
