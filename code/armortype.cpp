@@ -38,6 +38,9 @@ static char const * const ArmorName[ARMOR_COUNT] = {
 	"concrete"
 };
 
+std::unordered_map<std::string, int> ArmorTypeClass::ArmorLookup;
+std::vector<ArmorTypeClass::ParserData> ArmorTypeClass::ArmorTagsLookup;
+
 
 ArmorTypeClass::ArmorTypeClass(char const * ininame) :
 	BASECLASS(ininame),
@@ -48,6 +51,13 @@ ArmorTypeClass::ArmorTypeClass(char const * ininame) :
 	BaseArmor(ARMOR_INVALID)
 {
 	Create_ID();
+	ArmorLookup.emplace(ininame, ArmorTypes.Count());
+	ArmorTagsLookup.emplace_back(
+		std::move(std::string("ForceFire.") + ininame),
+		std::move(std::string("Retaliate.") + ininame),
+		std::move(std::string("PasiveAcquire.") + ininame),
+		std::move(std::string("Modifier.") + ininame)
+	);
 	ArmorTypes.Add(this);
 }
 
@@ -68,7 +78,6 @@ void ArmorTypeClass::Create_Builtin(void)
 		new ArmorTypeClass(name);
 	}
 }
-
 
 ArmorTypeClass * ArmorTypeClass::Find_Or_Make(char const * name)
 {
@@ -120,13 +129,18 @@ bool ArmorTypeClass::Read_INI(CCINIClass const & ini)
 
 	std::string const basename = ini.Get_String(Name(), "BaseArmor");
 	if (!basename.empty()) {
-		ArmorType const base = From_Name(basename.c_str());
-		if (base == ARMOR_INVALID) {
+		//using map for quicl lookup for the armor and index dictionary
+		//this will cut alot of parsing overhead when mod having alot of armor types
+		const auto it = ArmorLookup.find(basename);
+
+		if (it == ArmorLookup.end()) {
+			return (true);
+		} else if (it->second == ARMOR_INVALID) {
 			DebugString("[%s] BaseArmor=%s is not an armor; ignored.\n", Name(), basename.c_str());
-		} else if (ArmorTypes[base] == this || ArmorTypes[base]->Is_Based_On(this)) {
+		} else if (ArmorTypes[it->second] == this || ArmorTypes[it->second]->Is_Based_On(this)) {
 			DebugString("[%s] BaseArmor=%s would base the armor on itself; ignored.\n", Name(), basename.c_str());
 		} else {
-			BaseArmor = base;
+			BaseArmor = (ArmorType)it->second;
 		}
 	}
 
@@ -174,8 +188,8 @@ static std::optional<T> Parse_Value(char const * text)
 }
 
 
-template<typename T, T ArmorTypeClass::* DEFAULT>
-void ArmorValues<T, DEFAULT>::Set(ArmorType armor, T value)
+template<typename T, T ArmorTypeClass::* DEFAULT, ArmorTypeClass::ParserData::LookFor look>
+void ArmorValues<T, DEFAULT, look>::Set(ArmorType armor, T value)
 {
 	if (std::size_t(armor) >= Values.size()) {
 		Values.resize(std::size_t(armor) + 1);
@@ -184,8 +198,8 @@ void ArmorValues<T, DEFAULT>::Set(ArmorType armor, T value)
 }
 
 
-template<typename T, T ArmorTypeClass::* DEFAULT>
-void ArmorValues<T, DEFAULT>::Read_List(std::string text)
+template<typename T, T ArmorTypeClass::* DEFAULT, ArmorTypeClass::ParserData::LookFor look>
+void ArmorValues<T, DEFAULT, look>::Read_List(std::string text)
 {
 	char const * token = strtok(text.data(), ",");
 	for (int index = 0; index < ArmorTypes.Count() && token != NULL; index++) {
@@ -198,11 +212,12 @@ void ArmorValues<T, DEFAULT>::Read_List(std::string text)
 }
 
 
-template<typename T, T ArmorTypeClass::* DEFAULT>
-void ArmorValues<T, DEFAULT>::Read_Keys(CCINIClass const & ini, char const * section, char const * key)
+
+template<typename T, T ArmorTypeClass::* DEFAULT, ArmorTypeClass::ParserData::LookFor look>
+void ArmorValues<T, DEFAULT, look>::Read_Keys(CCINIClass const & ini, char const * section, char const * key)
 {
 	for (int index = 0; index < ArmorTypes.Count(); index++) {
-		std::string const entry = std::string(key) + "." + ArmorTypes[index]->Name();
+		auto entry = ArmorTypeClass::ArmorTagsLookup[index].WhichTag(look);
 		std::string const text = ini.Get_String(section, entry.c_str());
 		if (text.empty()) {
 			continue;
@@ -215,8 +230,8 @@ void ArmorValues<T, DEFAULT>::Read_Keys(CCINIClass const & ini, char const * sec
 }
 
 
-template<typename T, T ArmorTypeClass::* DEFAULT>
-T ArmorValues<T, DEFAULT>::Against(ArmorType armor) const
+template<typename T, T ArmorTypeClass::* DEFAULT, ArmorTypeClass::ParserData::LookFor look>
+T ArmorValues<T, DEFAULT, look>::Against(ArmorType armor) const
 {
 	for (;;) {
 		if (std::size_t(armor) < Values.size() && Values[armor]) {
@@ -231,7 +246,7 @@ T ArmorValues<T, DEFAULT>::Against(ArmorType armor) const
 }
 
 
-template class ArmorValues<double, &ArmorTypeClass::Modifier>;
-template class ArmorValues<bool, &ArmorTypeClass::IsForceFire>;
-template class ArmorValues<bool, &ArmorTypeClass::IsPassiveAcquire>;
-template class ArmorValues<bool, &ArmorTypeClass::IsRetaliate>;
+template class ArmorValues<double, &ArmorTypeClass::Modifier, ArmorTypeClass::ParserData::LookFor::Modifier>;
+template class ArmorValues<bool, &ArmorTypeClass::IsForceFire, ArmorTypeClass::ParserData::LookFor::IsForceFire>;
+template class ArmorValues<bool, &ArmorTypeClass::IsPassiveAcquire, ArmorTypeClass::ParserData::LookFor::IsPassiveAcquire>;
+template class ArmorValues<bool, &ArmorTypeClass::IsRetaliate, ArmorTypeClass::ParserData::LookFor::IsRetaliate>;

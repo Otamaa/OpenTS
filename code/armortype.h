@@ -16,6 +16,7 @@
 #include <optional>
 #include <string>
 #include <vector>
+#include <unordered_map>
 
 class CCINIClass;
 
@@ -59,6 +60,39 @@ class ArmorTypeClass : public AbstractTypeClass
 		// ARMOR_INVALID.
 		ArmorType BaseArmor;
 
+	public:
+		//data that avaible only on parsing
+		//cleared after that
+		//all the needed tags are formulated during CTOR
+
+		struct ParserData {
+			enum class LookFor {
+				Modifier,
+				IsForceFire,
+				IsPassiveAcquire,
+				IsRetaliate
+			};
+
+			std::string FF_Tag {};
+			std::string RT_Tag {};
+			std::string PA_Tag {};
+			std::string MOD_Tag {};
+
+			constexpr std::string& WhichTag(LookFor ff) {
+				switch (ff) {
+				case LookFor::IsForceFire:
+					return FF_Tag;
+				case LookFor::IsPassiveAcquire:
+					return PA_Tag;
+				case LookFor::IsRetaliate:
+					return RT_Tag;
+				}
+
+				return MOD_Tag;
+			}
+		};
+		static std::unordered_map<std::string, int> ArmorLookup;
+		static std::vector<ParserData> ArmorTagsLookup;
 	private:
 		bool Is_Based_On(ArmorTypeClass const * armor) const;
 };
@@ -66,7 +100,7 @@ class ArmorTypeClass : public AbstractTypeClass
 
 // The values one warhead gives, by armor. DEFAULT is the armor's member that stands in for a value
 // the warhead does not give.
-template<typename T, T ArmorTypeClass::* DEFAULT>
+template<typename T, T ArmorTypeClass::* DEFAULT, ArmorTypeClass::ParserData::LookFor look>
 class ArmorValues
 {
 	public:
@@ -94,7 +128,7 @@ class ArmorValues
 		std::vector<std::optional<T>> Values;
 };
 
-using ArmorModifiers = ArmorValues<double, &ArmorTypeClass::Modifier>;
-using ArmorForceFire = ArmorValues<bool, &ArmorTypeClass::IsForceFire>;
-using ArmorPassiveAcquire = ArmorValues<bool, &ArmorTypeClass::IsPassiveAcquire>;
-using ArmorRetaliate = ArmorValues<bool, &ArmorTypeClass::IsRetaliate>;
+using ArmorModifiers = ArmorValues<double, &ArmorTypeClass::Modifier, ArmorTypeClass::ParserData::LookFor::Modifier>;
+using ArmorForceFire = ArmorValues<bool, &ArmorTypeClass::IsForceFire, ArmorTypeClass::ParserData::LookFor::IsForceFire>;
+using ArmorPassiveAcquire = ArmorValues<bool, &ArmorTypeClass::IsPassiveAcquire, ArmorTypeClass::ParserData::LookFor::IsPassiveAcquire>;
+using ArmorRetaliate = ArmorValues<bool, &ArmorTypeClass::IsRetaliate, ArmorTypeClass::ParserData::LookFor::IsRetaliate>;

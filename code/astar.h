@@ -142,6 +142,7 @@ class AStarClass
 				Score = 0;
 				MovementCost = 0;
 			}
+			~RegularOpenNode() = default;
 
 			bool operator==(const RegularOpenNode & other) const { return((double)Score == (double)other.Score); }
 			bool operator!=(const RegularOpenNode & other) const { return((double)Score != (double)other.Score); }
@@ -164,6 +165,7 @@ class AStarClass
 			 */
 			int ActiveCount;
 			RegularNodePool(void) : ActiveCount(0) {}
+			~RegularNodePool() = default;
 		};
 
 	private:

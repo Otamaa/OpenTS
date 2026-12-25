@@ -3687,6 +3687,9 @@ bool RulesClass::Objects(CCINIClass const & ini)
 		Sides[side]->Read_INI(ini);
 	}
 
+	ArmorTypeClass::ArmorLookup.clear();
+	ArmorTypeClass::ArmorTagsLookup.clear();
+
 	for (int armor = ARMOR_FIRST; armor < ArmorTypes.Count(); armor++) {
 		ArmorTypes[armor]->Read_INI(ini);
 	}
@@ -3769,6 +3772,8 @@ bool RulesClass::Objects(CCINIClass const & ini)
 		Tiberiums[tibindex]->Read_INI(ini);
 	}
 
+	ArmorTypeClass::ArmorLookup.clear();
+	ArmorTypeClass::ArmorTagsLookup.clear();
 	/*
 	**	Fetch the mission control values.
 	*/
