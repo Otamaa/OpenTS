@@ -164,8 +164,8 @@
 LayerClass DisplayClass::Layer[LAYER_COUNT];
 
 
-void const * DisplayClass::ShadowShapes;
-void const * DisplayClass::PlacementShapes;
+AssetRef<ShapeSet> const DisplayClass::ShadowShapes("SHADOW.SHP");
+AssetRef<ShapeSet> const DisplayClass::PlacementShapes("PLACE.SHP");
 
 
 /*
@@ -220,8 +220,6 @@ DisplayClass::DisplayClass(void) :
 	NewX(0),
 	NewY(0)
 {
-	ShadowShapes = NULL;
-	PlacementShapes = NULL;
 }
 
 
@@ -247,8 +245,6 @@ void DisplayClass::One_Time(void)
 {
 	BASECLASS::One_Time();
 
-	PlacementShapes = MFCD::Retrieve("PLACE.SHP");
-	ShadowShapes = MFCD::Retrieve("SHADOW.SHP");
 
 	Rect rect = VisibleRect;
 	if (Options.IsSidebarOnRight || Debug_Map) {

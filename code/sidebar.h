@@ -40,6 +40,7 @@
 
 #include "rtti.hh"
 #include "super.hh"
+#include "asset/assetref.h"
 
 
 class InitClass {};
@@ -346,9 +347,9 @@ class SidebarClass : public PowerClass
 				**	This points to the animation sequence of frames used to mark the passage of time
 				**	as an object is undergoing construction.
 				*/
-				static ShapeSet const * ClockShapes;
-				static ShapeSet const * RechargeClockShapes;
-				static ShapeSet const * DarkenShapes;
+				static AssetRef<ShapeSet> const ClockShapes;
+				static AssetRef<ShapeSet> const RechargeClockShapes;
+				static AssetRef<ShapeSet> const DarkenShapes;
 
 				static ShapeButtonClass UpButton[COLUMNS];
 				static ShapeButtonClass DownButton[COLUMNS];

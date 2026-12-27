@@ -177,6 +177,11 @@ if(OPENTS_EXPERIMENTAL_CLANG_CL AND CMAKE_SIZEOF_VOID_P EQUAL 4)
     )
 endif()
 
+# The asset manager previews images with stb_image and bytes with Dear ImGui's memory editor.
+set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/asset/assetui.cpp" APPEND PROPERTY
+    INCLUDE_DIRECTORIES "${OPENTS_BIMG_DIR}/3rdparty/stb" "${CMAKE_SOURCE_DIR}/thirdparty/imgui_club"
+)
+
 # The texture loader decodes images with the stb_image header from bimg; no other file needs it.
 set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/ui/rml/rmltexture.cpp" APPEND PROPERTY
     INCLUDE_DIRECTORIES "${OPENTS_BIMG_DIR}/3rdparty/stb"

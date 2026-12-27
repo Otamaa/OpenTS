@@ -12,6 +12,7 @@
 #include "ui/dev/uidev.h"
 
 #include "_bench.h"
+#include "asset/assetmgr.h"
 #include "bench.h"
 #include "dbgprint.h"
 #include "globals.h"
@@ -29,6 +30,7 @@
 
 static ImGuiContext * _Context = NULL;
 static bool _Shown = false;
+static bool _ShowAssets = false;
 static bool _ShowDemo = false;
 static long long _LastFrameTicks = 0;
 
@@ -384,11 +386,11 @@ static void Draw_Benchmark_Window(void)
 
 bool UIDev_Active(void)
 {
-	return(_Context != NULL && _Shown);
+	return(_Context != NULL && (_Shown || _ShowAssets));
 }
 
 
-void UIDev_Toggle(UIRmlRenderClass const & render)
+static void Create_Context(UIRmlRenderClass const & render)
 {
 	if (_Context == NULL) {
 		IMGUI_CHECKVERSION();
@@ -413,7 +415,19 @@ void UIDev_Toggle(UIRmlRenderClass const & render)
 
 		DebugString("UI: Dear ImGui %s context created, processor %d MHz\n", ImGui::GetVersion(), _CPUSpeed);
 	}
+}
 
+
+void UIDev_Toggle_Assets(UIRmlRenderClass const & render)
+{
+	Create_Context(render);
+	_ShowAssets = !_ShowAssets;
+}
+
+
+void UIDev_Toggle(UIRmlRenderClass const & render)
+{
+	Create_Context(render);
 	_Shown = !_Shown;
 	render.Log_Resource_Counts(_Shown ? "developer overlay shown" : "developer overlay hidden");
 }
@@ -451,7 +465,12 @@ void UIDev_Tick(void)
 	ImGui::GetStyle().FontScaleDpi = ratio;
 
 	ImGui::NewFrame();
-	Draw_Benchmark_Window();
+	if (_Shown) {
+		Draw_Benchmark_Window();
+	}
+	if (_ShowAssets) {
+		AssetManager::Draw(&_ShowAssets);
+	}
 	if (_ShowDemo) {
 		ImGui::ShowDemoWindow(&_ShowDemo);
 	}
@@ -476,9 +495,11 @@ void UIDev_Shutdown(UIRmlRenderClass & render)
 	}
 
 	render.Destroy_ImGui_Textures();
+	AssetManager::Release_UI();
 	ImGui::DestroyContext(_Context);
 	_Context = NULL;
 	_Shown = false;
+	_ShowAssets = false;
 	_ShowDemo = false;
 }
 

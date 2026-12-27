@@ -62,8 +62,8 @@
 #include "tracker.h"
 
 
-void const * AircraftTypeClass::LRotorData = NULL;
-void const * AircraftTypeClass::RRotorData = NULL;
+AssetRef<ShapeSet> const AircraftTypeClass::LRotorData("LROTOR.SHP");
+AssetRef<ShapeSet> const AircraftTypeClass::RRotorData("RROTOR.SHP");
 
 
 /***********************************************************************************************
@@ -158,8 +158,6 @@ AircraftType AircraftTypeClass::From_Name(char const * name)
  *=============================================================================================*/
 void AircraftTypeClass::One_Time(void)
 {
-	LRotorData = MFCD::Retrieve("LROTOR.SHP");
-	RRotorData = MFCD::Retrieve("RROTOR.SHP");
 }
 
 

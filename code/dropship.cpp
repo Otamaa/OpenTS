@@ -16,6 +16,7 @@
 #include "_font.h"
 #include "_keyboar.h"
 #include "_mixfile.h"
+#include "asset/assetref.h"
 #include "_palette.h"
 #include "_surface.h"
 #include "_zbuffer.h"
@@ -451,7 +452,8 @@ void Dropship_Screen(void)
 	int x = (HiddenSurface->Get_Width() - drop_width) / 2;
 
 	PaletteClass palette_data;
-	memmove(&palette_data, (unsigned char *)MFCD::Retrieve("DROPSHIP.PAL"), sizeof(palette_data));
+	static AssetRef<PaletteClass> const dropshippal("DROPSHIP.PAL");
+	dropshippal.Copy_To(palette_data);
 	for (i = 0; i < 256; ++i) {
 		palette_data[i] = RGBClass(palette_data[i].Get_Red() * 4, palette_data[i].Get_Green() * 4, palette_data[i].Get_Blue() * 4);
 	}
@@ -459,7 +461,8 @@ void Dropship_Screen(void)
 	ConvertClass *drawer_dropship = new ConvertClass(palette_data, GamePalette, *VisibleSurface, 63, false);
 	ConvertClass *drawer_dropship_alpha = new ConvertClass(palette_data, GamePalette, *VisibleSurface, 1, false);
 
-	memmove(&palette_data, (unsigned char *)MFCD::Retrieve("CAMEO.PAL"), sizeof(palette_data));
+	static AssetRef<PaletteClass> const cameopal("CAMEO.PAL");
+	cameopal.Copy_To(palette_data);
 	for (i = 0; i < 256; ++i) {
 		palette_data[i] = RGBClass(palette_data[i].Get_Red() * 4, palette_data[i].Get_Green() * 4, palette_data[i].Get_Blue() * 4);
 	}

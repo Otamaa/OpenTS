@@ -412,6 +412,11 @@ void UIShellClass::Drain_Deferred(void)
 	DeferredWorkType work = Deferred;
 	Deferred = DeferredWorkType();
 
+	if (work.ToggleAssets) {
+		UIDev_Toggle_Assets(*Render);
+		Host.Mark_Overlay_Dirty();
+	}
+
 #ifdef _DEBUG
 	if (work.ToggleDev) {
 		UIDev_Toggle(*Render);

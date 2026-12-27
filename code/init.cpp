@@ -56,6 +56,10 @@
 
 #include "always.h"
 
+#include "asset/assetmgr.h"
+#include "asset/assetref.h"
+#include "_ui.h"
+#include "ui/uishell.h"
 #include "init.h"
 
 #include "_bench.h"
@@ -1988,42 +1992,42 @@ static bool Init_Fonts(void)
 {
 	const void * ptr;
 
-	ptr = MFCD::Retrieve("12METFNT.FNT");
+	ptr = AssetResolver::Keep("12METFNT.FNT");
 	if (ptr == NULL) {
 		return(false);
 	}
 	Metal12FontPtr = new WWFontClass(ptr);
 	Metal12FontPtr->Set_XSpacing(1);
 
-	ptr = MFCD::Retrieve("KIA6PT.FNT");
+	ptr = AssetResolver::Keep("KIA6PT.FNT");
 	if (ptr == NULL) {
 		return(false);
 	}
 	MapFontPtr = new WWFontClass(ptr);
 	MapFontPtr->Set_XSpacing(1);
 
-	ptr = MFCD::Retrieve("6POINT.FNT");
+	ptr = AssetResolver::Keep("6POINT.FNT");
 	if (ptr == NULL) {
 		return(false);
 	}
 	Font6Ptr = new WWFontClass(ptr, true);
 	Font6Ptr->Set_XSpacing(1);
 
-	ptr = MFCD::Retrieve("EDITFNT.FNT");
+	ptr = AssetResolver::Keep("EDITFNT.FNT");
 	if (ptr == NULL) {
 		return(false);
 	}
 	EditorFont = new WWFontClass(ptr, true);
 	EditorFont->Set_XSpacing(1);
 
-	ptr = MFCD::Retrieve("8POINT.FNT");
+	ptr = AssetResolver::Keep("8POINT.FNT");
 	if (ptr == NULL) {
 		return(false);
 	}
 	Font8Ptr = new WWFontClass(ptr, true);
 	Font8Ptr->Set_XSpacing(1);
 
-	ptr = MFCD::Retrieve("GRAD6FNT.FNT");
+	ptr = AssetResolver::Keep("GRAD6FNT.FNT");
 	if (ptr == NULL) {
 		return(false);
 	}
@@ -2148,15 +2152,12 @@ static void Init_Patch_Mixfiles(void)
 /// <param name="name">The palette file to read.</param>
 static void Read_Palette(PaletteClass & palette, char const * name)
 {
-	void const * data = MFCD::Retrieve(name);
+	AssetRef<PaletteClass> const source(name);
 
-	if (data == NULL) {
+	if (!source.Copy_To(palette)) {
 		DebugString("%s not found; leaving that palette unchanged.\n", name);
 		return;
 	}
-
-	memmove(&palette[0], data, sizeof(palette));
-
 	for (int index = 0; index < PaletteClass::COLOR_COUNT; index++) {
 		palette[index] = RGBClass(
 				(unsigned char)(palette[index].Get_Red()<<2),
@@ -2190,6 +2191,7 @@ static bool Init_Bootstrap_Mixfiles(void)
 
 	Init_Patch_Mixfiles();
 	Init_Expand_Mixfiles();
+	AssetManager::Mount_Extra_Mixes();
 
 
 #ifndef _DEMO
@@ -4358,6 +4360,28 @@ class SetView4CommandClass : public CommandClass
 };
 
 
+class AssetManagerCommandClass : public CommandClass
+{
+	public:
+		virtual char const * Get_Unique_Name(void) const override {
+			return("AssetManager");
+		}
+		virtual char const * Get_Display_Name(void) const override {
+			return("Asset Manager");
+		}
+		virtual char const * Get_Category(void) const override {
+			return(Fetch_String((TXT_INTERFACE)));
+		}
+		virtual char const * Get_Description(void) const override {
+			return("Shows or hides the developer asset manager.");
+		}
+
+		virtual void Execute(void) const override {
+			UIShell.Toggle_Assets();
+		}
+};
+
+
 class FollowCommandClass : public CommandClass
 {
 	public:
@@ -5490,6 +5514,9 @@ static void Init_Commands(void)
 	const CommandClass * delwpcmd = new DeleteWaypointCommandClass;
 	AllCommands.Add(delwpcmd);
 
+	const CommandClass * assetcmd = new AssetManagerCommandClass;
+	AllCommands.Add(assetcmd);
+
 	Init_Hotkeys();
 
 	if (HotkeyCommands.Is_Present(KN_DELETE)) {
@@ -5504,6 +5531,7 @@ static void Init_Commands(void)
 
 	Claim_Free_Key(KN_RETURN, chatallcmd);
 	Claim_Free_Key(KN_BACKSPACE, chatteamcmd);
+	Claim_Free_Key((KeyNumType)(KN_M | WWKEY_CTRL_BIT | WWKEY_SHIFT_BIT), assetcmd);
 }
 
 
@@ -5903,7 +5931,8 @@ void Init_Theater(TheaterType theater)
 		*/
 		snprintf(fullname, sizeof(fullname), "%s.PAL", data.Root.c_str());
 
-		unsigned char * ptr = (unsigned char *)MFCD::Retrieve(fullname);
+		AssetRef<unsigned char> const theaterpal(fullname);
+		unsigned char const * ptr = theaterpal.Get();
 
 		assert(ptr != NULL);
 		if (ptr != NULL) {
@@ -5921,12 +5950,12 @@ void Init_Theater(TheaterType theater)
 
 		OriginalPalette = GamePalette;
 
-		PaletteClass * unitpal = NULL;
+		PaletteClass const * unitpal = NULL;
 
 		if (!data.Suffix.empty()) {
 			char palname[_MAX_PATH];
 			snprintf(palname, sizeof(palname), "UNIT%s.PAL", data.Suffix.c_str());
-			unitpal = (PaletteClass *)MFCD::Retrieve(palname);
+			unitpal = AssetRef<PaletteClass>(palname).Get();
 		}
 
 		Call_Back();

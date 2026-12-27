@@ -21,6 +21,7 @@
 
 #include "armor.hh"
 #include "voc.hh"
+#include "asset/assetref.h"
 
 template<class T> class DynamicVectorClass;
 
@@ -234,20 +235,20 @@ class ObjectTypeClass : public AbstractTypeClass
 			AuxVoxel2Index.Clear();
 		}
 
-		static void const * SelectShapes;
-		static void const * PipShapes;
+		static AssetRef<ShapeSet> const SelectShapes;
+		static AssetRef<ShapeSet> const PipShapes;
 
 		/*
 		 * This points to the pip imagery that everything except a building draws with. Pips
 		 * appear beside the health bar to show cargo, ammunition, or a harvester's load.
 		 */
-		static void const * Pip2Shapes;
+		static AssetRef<ShapeSet> const Pip2Shapes;
 
 		/*
 		 * This points to the talk bubble imagery. A trigger or team mission can put one of
 		 * these bubbles over a character for a while, so the player can see who is speaking.
 		 */
-		static void const * TalkBubbleShapes;
+		static AssetRef<ShapeSet> const TalkBubbleShapes;
 
 		/*
 		 * This is the list of every object type in the game, in the order the types were

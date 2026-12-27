@@ -169,6 +169,7 @@
 
 #include <algorithm>
 #include <vector>
+#include "asset/assetref.h"
 
 char const * const UnitClass::INI_NAME = "Units";
 
@@ -2814,9 +2815,9 @@ void UnitClass::Unit_Draw_Shape(Point2D xdrawpoint, Rect xcliprect, int brightne
 	if (Class->IsSmallVisceroid || Class->IsLargeVisceroid) {
 		if (VisceroidsAsSnoBees) {
 			if (Class->IsSmallVisceroid) {
-				shapefile = (ShapeSet const *)UnitTypeClass::SmallVisceroidShapes;
+				shapefile = (ShapeSet const *)UnitTypeClass::SmallVisceroidShapes.Get();
 			} else {
-				shapefile = (ShapeSet const *)UnitTypeClass::LargeVisceroidShapes;
+				shapefile = (ShapeSet const *)UnitTypeClass::LargeVisceroidShapes.Get();
 			}
 			shapenum = PrimaryFacing.Current().As_Dir8();
 			switch (shapenum) {
@@ -3025,7 +3026,8 @@ void UnitClass::Unit_Draw_Shape(Point2D xdrawpoint, Rect xcliprect, int brightne
  *=============================================================================================*/
 void UnitClass::Draw_It(Point2D const & point, Rect const & cliprect) const
 {
-	static ShapeSet const * harvesting_shape = (ShapeSet const *)MFCD::Retrieve("HARVESTR.SHP");
+	static AssetRef<ShapeSet> const harvesting_ref("HARVESTR.SHP");
+	ShapeSet const * harvesting_shape = harvesting_ref.Get();
 
 	Point2D adjusted_point = point;
 	adjusted_point.Y -= IonBlastYDrawOffset;

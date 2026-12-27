@@ -1543,7 +1543,7 @@ void Tactical::Draw_Fence_Placement(bool drawtrans, Cell cell)
 				Point2D point;
 				point.X = ISO_TILE_PIXEL_W / -2 + pixel.X + ISO_TILE_PIXEL_W / 2;
 				point.Y = pixel.Y + yoff;
-				Draw_Shape(*LogicalSurface, *NormalDrawer, (ShapeSet const *)DisplayClass::PlacementShapes, 0, point, TacticalRect, (ShapeFlags_Type)flags, 0, zoff);
+				Draw_Shape(*LogicalSurface, *NormalDrawer, (ShapeSet const *)DisplayClass::PlacementShapes.Get(), 0, point, TacticalRect, (ShapeFlags_Type)flags, 0, zoff);
 				drawcell = Adjacent_Cell(drawcell, facing);
 			}
 		}
@@ -1605,7 +1605,7 @@ void Tactical::Draw_Firestorm_Wall_Placement(bool drawtrans, Cell cell)
 				Point2D point;
 				point.X = ISO_TILE_PIXEL_W / -2 + pixel.X + ISO_TILE_PIXEL_W / 2;
 				point.Y = pixel.Y + yoff;
-				Draw_Shape(*LogicalSurface, *NormalDrawer, (ShapeSet const *)DisplayClass::PlacementShapes, 0, point, TacticalRect, (ShapeFlags_Type)flags, 0, zoff);
+				Draw_Shape(*LogicalSurface, *NormalDrawer, (ShapeSet const *)DisplayClass::PlacementShapes.Get(), 0, point, TacticalRect, (ShapeFlags_Type)flags, 0, zoff);
 				drawcell = Adjacent_Cell(drawcell, facing);
 			}
 		}
@@ -1671,7 +1671,7 @@ void Tactical::Draw_Wall_Placement(bool drawtrans, Cell cell)
 				Point2D point;
 				point.X = ISO_TILE_PIXEL_W / -2 + pixel.X + ISO_TILE_PIXEL_W / 2;
 				point.Y = pixel.Y + yoff;
-				Draw_Shape(*LogicalSurface, *NormalDrawer, (ShapeSet const *)DisplayClass::PlacementShapes, 0, point, TacticalRect, (ShapeFlags_Type)flags, 0, zoff);
+				Draw_Shape(*LogicalSurface, *NormalDrawer, (ShapeSet const *)DisplayClass::PlacementShapes.Get(), 0, point, TacticalRect, (ShapeFlags_Type)flags, 0, zoff);
 				drawcell = Adjacent_Cell(drawcell, facing);
 			}
 		}

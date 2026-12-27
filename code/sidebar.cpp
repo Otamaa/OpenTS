@@ -80,6 +80,7 @@
 #include "_convert.h"
 #include "_map.h"
 #include "_mixfile.h"
+#include "asset/assetref.h"
 #include "_rtti.h"
 #include "_rules.h"
 #include "_surface.h"
@@ -172,9 +173,9 @@ bool SidebarClass::IsToBlitSidebar = false;
 **	Shape data pointers
 */
 ShapeSet * SidebarClass::StripClass::LogoShapes = NULL;
-ShapeSet const * SidebarClass::StripClass::ClockShapes;
-ShapeSet const * SidebarClass::StripClass::RechargeClockShapes;
-ShapeSet const * SidebarClass::StripClass::DarkenShapes;
+AssetRef<ShapeSet> const SidebarClass::StripClass::ClockShapes("GCLOCK2.SHP");
+AssetRef<ShapeSet> const SidebarClass::StripClass::RechargeClockShapes("RCLOCK2.SHP");
+AssetRef<ShapeSet> const SidebarClass::StripClass::DarkenShapes("DARKEN.SHP");
 
 void Print_Cameo_Text(char const * string, Point2D const & point, Rect const & cliprect, int maxlinelen);
 
@@ -373,8 +374,6 @@ void SidebarClass::One_Time(void)
 	Column[0].One_Time(0);
 	Column[1].One_Time(1);
 
-	StripClass::RechargeClockShapes = (ShapeSet const *)MFCD::Retrieve("RCLOCK2.SHP");
-	StripClass::ClockShapes = (ShapeSet const *)MFCD::Retrieve("GCLOCK2.SHP");
 }
 
 
@@ -517,10 +516,8 @@ void SidebarClass::Init_For_House(void)
 
 	PaletteClass pal;
 
-	void const * paldata = MFCD::Retrieve("SIDEBAR.PAL");
-	if (paldata != NULL) {
-		memmove(&pal, paldata, sizeof(pal));
-	}
+	static AssetRef<PaletteClass> const sidebarpal("SIDEBAR.PAL");
+	sidebarpal.Copy_To(pal);
 
 	for (i = 0; i < PaletteClass::COLOR_COUNT; i++) {
 		pal[i] = RGBClass(pal[i].Get_Red() * 4, pal[i].Get_Green() * 4, pal[i].Get_Blue() * 4);
@@ -1330,7 +1327,6 @@ SidebarClass::StripClass::StripClass(InitClass const &) :
  *=============================================================================================*/
 void SidebarClass::StripClass::One_Time(int )
 {
-	DarkenShapes = (ShapeSet*)MFCD::Retrieve("DARKEN.SHP");
 }
 
 
@@ -1991,7 +1987,7 @@ void SidebarClass::StripClass::Draw_It(bool complete)
 				**	unavailable.
 				*/
 				if (darken) {
-					Draw_Shape(*SidebarSurface, *SidebarDrawer, DarkenShapes, 0, Point2D(x, y), cliprect, ShapeFlags_Type(SHAPE_WIN_REL|SHAPE_DARKEN));
+					Draw_Shape(*SidebarSurface, *SidebarDrawer, DarkenShapes.Get(), 0, Point2D(x, y), cliprect, ShapeFlags_Type(SHAPE_WIN_REL|SHAPE_DARKEN));
 				}
 			}
 
@@ -2028,9 +2024,9 @@ void SidebarClass::StripClass::Draw_It(bool complete)
 				if (!completed) {
 
 					if (!isready) {
-						Draw_Shape(*SidebarSurface, *SidebarDrawer, ClockShapes, stage + 1, Point2D(x, y), cliprect, ShapeFlags_Type(SHAPE_WIN_REL|SHAPE_TRANSLUCENT50));
+						Draw_Shape(*SidebarSurface, *SidebarDrawer, ClockShapes.Get(), stage + 1, Point2D(x, y), cliprect, ShapeFlags_Type(SHAPE_WIN_REL|SHAPE_TRANSLUCENT50));
 					} else {
-						Draw_Shape(*SidebarSurface, *SidebarDrawer, RechargeClockShapes, stage + 1, Point2D(x, y), cliprect, ShapeFlags_Type(SHAPE_WIN_REL|SHAPE_TRANSLUCENT50));
+						Draw_Shape(*SidebarSurface, *SidebarDrawer, RechargeClockShapes.Get(), stage + 1, Point2D(x, y), cliprect, ShapeFlags_Type(SHAPE_WIN_REL|SHAPE_TRANSLUCENT50));
 					}
 
 					/*

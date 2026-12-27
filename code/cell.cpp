@@ -143,6 +143,7 @@
 #include <algorithm>
 #include <climits>
 #include <cmath>
+#include "asset/assetref.h"
 
 
 static OverlayType Tiberium_Overlay_Here(CellClass const & cell, TiberiumClass const & tiberium);
@@ -2015,10 +2016,10 @@ bool CellClass::Draw_Placement_Cursor(Point2D const & xpoint, Rect const & clipr
 			: SHAPE_NONZERO_ALPHA|SHAPE_WIN_REL|SHAPE_CENTER|SHAPE_TRANSLUCENT50);
 
 		if (ok) {
-			Draw_Shape(*LogicalSurface, *NormalDrawer, (ShapeSet *)DisplayClass::PlacementShapes,
+			Draw_Shape(*LogicalSurface, *NormalDrawer, (ShapeSet *)DisplayClass::PlacementShapes.Get(),
 				0, point + xpoint, cliprect, flags, 0, height_offset);
 		} else {
-			Draw_Shape(*LogicalSurface, *NormalDrawer, (ShapeSet *)DisplayClass::PlacementShapes,
+			Draw_Shape(*LogicalSurface, *NormalDrawer, (ShapeSet *)DisplayClass::PlacementShapes.Get(),
 				Ramp + 1, point + xpoint, cliprect, flags, 0, height_offset);
 		}
 	}
@@ -2038,21 +2039,14 @@ bool CellClass::Draw_Placement_Cursor(Point2D const & xpoint, Rect const & clipr
 /// <param name="shapenum">The shroud shape to draw.</param>
 void CellClass::Draw_Shroud_Or_Fog_Shape(Point2D const & drawpoint, Rect const & cliprect, int shapenum)
 {
-	static bool shapes_loaded = false;
-	static ShapeSet const * shadow_shapes = NULL;
-	static ShapeSet const * fog_shapes = NULL;
-
-	if (!shapes_loaded) {
-		shapes_loaded = true;
-		shadow_shapes = (ShapeSet const *)MFCD::Retrieve("SHROUD.SHP");
-		fog_shapes = (ShapeSet const *)MFCD::Retrieve("FOG.SHP");
-	}
+	static AssetRef<ShapeSet> const shadow_shapes("SHROUD.SHP");
+	static AssetRef<ShapeSet> const fog_shapes("FOG.SHP");
 
 	ShapeSet const * shapes;
 	if (Scen->Special.IsFogOfWar) {
-		shapes = fog_shapes;
+		shapes = fog_shapes.Get();
 	} else {
-		shapes = shadow_shapes;
+		shapes = shadow_shapes.Get();
 	}
 	if (shapes == NULL) return;
 
@@ -2119,13 +2113,8 @@ void CellClass::Draw_Shroud_Or_Fog_Shape(Point2D const & drawpoint, Rect const &
 /// <param name="shapenum">The fog shape to draw.</param>
 void CellClass::Draw_Fog_Shape(Point2D const & drawpoint, Rect const & cliprect, int shapenum)
 {
-	static bool shapes_loaded = false;
-	static ShapeSet const * shapes = NULL;
-
-	if (!shapes_loaded) {
-		shapes_loaded = true;
-		shapes = (ShapeSet const *)MFCD::Retrieve("FOG.SHP");
-	}
+	static AssetRef<ShapeSet> const fog_shapes("FOG.SHP");
+	ShapeSet const * shapes = fog_shapes.Get();
 	if (shapes == NULL) return;
 
 	Rect shaperect = shapes->Get_Rect(shapenum);

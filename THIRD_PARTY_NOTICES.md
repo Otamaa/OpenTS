@@ -23,6 +23,7 @@ remains under its own license and copyright notices.
 | [zlib](https://zlib.net)                                           | Compressed font support, bundled with FreeType | zlib |
 | [Dear ImGui](https://github.com/ocornut/imgui)                     | Developer overlays                        | MIT          |
 | [stb](https://github.com/nothings/stb)                             | Rectangle packing, text editing, and TrueType headers bundled with Dear ImGui | MIT or Unlicense |
+| [imgui_club](https://github.com/ocornut/imgui_club)             | Hex view in the asset manager | MIT |
 | [stb_image](https://github.com/nothings/stb)                       | PNG and TGA decoding for the UI, bundled with bimg | MIT or Unlicense |
 | [miniz](https://github.com/richgel999/miniz)                       | Deflate compression for PNG screenshots and replay files, bundled with bimg | MIT |
 | [SDL](https://github.com/libsdl-org/SDL)                           | Window, events, and keyboard and mouse input | zlib      |

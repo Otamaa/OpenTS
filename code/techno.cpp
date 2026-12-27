@@ -1478,7 +1478,7 @@ void TechnoClass::Draw_Post_Render(Point2D const & point, Rect const & cliprect)
 	}
 
 	if (TalkBubbleOwner == this && TalkBubbleType > 0 && (int)TalkBubbleTimer > 0) {
-		Draw_Shape(*LogicalSurface, *NormalDrawer, (ShapeSet const *)ObjectTypeClass::TalkBubbleShapes, TalkBubbleType - 1, point, cliprect, ShapeFlags_Type(SHAPE_CENTER|SHAPE_WIN_REL));
+		Draw_Shape(*LogicalSurface, *NormalDrawer, (ShapeSet const *)ObjectTypeClass::TalkBubbleShapes.Get(), TalkBubbleType - 1, point, cliprect, ShapeFlags_Type(SHAPE_CENTER|SHAPE_WIN_REL));
 	}
 }
 
@@ -1692,7 +1692,7 @@ void TechnoClass::Draw_Health_Bar(Point2D const & xpoint, Rect const & cliprect)
 			point.Y = xpoint.Y + p0.Y + ybase + 2;
 			point.X -= xoff;
 			point.Y -= yoff;
-			Draw_Shape(*LogicalSurface, *NormalDrawer, (ShapeSet const *)ObjectTypeClass::PipShapes, condcolor, point, cliprect, ShapeFlags_Type(SHAPE_WIN_REL|SHAPE_CENTER));
+			Draw_Shape(*LogicalSurface, *NormalDrawer, (ShapeSet const *)ObjectTypeClass::PipShapes.Get(), condcolor, point, cliprect, ShapeFlags_Type(SHAPE_WIN_REL|SHAPE_CENTER));
 			xoff += 4;
 			yoff -= 2;
 		}
@@ -1704,7 +1704,7 @@ void TechnoClass::Draw_Health_Bar(Point2D const & xpoint, Rect const & cliprect)
 			point.Y = xpoint.Y + p0.Y + ybase + 2;
 			point.X -= xoff;
 			point.Y -= yoff;
-			Draw_Shape(*LogicalSurface, *NormalDrawer, (ShapeSet const *)ObjectTypeClass::PipShapes, 0, point, cliprect, ShapeFlags_Type(SHAPE_WIN_REL|SHAPE_CENTER));
+			Draw_Shape(*LogicalSurface, *NormalDrawer, (ShapeSet const *)ObjectTypeClass::PipShapes.Get(), 0, point, cliprect, ShapeFlags_Type(SHAPE_WIN_REL|SHAPE_CENTER));
 			xoff += 4;
 			yoff -= 2;
 		}
@@ -1721,13 +1721,13 @@ void TechnoClass::Draw_Health_Bar(Point2D const & xpoint, Rect const & cliprect)
 
 		if (RTTI == RTTI_INFANTRY) {
 			if (IsSelected) {
-				Draw_Shape(*LogicalSurface, *NormalDrawer, (ShapeSet const *)ObjectTypeClass::SelectShapes, powerup ? 6 : 2, xpoint, cliprect, ShapeFlags_Type(SHAPE_ALPHA|SHAPE_WIN_REL|SHAPE_CENTER));
+				Draw_Shape(*LogicalSurface, *NormalDrawer, (ShapeSet const *)ObjectTypeClass::SelectShapes.Get(), powerup ? 6 : 2, xpoint, cliprect, ShapeFlags_Type(SHAPE_ALPHA|SHAPE_WIN_REL|SHAPE_CENTER));
 			}
 			offset = UIControls.InfantryHealthBarPos;
 			health_bar_count = 8;
 		} else {
 			if (IsSelected) {
-				Draw_Shape(*LogicalSurface, *NormalDrawer, (ShapeSet const *)ObjectTypeClass::SelectShapes, (LimpetType.Any() ? 8 : 0) + (powerup ? 4 : 0) + 3, xpoint, cliprect, ShapeFlags_Type(SHAPE_ALPHA|SHAPE_WIN_REL|SHAPE_CENTER));
+				Draw_Shape(*LogicalSurface, *NormalDrawer, (ShapeSet const *)ObjectTypeClass::SelectShapes.Get(), (LimpetType.Any() ? 8 : 0) + (powerup ? 4 : 0) + 3, xpoint, cliprect, ShapeFlags_Type(SHAPE_ALPHA|SHAPE_WIN_REL|SHAPE_CENTER));
 			}
 			offset = UIControls.UnitHealthBarPos;
 			health_bar_count = 17;
@@ -1754,7 +1754,7 @@ void TechnoClass::Draw_Health_Bar(Point2D const & xpoint, Rect const & cliprect)
 			point.X = xpoint.X + offset.X;
 			point.Y = offset.Y + xpoint.Y;
 			point.X += 2 * index;
-			Draw_Shape(*LogicalSurface, *NormalDrawer, (ShapeSet const *)ObjectTypeClass::PipShapes, shapenum, point, cliprect, ShapeFlags_Type(SHAPE_WIN_REL|SHAPE_CENTER));
+			Draw_Shape(*LogicalSurface, *NormalDrawer, (ShapeSet const *)ObjectTypeClass::PipShapes.Get(), shapenum, point, cliprect, ShapeFlags_Type(SHAPE_WIN_REL|SHAPE_CENTER));
 		}
 	}
 }
@@ -7717,7 +7717,7 @@ bool TechnoClass::Enter_Idle_Mode(bool, bool)
 /// <param name="center">The point the insignia is placed beside.</param>
 void TechnoClass::Draw_Insignia(Point2D const & bottomleft, Point2D const & center, Rect const & rect) const
 {
-	ShapeSet const * pips1 = (ShapeSet const *)Class_Of()->PipShapes;
+	ShapeSet const * pips1 = (ShapeSet const *)Class_Of()->PipShapes.Get();
 
 	// A weapon that averages negative damage is what marks the object out as a healer.
 	if (RTTI == RTTI_INFANTRY && Combat_Damage() < 0) {
@@ -7771,8 +7771,8 @@ void TechnoClass::Draw_Pips(Point2D const & bottomleft, Point2D const & center, 
 	Point2D offset(4, 2);
 	Point2D xy = bottomleft + Point2D(6, -1);
 
-	ShapeSet const * pip_shapes = (ShapeSet const *)Class_Of()->PipShapes;
-	ShapeSet const * pips2 = (ShapeSet const *)Class_Of()->Pip2Shapes;
+	ShapeSet const * pip_shapes = (ShapeSet const *)Class_Of()->PipShapes.Get();
+	ShapeSet const * pips2 = (ShapeSet const *)Class_Of()->Pip2Shapes.Get();
 
 	if (RTTI != RTTI_BUILDING) {
 		xy = bottomleft + Point2D(-5, 0);
@@ -7801,7 +7801,7 @@ void TechnoClass::Draw_Pips(Point2D const & bottomleft, Point2D const & center, 
 		auto Passenger_Pip = [](const FootClass * passenger) {
 			if (passenger->RTTI != RTTI_INFANTRY) {
 				return PIP_GREEN;
-			}
+				}
 			return static_cast<const InfantryClass *>(passenger)->Class->Pip;
 		};
 

@@ -43,12 +43,12 @@
 **	Selected objects have a special marking box around them. This is the shapes that are
 **	used for this purpose.
 */
-void const * ObjectTypeClass::SelectShapes = 0;
+AssetRef<ShapeSet> const ObjectTypeClass::SelectShapes("SELECT.SHP");
 
-void const * ObjectTypeClass::PipShapes = 0;
-void const * ObjectTypeClass::Pip2Shapes = 0;
+AssetRef<ShapeSet> const ObjectTypeClass::PipShapes("PIPS.SHP");
+AssetRef<ShapeSet> const ObjectTypeClass::Pip2Shapes("PIPS2.SHP");
 
-void const * ObjectTypeClass::TalkBubbleShapes = 0;
+AssetRef<ShapeSet> const ObjectTypeClass::TalkBubbleShapes("TALKBUBL.SHP");
 
 DynamicVectorClass<ObjectTypeClass *> ObjectTypeClass::ObjectTypes;
 
@@ -288,10 +288,6 @@ Cell const * ObjectTypeClass::Occupy_List(bool) const
  *=============================================================================================*/
 void ObjectTypeClass::One_Time(void)
 {
-	SelectShapes = MFCD::Retrieve("SELECT.SHP");
-	PipShapes = MFCD::Retrieve("PIPS.SHP");
-	Pip2Shapes = MFCD::Retrieve("PIPS2.SHP");
-	TalkBubbleShapes = MFCD::Retrieve("TALKBUBL.SHP");
 }
 
 

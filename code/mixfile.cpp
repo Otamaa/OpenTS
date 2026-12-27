@@ -45,6 +45,11 @@
 
 #include "mixfile.h"
 
+#include "asset/assethooks.h"
+#include "asset/assetref.h"
+#include <string>
+#include <unordered_map>
+#include <vector>
 #include "bsearch.h"
 #include "buff.h"
 #include "ccfile.h"
@@ -186,6 +191,11 @@ MixFileClass::MixFileClass(char const * filename, PKey const * key) :
 	**	Attach to list of mixfiles.
 	*/
 	List.Add_Tail(this);
+
+	AssetHooks::Changed();
+	if (AssetHooks::MixMounted != nullptr) {
+		AssetHooks::MixMounted(this);
+	}
 }
 
 
@@ -207,6 +217,7 @@ void MixFileClass::Search_After(MixFileClass * anchor)
 	} else {
 		List.Add_Head(this);
 	}
+	AssetHooks::Changed();
 }
 
 
@@ -270,15 +281,22 @@ bool MixFileClass::Free(char const * filename)
  *=============================================================================================*/
 MixFileClass::~MixFileClass(void)
 {
+	AssetHooks::Changed();
+	if (AssetHooks::MixUnmounted != nullptr) {
+		AssetHooks::MixUnmounted(this);
+	}
+
 	/*
 	**	Deallocate any allocated memory.
 	*/
+	if (Data != NULL && IsAllocated) {
+		if (AssetHooks::Retain == nullptr || !AssetHooks::Retain(Filename, (char *)Data, DataSize)) {
+			delete [] (char *)Data;
+		}
+		IsAllocated = false;
+	}
 	if (Filename) {
 		free((char *)Filename);
-	}
-	if (Data != NULL && IsAllocated) {
-		delete [] Data;
-		IsAllocated = false;
 	}
 	Data = NULL;
 
@@ -314,8 +332,18 @@ MixFileClass::~MixFileClass(void)
  *=============================================================================================*/
 void const * MixFileClass::Retrieve(char const * filename)
 {
+	if (AssetHooks::Override != nullptr) {
+		if (void const * loose = AssetHooks::Override(filename)) {
+			return(loose);
+		}
+	}
+
 	void * ptr = NULL;
-	Offset(filename, &ptr);
+	MixFileClass * mix = NULL;
+	Offset(filename, &ptr, &mix);
+	if (ptr != NULL && AssetHooks::Retrieved != nullptr) {
+		AssetHooks::Retrieved(filename, mix);
+	}
 	return(ptr);
 };
 
@@ -492,6 +520,7 @@ bool MixFileClass::Cache(Buffer const * buffer)
 			}
 		}
 
+		AssetHooks::Changed();
 		return(true);
 	}
 	IsAllocated = false;
@@ -518,11 +547,16 @@ bool MixFileClass::Cache(Buffer const * buffer)
  *=============================================================================================*/
 void MixFileClass::Free(void)
 {
+	if (IsAllocated && AssetHooks::Holding != nullptr && AssetHooks::Holding()) {
+		return;
+	}
+
 	if (Data != NULL && IsAllocated) {
 		delete [] Data;
 	}
 	Data = NULL;
 	IsAllocated = false;
+	AssetHooks::Changed();
 }
 
 
@@ -616,4 +650,40 @@ bool MixFileClass::Offset(char const * filename, void ** realptr, MixFileClass *
 	*/
 	assert(1);//BG
 	return(false);
+}
+
+
+void const * AssetResolver::Find(char const * name)
+{
+	return(MixFileClass::Retrieve(name));
+}
+
+
+void const * AssetResolver::Keep(char const * name)
+{
+	// A loose override is already permanent.
+	if (AssetHooks::Override != nullptr) {
+		if (void const * loose = AssetHooks::Override(name)) {
+			return(loose);
+		}
+	}
+
+	static std::unordered_map<std::string, std::vector<char>> * kept = new std::unordered_map<std::string, std::vector<char>>;
+	if (auto found = kept->find(name); found != kept->end()) {
+		return(found->second.data());
+	}
+
+	void * data = NULL;
+	MixFileClass * mix = NULL;
+	int size = 0;
+	MixFileClass::Offset(name, &data, &mix, NULL, &size);
+	if (data == NULL || size <= 0) {
+		return(NULL);
+	}
+	if (AssetHooks::Retrieved != nullptr) {
+		AssetHooks::Retrieved(name, mix);
+	}
+
+	char const * bytes = static_cast<char const *>(data);
+	return(kept->emplace(name, std::vector<char>(bytes, bytes + size)).first->second.data());
 }

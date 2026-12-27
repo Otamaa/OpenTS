@@ -60,6 +60,7 @@
 #include "xmouse.h"
 
 #include <memory>
+#include "asset/assetref.h"
 
 
 #define MOUSE_HOTSPOT_MIN 0
@@ -356,10 +357,10 @@ void MouseClass::One_Time(void)
 		if (file.Is_Available()) {
 			MouseShapes = (ShapeSet const *)Load_Alloc_Data(file);
 		} else {
-			MouseShapes = (ShapeSet const *)MFCD::Retrieve("MOUSE.SHP");
+			MouseShapes = (ShapeSet const *)AssetResolver::Keep("MOUSE.SHP");
 		}
 	#else
-		MouseShapes = (ShapeSet const *)MFCD::Retrieve("MOUSE.SHP");
+		MouseShapes = (ShapeSet const *)AssetResolver::Keep("MOUSE.SHP");
 	#endif
 }
 

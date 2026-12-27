@@ -21,6 +21,11 @@ void UIDev_Toggle(UIRmlRenderClass const &)
 }
 
 
+void UIDev_Toggle_Assets(UIRmlRenderClass const &)
+{
+}
+
+
 void UIDev_Tick(void)
 {
 }

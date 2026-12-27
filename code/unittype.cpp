@@ -78,8 +78,8 @@ ConvertClass * EightBitDrawer = NULL;
 /***************************************************************************
 **	These are the pointers to the special shape data that the units may need.
 */
-void const * UnitTypeClass::SmallVisceroidShapes = NULL;
-void const * UnitTypeClass::LargeVisceroidShapes = NULL;
+AssetRef<ShapeSet> const UnitTypeClass::SmallVisceroidShapes("VISC_SML.SHP");
+AssetRef<ShapeSet> const UnitTypeClass::LargeVisceroidShapes("VISC_LRG.SHP");
 
 /***********************************************************************************************
  * UnitTypeClass::UnitTypeClass -- Constructor for unit types.                                 *
@@ -225,8 +225,6 @@ void UnitTypeClass::One_Time(void)
 	/*
 	**	Load any custom shapes at this time.
 	*/
-	SmallVisceroidShapes = MFCD::Retrieve("VISC_SML.SHP");
-	LargeVisceroidShapes = MFCD::Retrieve("VISC_LRG.SHP");
 }
 
 

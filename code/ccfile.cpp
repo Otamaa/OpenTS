@@ -46,6 +46,7 @@
 #include "ccfile.h"
 
 #include "_mixfile.h"
+#include "asset/assethooks.h"
 #include "mixfile.h"
 
 #include <cassert>
@@ -92,6 +93,29 @@ CCFileClass::CCFileClass(char const * filename) :
 CCFileClass::CCFileClass(void) :
 	Position(0)
 {
+}
+
+
+static void Report_Open(CCFileClass & file, MixFileClass const * mix)
+{
+	if (AssetHooks::FileOpened != nullptr) {
+		AssetHooks::FileOpened(&file, file.File_Name(), mix);
+	}
+}
+
+
+static void Report_Close(CCFileClass const & file)
+{
+	if (AssetHooks::FileClosed != nullptr) {
+		AssetHooks::FileClosed(&file);
+	}
+}
+
+
+CCFileClass::~CCFileClass(void)
+{
+	Report_Close(*this);
+	Position = 0;
 }
 
 
@@ -373,6 +397,7 @@ bool CCFileClass::Is_Open(void) const
  *=============================================================================================*/
 void CCFileClass::Close(void)
 {
+	Report_Close(*this);
 	new(&Data) ::Buffer;
 	Position = 0;				// Starts at beginning offset.
 	BASECLASS::Close();
@@ -440,8 +465,15 @@ int CCFileClass::Open(int rights)
 	**	of whether it also exists in RAM. This is slower, but allows
 	**	upgrade files to work.
 	*/
-	if ((rights & WRITE) || BASECLASS::Is_Available()) {
+	if ((rights & WRITE) != 0) {
 		return(BASECLASS::Open(rights));
+	}
+	if (BASECLASS::Is_Available()) {
+		int const opened = BASECLASS::Open(rights);
+		if (opened) {
+			Report_Open(*this, nullptr);
+		}
+		return(opened);
 	}
 
 	/*
@@ -481,6 +513,7 @@ int CCFileClass::Open(int rights)
 			new (&Data) ::Buffer(pointer, length);
 			Position = 0;
 		}
+		Report_Open(*this, mixfile);
 
 	} else {
 

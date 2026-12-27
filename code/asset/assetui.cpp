@@ -1,0 +1,883 @@
+/*******************************************************************************
+ *                                O P E N  T S
+ *******************************************************************************
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright 2026 OpenTS contributors
+ *
+ * See LICENSE.md for applicable additional terms and warranty disclaimers.
+ ******************************************************************************/
+
+#include "always.h"
+
+#include "asset/assetmgr.h"
+
+#include "asset/assetdecode.h"
+#include "animtype.h"
+#include "audio/audiodecode.h"
+#include "audio/audiodevice.h"
+#include "dbgprint.h"
+#include "globals.h"
+#include "mixfile.h"
+#include "scenario.h"
+#include "theater.h"
+
+#include <algorithm>
+#include <atomic>
+#include <cstdio>
+#include <functional>
+#include <map>
+#include <imgui.h>
+#include <imgui_internal.h>
+#include <imgui_memory_editor.h>
+
+#define STB_IMAGE_STATIC
+#define STB_IMAGE_IMPLEMENTATION
+#define STBI_NO_STDIO
+#define STBI_ONLY_PNG
+#define STBI_ONLY_TGA
+#define STBI_ONLY_JPEG
+#define STBI_ONLY_BMP
+#include <stb_image.h>
+
+
+struct AssetPreview
+{
+	std::string Name;
+	AssetManager::Blob Bytes;		// A private copy, so a scenario load cannot invalidate it.
+	std::vector<AssetDecode::Voxel> Voxels;
+	std::string Choice;				// Empty selects the palette automatically.
+	std::string PaletteTag;			// The palette and theater that Colors was built for.
+	std::string PaletteNote;
+	AssetManager::Blob Picked;		// Bytes of a palette chosen from the tree.
+	std::string PickedName;
+	AssetDecode::Palette Colors = AssetDecode::Grey_Palette();
+	int Frame = 0;
+	float Yaw = 0.8f;
+	float Pitch = 0.9f;
+	float Zoom = 2.0f;
+	bool Hex = false;
+	bool Dirty = false;
+	ImTextureData * Texture = nullptr;
+	std::vector<ImTextureData *> Retiring;
+};
+
+// Preview sound has its own device, so the game's volume settings and its limit on
+// clip length do not apply.
+struct AssetPlayer
+{
+	std::unique_ptr<AudioDeviceClass> Device;
+	std::vector<std::int16_t> Pcm;
+	unsigned Channels = 1;
+	unsigned Rate = 22050;
+	std::atomic<size_t> Cursor{0};		// In samples.
+	std::string Error;
+};
+
+static AssetPreview _View;
+static AssetPlayer _Player;
+static ImGuiTextFilter _Filter;
+
+
+//----------------------------------------------------------------------------
+// Textures
+//----------------------------------------------------------------------------
+
+static void Retire_Texture(void)
+{
+	if (_View.Texture != nullptr) {
+		_View.Retiring.push_back(_View.Texture);
+		_View.Texture = nullptr;
+	}
+}
+
+
+// Runs before anything is drawn, so no pending draw list still names a retiring texture.
+static void Collect_Textures(void)
+{
+	std::erase_if(_View.Retiring, [](ImTextureData * texture) {
+		if (texture->Status != ImTextureStatus_Destroyed) {
+			texture->WantDestroyNextFrame = true;
+			texture->Status = ImTextureStatus_WantDestroy;
+			texture->UnusedFrames = 1;
+			return(false);
+		}
+		ImGui::UnregisterUserTexture(texture);
+		IM_DELETE(texture);
+		return(true);
+	});
+}
+
+
+static void Upload(AssetDecode::Picture const & picture)
+{
+	Retire_Texture();
+	if (picture.Pixels.empty()) {
+		return;
+	}
+
+	ImTextureData * texture = IM_NEW(ImTextureData)();
+	texture->Create(ImTextureFormat_RGBA32, picture.Width, picture.Height);
+	std::memcpy(texture->GetPixels(), picture.Pixels.data(), picture.Pixels.size() * 4);
+	ImGui::RegisterUserTexture(texture);
+	_View.Texture = texture;
+}
+
+
+//----------------------------------------------------------------------------
+// Selection
+//----------------------------------------------------------------------------
+
+static void Stop_Preview_Audio(void)
+{
+	_Player.Device.reset();		// Closing joins the device thread before Pcm can change.
+}
+
+
+static bool Is_Aud(AssetDecode::View data)
+{
+	AUDHeaderType header;
+	return(Aud_Read_Header(data.data(), data.size(), header) && Aud_Blob_Bytes(header) == data.size());
+}
+
+
+static bool Is_Audio(std::string const & name, AssetDecode::View data)
+{
+	static char const * const extensions[] = { ".AUD", ".WAV", ".OGG", ".MP3", ".FLAC" };
+	return(Is_Aud(data) || std::ranges::any_of(extensions, [&](char const * extension) { return(name.ends_with(extension)); }));
+}
+
+
+static bool Decode_Audio(AssetDecode::View data)
+{
+	static unsigned const MAX_FRAMES = 32u * 1024u * 1024u;
+	AudioPcmFormat format{};
+
+	AUDHeaderType header;
+	if (Aud_Read_Header(data.data(), data.size(), header)) {
+		unsigned const capacity = std::min(Aud_Frame_Capacity(header), MAX_FRAMES);
+		_Player.Pcm.assign((size_t)capacity * Aud_Channels(header), 0);
+		unsigned const frames = Aud_Decode(data.data(), data.size(), _Player.Pcm.data(), capacity, format);
+		_Player.Pcm.resize((size_t)frames * format.Channels);
+	} else if (!Audio_Decode_Other(data.data(), data.size(), _Player.Pcm, format)) {
+		return(false);
+	}
+
+	_Player.Channels = format.Channels;
+	_Player.Rate = format.Rate;
+	return(!_Player.Pcm.empty());
+}
+
+
+static void Play_Preview(void)
+{
+	Stop_Preview_Audio();
+	_Player.Error.clear();
+	_Player.Cursor = 0;
+	if (!Decode_Audio(*_View.Bytes)) {
+		_Player.Error = "The audio could not be decoded.";
+		return;
+	}
+
+	auto render = [](void *, float * output, unsigned frames) {
+		size_t const wanted = (size_t)frames * _Player.Channels;
+		size_t const at = _Player.Cursor.load();
+		size_t const count = std::min(wanted, _Player.Pcm.size() - std::min(at, _Player.Pcm.size()));
+		for (size_t i = 0; i < count; i++) {
+			output[i] = _Player.Pcm[at + i] / 32768.0f;
+		}
+		std::fill(output + count, output + wanted, 0.0f);
+		_Player.Cursor = at + count;
+	};
+
+	_Player.Device = Audio_Create_Miniaudio_Device();
+	if (_Player.Device == nullptr || !_Player.Device->Open(_Player.Rate, _Player.Channels, render, nullptr) || !_Player.Device->Start()) {
+		Stop_Preview_Audio();
+		_Player.Error = "No audio output device could be opened.";
+	}
+}
+
+
+static void Select(std::string const & name, AssetManager::Blob bytes)
+{
+	Stop_Preview_Audio();
+	Retire_Texture();
+	_View.Name = name;
+	_View.Bytes = std::move(bytes);
+	_View.Voxels.clear();
+	_View.Frame = 0;
+	_View.Hex = false;
+	_View.Dirty = true;
+	if (_View.Bytes != nullptr && name.ends_with(".VXL")) {
+		_View.Voxels = AssetDecode::Vxl_Points(*_View.Bytes);
+	}
+}
+
+
+static TheaterClass const & Current_Theater(void)
+{
+	return(TheaterClass::As_Reference(Scen != nullptr ? Scen->Theater : (TheaterType)0));
+}
+
+
+// The palette the game would most likely draw this asset with.
+static std::string Auto_Palette(std::string const & name)
+{
+	std::string const suffix = AssetManager::Key(Current_Theater().Suffix.c_str());
+	if (name.find("ICON") != std::string::npos) {
+		return("CAMEO.PAL");
+	}
+	if (name.starts_with("MOUSE")) {
+		return("MOUSEPAL.PAL");
+	}
+	if (name.ends_with("." + suffix)) {
+		return("ISO" + suffix + ".PAL");
+	}
+
+	std::string const stem = name.substr(0, name.find('.'));
+	for (int i = 0; i < AnimTypes.Count(); i++) {
+		if (AssetManager::Key(AnimTypes[i]->Name()) == stem) {
+			return("ANIM.PAL");
+		}
+	}
+	return("UNIT" + suffix + ".PAL");
+}
+
+
+static std::string Wanted_Palette(void)
+{
+	return(_View.Choice.empty() ? Auto_Palette(_View.Name) : _View.Choice);
+}
+
+
+// Reloads the colors when the asset, the choice or the theater calls for others.
+static void Update_Palette(void)
+{
+	std::string const wanted = Wanted_Palette();
+	std::string const tag = wanted + "|" + Current_Theater().Name();
+	if (tag == _View.PaletteTag) {
+		return;
+	}
+	_View.PaletteTag = tag;
+	_View.Dirty = true;
+
+	AssetManager::Blob bytes = (wanted == _View.PickedName) ? _View.Picked : AssetManager::Peek(wanted.c_str());
+	bool const usable = bytes != nullptr && bytes->size() >= 768;
+	_View.Colors = usable ? AssetDecode::Make_Palette(*bytes) : AssetDecode::Grey_Palette();
+	_View.PaletteNote = usable ? "" : wanted + " is not available, showing grey.";
+}
+
+
+static void Use_Palette(std::string const & name, AssetManager::Blob const & bytes)
+{
+	_View.Choice = name;
+	_View.PickedName = name;
+	_View.Picked = bytes;
+	_View.PaletteTag.clear();
+}
+
+
+// Lists the palettes the game has loaded so far.
+static void Draw_Palette_Combo(void)
+{
+	std::string const label = _View.Choice.empty() ? "Auto (" + Auto_Palette(_View.Name) + ")" : _View.Choice;
+	if (!ImGui::BeginCombo("Palette", label.c_str())) {
+		return;
+	}
+
+	auto option = [](std::string const & shown, std::string const & choice) {
+		if (ImGui::Selectable(shown.c_str(), _View.Choice == choice)) {
+			_View.Choice = choice;
+			_View.PaletteTag.clear();
+		}
+	};
+
+	std::vector<std::string> names;
+	for (auto const & [name, usage] : AssetManager::Data().Used) {
+		if (name.ends_with(".PAL")) {
+			names.push_back(name);
+		}
+	}
+	if (!_View.PickedName.empty() && std::ranges::find(names, _View.PickedName) == names.end()) {
+		names.push_back(_View.PickedName);
+	}
+	std::ranges::sort(names);
+
+	option("Auto", "");
+	ImGui::Separator();
+	for (std::string const & name : names) {
+		option(name, name);
+	}
+	ImGui::EndCombo();
+}
+
+
+static AssetDecode::Picture Decode_Image(AssetDecode::View data)
+{
+	int width = 0, height = 0, channels = 0;
+	if (!stbi_info_from_memory(data.data(), (int)data.size(), &width, &height, &channels)
+		|| !AssetDecode::Fits(width, height)) {
+		return{};
+	}
+
+	unsigned char * pixels = stbi_load_from_memory(data.data(), (int)data.size(), &width, &height, &channels, 4);
+	if (pixels == nullptr) {
+		return{};
+	}
+
+	AssetDecode::Picture picture{ width, height, std::vector<std::uint32_t>((size_t)width * height) };
+	std::memcpy(picture.Pixels.data(), pixels, picture.Pixels.size() * 4);
+	stbi_image_free(pixels);
+	return(picture);
+}
+
+
+static AssetDecode::Picture Decode_Selection(void)
+{
+	AssetDecode::View data(*_View.Bytes);
+	if (_View.Name.ends_with(".PCX")) {
+		return(AssetDecode::Pcx(data));
+	}
+	if (!_View.Voxels.empty()) {
+		return(AssetDecode::Vxl(_View.Voxels, _View.Colors, _View.Yaw, _View.Pitch, 384));
+	}
+	if (AssetDecode::Shp_Frames(data) > 0) {
+		return(AssetDecode::Shp(data, _View.Frame, _View.Colors));
+	}
+	return(Decode_Image(data));
+}
+
+
+//----------------------------------------------------------------------------
+// Preview panel
+//----------------------------------------------------------------------------
+
+static bool Is_Text(std::string const & name)
+{
+	static char const * const extensions[] = { ".INI", ".TXT", ".MAP", ".MPR", ".PKT", ".RML", ".RCSS", ".BAT" };
+	return(std::ranges::any_of(extensions, [&](char const * extension) { return(name.ends_with(extension)); }));
+}
+
+
+static void Draw_Text(void)
+{
+	ImGui::BeginChild("text", ImVec2(0, 0), ImGuiChildFlags_Borders, ImGuiWindowFlags_HorizontalScrollbar);
+	char const * begin = (char const *)_View.Bytes->data();
+	ImGui::TextUnformatted(begin, begin + _View.Bytes->size());
+	ImGui::EndChild();
+}
+
+
+static void Draw_Palette(void)
+{
+	AssetDecode::Palette palette = AssetDecode::Make_Palette(*_View.Bytes);
+	if (ImGui::Button("Use as preview palette")) {
+		Use_Palette(_View.Name, _View.Bytes);
+	}
+
+	ImVec2 origin = ImGui::GetCursorScreenPos();
+	float const cell = ImGui::GetFontSize();
+	for (int i = 0; i < 256; i++) {
+		ImVec2 at(origin.x + (i % 16) * cell, origin.y + (i / 16) * cell);
+		ImGui::GetWindowDrawList()->AddRectFilled(at, ImVec2(at.x + cell - 1, at.y + cell - 1), palette[i]);
+	}
+	ImGui::Dummy(ImVec2(cell * 16, cell * 16));
+}
+
+
+static void Draw_Audio(void)
+{
+	if (ImGui::Button("Play")) {
+		Play_Preview();
+	}
+	ImGui::SameLine();
+	if (ImGui::Button("Stop")) {
+		Stop_Preview_Audio();
+	}
+
+	if (!_Player.Error.empty()) {
+		ImGui::TextUnformatted(_Player.Error.c_str());
+		return;
+	}
+	if (_Player.Device == nullptr) {
+		return;
+	}
+
+	float const second = (float)_Player.Rate * _Player.Channels;
+	float const at = _Player.Cursor.load() / second;
+	float const length = _Player.Pcm.size() / second;
+	ImGui::ProgressBar(length > 0.0f ? at / length : 0.0f);
+	ImGui::Text("%.1f / %.1f s, %u Hz, %u channel(s)", at, length, _Player.Rate, _Player.Channels);
+}
+
+
+static void Draw_Picture_Controls(void)
+{
+	int frames = AssetDecode::Shp_Frames(*_View.Bytes);
+	if (frames > 1) {
+		_View.Dirty |= ImGui::SliderInt("Frame", &_View.Frame, 0, frames - 1);
+	}
+	if (!_View.Voxels.empty()) {
+		_View.Dirty |= ImGui::SliderFloat("Yaw", &_View.Yaw, -3.15f, 3.15f);
+		_View.Dirty |= ImGui::SliderFloat("Pitch", &_View.Pitch, 0.0f, 1.57f);
+		ImGui::Text("%zu voxels", _View.Voxels.size());
+	}
+	if (frames > 0 || !_View.Voxels.empty()) {
+		Draw_Palette_Combo();
+		Update_Palette();
+		if (!_View.PaletteNote.empty()) {
+			ImGui::TextDisabled("%s", _View.PaletteNote.c_str());
+		}
+	}
+	ImGui::SliderFloat("Zoom", &_View.Zoom, 0.25f, 8.0f);
+}
+
+
+static void Draw_Picture(void)
+{
+	Draw_Picture_Controls();
+	if (_View.Dirty) {
+		Upload(Decode_Selection());
+		_View.Dirty = false;
+	}
+	if (_View.Texture == nullptr) {
+		ImGui::TextUnformatted("No picture decoder for this file; see Hex.");
+		return;
+	}
+
+	ImGui::BeginChild("picture", ImVec2(0, 0), ImGuiChildFlags_Borders, ImGuiWindowFlags_HorizontalScrollbar);
+	ImGui::Image(_View.Texture->GetTexRef(), ImVec2(_View.Texture->Width * _View.Zoom, _View.Texture->Height * _View.Zoom));
+	ImGui::EndChild();
+}
+
+
+static void Draw_Preview(void)
+{
+	if (_View.Name.empty()) {
+		ImGui::TextDisabled("Select an asset to preview it.");
+		return;
+	}
+	ImGui::TextUnformatted(_View.Name.c_str());
+	if (_View.Bytes == nullptr) {
+		ImGui::TextUnformatted("The file could not be read.");
+		return;
+	}
+	ImGui::SameLine();
+	ImGui::TextDisabled("%zu bytes", _View.Bytes->size());
+	ImGui::SameLine();
+	ImGui::Checkbox("Hex", &_View.Hex);
+
+	if (_View.Hex) {
+		static MemoryEditor editor;
+		editor.ReadOnly = true;
+		editor.DrawContents((void *)_View.Bytes->data(), _View.Bytes->size());
+	} else if (_View.Name.ends_with(".PAL") && _View.Bytes->size() >= 768) {
+		Draw_Palette();
+	} else if (Is_Audio(_View.Name, *_View.Bytes)) {
+		Draw_Audio();
+	} else if (Is_Text(_View.Name)) {
+		Draw_Text();
+	} else {
+		Draw_Picture();
+	}
+}
+
+
+//----------------------------------------------------------------------------
+// Tree
+//----------------------------------------------------------------------------
+
+static std::string Sniffed_Name(std::int32_t crc, AssetManager::Blob const & bytes)
+{
+	char name[32];
+	char const * extension = "BIN";
+	if (bytes != nullptr && AssetDecode::Shp_Frames(*bytes) > 0) {
+		extension = "SHP";
+	} else if (bytes != nullptr && Is_Aud(*bytes)) {
+		extension = "AUD";
+	} else if (bytes != nullptr && bytes->size() == 768) {
+		extension = "PAL";
+	} else if (bytes != nullptr && bytes->size() > 15 && std::memcmp(bytes->data(), "Voxel Animation", 15) == 0) {
+		extension = "VXL";
+	}
+	std::snprintf(name, sizeof(name), "#%08X.%s", (unsigned)crc, extension);
+	return(name);
+}
+
+
+// Draws the in-use marker of an asset. A null mix stands for a loose file.
+static void Draw_Marker(std::string const & key, MixFileClass const * mix)
+{
+	AssetManager::State & state = AssetManager::Data();
+	auto found = state.Used.find(key);
+	if (found == state.Used.end() || found->second.Mix != mix) {
+		return;
+	}
+
+	AssetManager::Usage const & usage = found->second;
+	long refs = 0;
+	if (auto loaded = state.Loaded.find(key); loaded != state.Loaded.end()) {
+		if (AssetManager::Blob blob = loaded->second.lock(); blob != nullptr) {
+			// Neither this temporary nor the held copy is a user.
+			refs = blob.use_count() - 1 - (long)std::ranges::count(state.Held, blob);
+		}
+	}
+
+	bool const active = usage.Live > 0 || refs > 0 || usage.Pointers > 0;
+	ImGui::SameLine();
+	ImGui::TextColored(active ? ImVec4(0.3f, 1.0f, 0.3f, 1.0f) : ImVec4(0.6f, 0.6f, 0.6f, 1.0f),
+		"[open %d | held %ld | requests %u | reads %u]", usage.Live, refs, usage.Pointers, usage.Opens);
+}
+
+
+static void Draw_Entries(std::vector<AssetManager::Entry> const & entries, MixFileClass const * mix,
+	std::function<AssetManager::Blob(AssetManager::Entry const &)> const & read)
+{
+	std::vector<std::pair<std::string, AssetManager::Entry const *>> rows;
+	for (AssetManager::Entry const & entry : entries) {
+		std::string name = AssetManager::Name_Of(entry.Crc);
+		if (name.empty()) {
+			char unknown[16];
+			std::snprintf(unknown, sizeof(unknown), "#%08X", (unsigned)entry.Crc);
+			name = unknown;
+		}
+		if (_Filter.PassFilter(name.c_str())) {
+			rows.emplace_back(std::move(name), &entry);
+		}
+	}
+	std::ranges::sort(rows, {}, [](auto const & row) -> std::string const & { return(row.first); });
+
+	ImGuiListClipper clipper;
+	clipper.Begin((int)rows.size());
+	while (clipper.Step()) {
+		for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; i++) {
+			auto const & [name, entry] = rows[i];
+			ImGui::PushID(entry->Crc);
+			if (ImGui::Selectable(name.c_str(), _View.Name == name, ImGuiSelectableFlags_AllowOverlap, ImVec2(ImGui::CalcTextSize(name.c_str()).x, 0))) {
+				AssetManager::Blob bytes = read(*entry);
+				Select(name[0] == '#' ? Sniffed_Name(entry->Crc, bytes) : name, bytes);
+			}
+			if (mix != nullptr) {
+				Draw_Marker(name, mix);
+			}
+			ImGui::PopID();
+		}
+	}
+}
+
+
+// Two mixes may share a name; the one the game has mounted is told apart by its full path.
+static void Draw_Mix_Status(AssetManager::DiskFile const & file)
+{
+	bool same_name = false;
+	for (auto const & [mix, record] : AssetManager::Data().Mixes) {
+		if (AssetManager::Key(AssetManager::Mix_Name(*mix)) != file.Name) {
+			continue;
+		}
+		same_name = true;
+		if (_stricmp(record.Path.c_str(), file.Path.c_str()) == 0) {
+			ImGui::SameLine();
+			ImGui::TextColored(ImVec4(0.3f, 1.0f, 0.3f, 1.0f), "MOUNTED");
+			return;
+		}
+	}
+	ImGui::SameLine();
+	if (same_name) {
+		ImGui::TextColored(ImVec4(1.0f, 0.6f, 0.2f, 1.0f), "another copy is mounted");
+	} else {
+		ImGui::TextDisabled("not mounted");
+	}
+}
+
+
+static void Draw_Disk_File(AssetManager::DiskFile const & file)
+{
+	if (file.IsMix) {
+		bool open = ImGui::TreeNodeEx(file.Name.c_str(), ImGuiTreeNodeFlags_SpanLabelWidth);
+		Draw_Mix_Status(file);
+		if (open) {
+			Draw_Entries(file.Entries, nullptr, [&](AssetManager::Entry const & entry) { return(AssetManager::Read_Entry(file, entry)); });
+			ImGui::TreePop();
+		}
+		return;
+	}
+
+	if (!_Filter.PassFilter(file.Name.c_str())) {
+		return;
+	}
+	if (ImGui::Selectable(file.Name.c_str(), _View.Name == file.Name, ImGuiSelectableFlags_AllowOverlap, ImVec2(ImGui::CalcTextSize(file.Name.c_str()).x, 0))) {
+		Select(file.Name, AssetManager::Read_Disk(file.Path));
+	}
+	Draw_Marker(file.Name, nullptr);
+}
+
+
+static void Draw_Folders(void)
+{
+	std::vector<AssetManager::DiskFile> const & disk = AssetManager::Data().Disk;
+	for (size_t first = 0; first < disk.size();) {
+		size_t last = first;
+		while (last < disk.size() && disk[last].Folder == disk[first].Folder) {
+			last++;
+		}
+
+		if (ImGui::TreeNode(disk[first].Folder.c_str())) {
+			for (size_t i = first; i < last; i++) {
+				ImGui::PushID((int)i);
+				Draw_Disk_File(disk[i]);
+				ImGui::PopID();
+			}
+			ImGui::TreePop();
+		}
+		first = last;
+	}
+}
+
+
+static void Draw_Mounted(void)
+{
+	int order = 0;
+	for (MixFileClass const * mix : AssetManager::Mounted()) {
+		auto record = AssetManager::Data().Mixes.find(mix);
+		char const * from = "?";
+		if (record != AssetManager::Data().Mixes.end()) {
+			from = record->second.Path.empty() ? record->second.Parent.c_str() : record->second.Path.c_str();
+		}
+
+		ImGui::PushID(mix);
+		bool open = ImGui::TreeNodeEx("mix", ImGuiTreeNodeFlags_SpanLabelWidth, "%d. %s", ++order, AssetManager::Mix_Name(*mix));
+		ImGui::SetItemTooltip("From %s", from);
+		ImGui::SameLine();
+		ImGui::TextDisabled("%s, %d KB", AssetManager::Is_Resident(*mix) ? "in memory" : "read from disk", AssetManager::Data_Size(*mix) / 1024);
+		Draw_Marker(AssetManager::Key(AssetManager::Mix_Name(*mix)), nullptr);
+		if (open) {
+			Draw_Entries(AssetManager::Entries(*mix), mix, [&](AssetManager::Entry const & entry) { return(AssetManager::Read_Entry(*mix, entry)); });
+			ImGui::TreePop();
+		}
+		ImGui::PopID();
+	}
+}
+
+
+static char const * Category(std::string const & name)
+{
+	static std::pair<char const *, char const *> const table[] = {
+		{".SHP", "Shapes"}, {".VXL", "Voxels"}, {".HVA", "Voxel animations"}, {".PAL", "Palettes"},
+		{".AUD", "Audio"}, {".WAV", "Audio"}, {".OGG", "Audio"}, {".VQA", "Movies"},
+		{".PCX", "Images"}, {".PNG", "Images"}, {".TGA", "Images"}, {".INI", "Rules and settings"},
+		{".MAP", "Maps"}, {".MPR", "Maps"}, {".MIX", "Mix archives"}, {".FNT", "Fonts"},
+		{".TEM", "Theater art"}, {".SNO", "Theater art"}, {".RML", "UI"}, {".RCSS", "UI"}
+	};
+	for (auto const & [extension, category] : table) {
+		if (name.ends_with(extension)) {
+			return(category);
+		}
+	}
+	return("Other");
+}
+
+
+static void Draw_In_Use_Row(std::string const & name)
+{
+	AssetManager::State & state = AssetManager::Data();
+	if (ImGui::Selectable(name.c_str(), _View.Name == name, ImGuiSelectableFlags_AllowOverlap, ImVec2(ImGui::CalcTextSize(name.c_str()).x, 0))) {
+		auto over = state.Overrides.find(name);
+		Select(name, over != state.Overrides.end() ? over->second : AssetManager::Peek(name.c_str()));
+	}
+	Draw_Marker(name, state.Used[name].Mix);
+}
+
+
+// Category, then the archive the asset came from, then the assets.
+static void Draw_In_Use(void)
+{
+	std::map<std::string, std::map<std::string, std::vector<std::string>>> groups;
+	for (auto const & [name, usage] : AssetManager::Data().Used) {
+		if (!_Filter.PassFilter(name.c_str())) {
+			continue;
+		}
+		char const * source = usage.Mix != nullptr ? AssetManager::Mix_Name(*usage.Mix) : "Loose or unloaded";
+		groups[Category(name)][source].push_back(name);
+	}
+
+	for (auto & [category, sources] : groups) {
+		size_t total = 0;
+		for (auto const & [source, names] : sources) {
+			total += names.size();
+		}
+
+		if (_Filter.IsActive()) {
+			ImGui::SetNextItemOpen(true);
+		}
+		if (!ImGui::TreeNode(category.c_str(), "%s (%zu)", category.c_str(), total)) {
+			continue;
+		}
+		for (auto & [source, names] : sources) {
+			if (_Filter.IsActive()) {
+				ImGui::SetNextItemOpen(true);
+			}
+			if (ImGui::TreeNode(source.c_str(), "%s (%zu)", source.c_str(), names.size())) {
+				std::ranges::sort(names);
+				for (std::string const & name : names) {
+					Draw_In_Use_Row(name);
+				}
+				ImGui::TreePop();
+			}
+		}
+		ImGui::TreePop();
+	}
+}
+
+
+static void Draw_Retained(void)
+{
+	size_t total = 0;
+	for (AssetManager::Retained const & item : AssetManager::Data().Graveyard) {
+		ImGui::Text("%s, %d KB (unloaded by the game, kept)", item.Name.c_str(), item.Size / 1024);
+		total += (size_t)item.Size;
+	}
+	ImGui::Text("Total kept: %zu KB", total / 1024);
+}
+
+
+static void Set_Hold(bool hold)
+{
+	AssetManager::State & state = AssetManager::Data();
+	state.Hold = hold;
+	if (!hold) {
+		return;		// What is already kept stays until the program ends.
+	}
+	for (auto const & [name, weak] : state.Loaded) {
+		if (AssetManager::Blob blob = weak.lock(); blob != nullptr && std::ranges::find(state.Held, blob) == state.Held.end()) {
+			state.Held.push_back(std::move(blob));
+		}
+	}
+}
+
+
+static void Draw_Help(void)
+{
+	if (ImGui::Button("Help")) {
+		ImGui::OpenPopup("help");
+	}
+	ImGui::SetNextWindowSize(ImVec2(520.0f, 0.0f));
+	if (!ImGui::BeginPopup("help")) {
+		return;
+	}
+
+	auto section = [](char const * title, std::initializer_list<char const *> lines) {
+		ImGui::SeparatorText(title);
+		for (char const * line : lines) {
+			ImGui::Bullet();
+			ImGui::TextWrapped("%s", line);
+		}
+	};
+	section("Usage marker (green: in use or requested, grey: idle)", {
+		"open: file handles open on it right now.",
+		"held: holders of a copy loaded through AssetManager::Load.",
+		"requests: times the game asked for its memory address. All callers share one block. The count only goes up and resets when the mix unloads.",
+		"reads: times it was opened as a file."
+	});
+	section("Mix status", {
+		"MOUNTED: the game is using this copy.",
+		"another copy is mounted: a mix with this name is in use, from a different path.",
+		"not mounted: the game is not using it.",
+		"in memory / read from disk: whether the whole mix is cached."
+	});
+	section("Kept tab", {
+		"Data the game unloaded that was kept because the checkbox was on."
+	});
+	ImGui::EndPopup();
+}
+
+
+static void Draw_Toolbar(void)
+{
+	bool hold = AssetManager::Data().Hold;
+	if (ImGui::Checkbox("Keep unloaded assets in memory", &hold)) {
+		Set_Hold(hold);
+	}
+	ImGui::SetItemTooltip("Applies to unloads from now on. A 32 bit build can run out of address space.");
+	ImGui::SameLine();
+	if (ImGui::Button("Rescan")) {
+		AssetManager::Rescan();
+	}
+	ImGui::SameLine();
+	Draw_Help();
+	_Filter.Draw("Filter", 220.0f);
+}
+
+
+static void Draw_Tabs(void)
+{
+	if (!ImGui::BeginTabBar("views")) {
+		return;
+	}
+
+	auto tab = [](char const * label, void (*draw)(void)) {
+		if (ImGui::BeginTabItem(label)) {
+			ImGui::BeginChild("list", ImVec2(0, 0), 0, ImGuiWindowFlags_HorizontalScrollbar);
+			draw();
+			ImGui::EndChild();
+			ImGui::EndTabItem();
+		}
+	};
+	tab("Folders", Draw_Folders);
+	tab("Mounted mixes", Draw_Mounted);
+	tab("In use", Draw_In_Use);
+	tab("Kept", Draw_Retained);
+	ImGui::EndTabBar();
+}
+
+
+//----------------------------------------------------------------------------
+// Entry points
+//----------------------------------------------------------------------------
+
+void AssetManager::Draw(bool * open)
+{
+	static bool scanned = false;
+	Collect_Textures();
+	if (!scanned) {
+		scanned = true;
+		Rescan();
+	}
+
+	ImGui::SetNextWindowPos(ImVec2(48.0f, 48.0f), ImGuiCond_FirstUseEver);
+	ImGui::SetNextWindowSize(ImVec2(900.0f, 560.0f), ImGuiCond_FirstUseEver);
+	if (!ImGui::Begin("Asset manager", open)) {
+		ImGui::End();
+		return;
+	}
+
+	std::lock_guard lock(Data().Lock);
+	Draw_Toolbar();
+
+	ImGui::BeginChild("tree", ImVec2(ImGui::GetContentRegionAvail().x * 0.55f, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_ResizeX);
+	Draw_Tabs();
+	ImGui::EndChild();
+	ImGui::SameLine();
+	ImGui::BeginChild("preview", ImVec2(0, 0), ImGuiChildFlags_Borders);
+	Draw_Preview();
+	ImGui::EndChild();
+
+	ImGui::End();
+
+	if (!*open) {
+		Stop_Preview_Audio();
+	}
+}
+
+
+// Call after the renderer has destroyed its textures and before the context goes.
+void AssetManager::Release_UI(void)
+{
+	Stop_Preview_Audio();
+	Retire_Texture();
+	for (ImTextureData * texture : _View.Retiring) {
+		ImGui::UnregisterUserTexture(texture);
+		IM_DELETE(texture);
+	}
+	_View.Retiring.clear();
+	_View.Bytes.reset();
+	_View.Name.clear();
+}

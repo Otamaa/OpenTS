@@ -22,6 +22,7 @@
 #include <cstdlib>
 
 class PKey;
+struct AssetManager;
 
 class MixFileClass : public Node<MixFileClass *>
 {
@@ -53,6 +54,8 @@ class MixFileClass : public Node<MixFileClass *>
 		static_assert(sizeof(SubBlock) == 12, "a MIX directory entry is 12 bytes on disk");
 
 	private:
+		friend struct AssetManager;
+
 		static MixFileClass * Finder(char const * filename);
 		int Offset(int crc, int * size = 0) const;
 

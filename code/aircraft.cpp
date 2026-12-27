@@ -488,17 +488,17 @@ void AircraftClass::Draw_Rotors(Point2D const & xy, Rect const & cliprect) const
 		short yy = y-LEPTON_TO_PIXEL(Height);
 		FacingType face = Dir_Facing(SecondaryFacing);
 		Move_Point(xx, yy, SecondaryFacing.Current(), _stretch[face]);
-		Draw_Shape(AircraftTypeClass::RRotorData, shapenum, xx, yy-2, window, flags, NULL, DisplayClass::UnitShadow);
+		Draw_Shape(AircraftTypeClass::RRotorData.Get(), shapenum, xx, yy-2, window, flags, NULL, DisplayClass::UnitShadow);
 
 		Move_Point(xx, yy, SecondaryFacing.Current()+DIR_S, _stretch[face]*2);
-		Draw_Shape(AircraftTypeClass::LRotorData, shapenum, xx, yy-2, window, flags, NULL, DisplayClass::UnitShadow);
+		Draw_Shape(AircraftTypeClass::LRotorData.Get(), shapenum, xx, yy-2, window, flags, NULL, DisplayClass::UnitShadow);
 
 	} else {
 
 		/*
 		**	Single rotor centered about shape.
 		*/
-		Draw_Shape(AircraftTypeClass::RRotorData, shapenum, x, ((y-LEPTON_TO_PIXEL(Height))-2), window, flags, NULL, DisplayClass::UnitShadow);
+		Draw_Shape(AircraftTypeClass::RRotorData.Get(), shapenum, x, ((y-LEPTON_TO_PIXEL(Height))-2), window, flags, NULL, DisplayClass::UnitShadow);
 	}
 	#endif
 }

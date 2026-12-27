@@ -17,6 +17,7 @@
 
 #include "aircraft.hh"
 #include "attackctrl.hh"
+#include "asset/assetref.h"
 
 
 /****************************************************************************
@@ -84,6 +85,6 @@ class AircraftTypeClass : public TechnoTypeClass
 		virtual ObjectClass * Create_One_Of(HouseClass * house) const override;
 		virtual Cell const * Occupy_List(bool placement=false) const override;
 
-		static void const * LRotorData;
-		static void const * RRotorData;
+		static AssetRef<ShapeSet> const LRotorData;
+		static AssetRef<ShapeSet> const RRotorData;
 };

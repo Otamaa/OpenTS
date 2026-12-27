@@ -44,6 +44,7 @@
 #include "layer.hh"
 #include "source.hh"
 #include "super.hh"
+#include "asset/assetref.h"
 
 
 class ObjectClass;
@@ -316,14 +317,14 @@ class DisplayClass: public MapClass
 		int BandX,BandY;
 		int NewX,NewY;
 
-		static void const *ShadowShapes;
+		static AssetRef<ShapeSet> const ShadowShapes;
 
 		/*
 		 * This is the artwork of the building placement cursor -- the tiles laid over the
 		 * cells a pending structure would occupy, drawn with the clear frame where the
 		 * ground will take the building and with the matching ramp frame where it will not.
 		 */
-		static void const *PlacementShapes;
+		static AssetRef<ShapeSet> const PlacementShapes;
 
 		bool Good_Reinforcement_Cell(Cell const & outcell, Cell const & incell, SpeedType loco, int zone, MZoneType mzone) const;
 

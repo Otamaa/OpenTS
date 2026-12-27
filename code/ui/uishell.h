@@ -65,6 +65,9 @@ class UIShellClass
 		void Render_Overlay(void);
 
 		bool Handle_Window_Event(WindowEvent const & event);
+
+		// Shows or hides the asset manager at the next pass.
+		void Toggle_Assets(void) { Deferred.ToggleAssets = true; }
 		bool Handle_Set_Cursor(void);
 
 		Rml::Context * Rml_Context(void) const { return(Context); }
@@ -78,6 +81,7 @@ class UIShellClass
 		struct DeferredWorkType
 		{
 			bool ToggleDev = false;
+			bool ToggleAssets = false;
 			bool Resize = false;
 			bool DropFiles = false;
 			bool DropPresses = false;

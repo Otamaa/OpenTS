@@ -58,7 +58,7 @@ bool IonStormClass::IsActive = false;
 int IonStormClass::StartFrame = -1;
 int IonStormClass::Duration = -1;
 int IonStormClass::Deferment = 0;
-ShapeSet const * IonStormClass::StaticShape = NULL;
+AssetRef<ShapeSet> const IonStormClass::StaticShape(STATIC_SHAPE_NAME);
 namespace {
 
 char const * const STORM_SOUND_NAME = "IONSTORM";
@@ -155,12 +155,9 @@ void IonStormClass::Serialize(SaveStreamClass & stream)
 void IonStormClass::Do_Screen_Static(int shapenum)
 {
 	if (!ScenarioInit) {
-		if (StaticShape == NULL) {
-			StaticShape = (ShapeSet const *)MFCD::Retrieve(STATIC_SHAPE_NAME);
-		}
 		for (int x = 0; x < TacticalRect.Width; x += STATIC_SHAPE_WIDTH) {
 			for (int y = TacticalRect.Y; y < TacticalRect.Y + TacticalRect.Height; y += STATIC_SHAPE_HEIGHT) {
-				Draw_Shape(*CompositeSurface, *NormalDrawer, StaticShape, shapenum, Point2D(x, y), Rect(0, 0, TacticalRect.Width, TacticalRect.Y + TacticalRect.Height));
+				Draw_Shape(*CompositeSurface, *NormalDrawer, StaticShape.Get(), shapenum, Point2D(x, y), Rect(0, 0, TacticalRect.Width, TacticalRect.Y + TacticalRect.Height));
 			}
 		}
 		Update_Visible_Surface(CompositeSurface);

@@ -18,6 +18,7 @@
 
 #include "land.hh"
 #include "unit.hh"
+#include "asset/assetref.h"
 
 class ConvertClass;
 class Surface;
@@ -359,8 +360,8 @@ class UnitTypeClass : public TechnoTypeClass
 		 * by their own types. They are fetched once at startup, since every visceroid on
 		 * the map looks alike.
 		 */
-		static void const * SmallVisceroidShapes;
-		static void const * LargeVisceroidShapes;
+		static AssetRef<ShapeSet> const SmallVisceroidShapes;
+		static AssetRef<ShapeSet> const LargeVisceroidShapes;
 };
 
 extern Surface * EightBitSurface;
