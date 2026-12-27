@@ -1820,15 +1820,16 @@ void HouseClass::Harvested(int tiberium, TiberiumType slot, [[maybe_unused]] Inc
 			tiberium = Capacity - Tiberium.Get_Total_Amount();
 		}
 
-		for (int index = 0; index < Buildings.Count(); index++) {
-			BuildingClass * b = Buildings[index];
-			if (b && b->IsDown && b->House == this) {
-				if (b->Class->Capacity > 0) {
-					while (tiberium > 0 && b->Class->Capacity > b->Storage.Get_Total_Amount()) {
-						b->Storage.Increase_Amount(1, slot);
-						Tiberium.Increase_Amount(1, slot);
-						tiberium--;
-					}
+		/*
+		** Iterate from StorageBuilding list instead of global building array
+		*/
+
+		for (auto & bstorage : StorageBuilding) {
+			if (bstorage->IsDown) {
+				while (tiberium > 0 && bstorage->Class->Capacity > bstorage->Storage.Get_Total_Amount()) {
+					bstorage->Storage.Increase_Amount(1, slot);
+					Tiberium.Increase_Amount(1, slot);
+					tiberium--;
 				}
 			}
 		}
@@ -3198,6 +3199,10 @@ void HouseClass::Detach(AbstractClass const * target, bool all)
 	if (target->RTTI == RTTI_BUILDING) {
 		if (all) {
 			ConYards.Delete(((BuildingClass *)target));
+			/*
+			** detach StorageBuilding if any
+			*/
+			std::erase(StorageBuilding, ((BuildingClass *)target));
 		}
 	}
 
@@ -6728,6 +6733,10 @@ void HouseClass::Compute_CRC(CRCEngine & crc) const
 	for (int i = 0; i < ConYards.Count(); i++) {
 		if (ConYards[i] != NULL) crc(ConYards[i]->Fetch_ID());
 	}
+
+	crc((int)StorageBuilding.size());
+	for (auto & sbld : StorageBuilding) crc(sbld->Fetch_ID());
+
 	crc(Difficulty);
 	crc(FirepowerBias);
 	crc(GroundspeedBias);
@@ -6899,6 +6908,7 @@ void HouseClass::Serialize(SaveStreamClass & stream)
 	stream.Serialize(Class);
 	stream.Serialize(HouseTags);
 	stream.Serialize(ConYards);
+	stream.Serialize(StorageBuilding);
 	stream.Serialize(Difficulty);
 	stream.Serialize(FirepowerBias);
 	stream.Serialize(GroundspeedBias);

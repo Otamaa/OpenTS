@@ -354,6 +354,10 @@ BuildingClass::~BuildingClass(void)
 	}
 
 	House->Update_Present_Super_Weapons();
+	/*
+	* erase building from storage list when deleted
+	*/
+	std::erase(House->StorageBuilding, this);
 
 	if (GameActive) {
 		if (Strength != LastStrength) {
@@ -1925,6 +1929,11 @@ bool BuildingClass::Unlimbo(Coord const & coord, Dir256 dir)
 					return(false);
 				}
 
+				/*
+				* add current building to storage list because it has been upgraded
+				*/
+				if (Class->Capacity > 0) House->StorageBuilding.emplace_back(this);
+
 				House->RecalcRadar = true;
 				House->RecalcPower = true;
 				int levels = Class->PowersUpToLevel;
@@ -2103,6 +2112,11 @@ bool BuildingClass::Unlimbo(Coord const & coord, Dir256 dir)
 		if (Class->ToBuild != RTTI_NONE) {
 			House->Update_Factories(*Class);
 		}
+
+		/*
+		* add current building to storage list
+		*/
+		if (Class->Capacity > 0) House->StorageBuilding.emplace_back(this);
 
 		return(true);
 	}
@@ -3685,6 +3699,12 @@ bool BuildingClass::Limbo(void)
 
 	if (!IsInLimbo) {
 
+		/*
+		* remove the storage building regardless it upgrade or not
+		*/
+		if (Class->Capacity > 0)
+			std::erase(House->StorageBuilding, this);
+
 		if (Class->IsLaserFencePost) {
 			Update_Laser_Fence_Connections(false);
 		}
@@ -4641,6 +4661,13 @@ bool BuildingClass::Captured(HouseClass * newowner)
 		*/
 		newowner->CapturedBuildings->Increment_Unit_Total(Class->HeapID);
 
+		/*
+		** Swap the StorageBuilding listings
+		*/
+		if (Class->Capacity > 0) {	
+			std::erase(House->StorageBuilding, this);
+			newowner->StorageBuilding.emplace_back(this);
+		}
 		/*
 		**	If there is something loaded, then it gets captured as well.
 		*/
