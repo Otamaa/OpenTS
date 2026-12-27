@@ -123,6 +123,8 @@ class BuildingClass : public TechnoClass
 		 * they were added. Each carries the extra weapon, power, and super weapon it grants.
 		 */
 		BuildingTypeClass const * Upgrades[BUILDING_UPGRADE_MAX];
+		bool StorageAvaible[BUILDING_UPGRADE_MAX];
+		int PendingUpgrades[BUILDING_UPGRADE_MAX];
 
 		/*
 		 * This is the super weapon being launched from this building, so that a silo serving
@@ -398,7 +400,7 @@ class BuildingClass : public TechnoClass
 		bool Can_Upgrade(BuildingTypeClass const * upgrade, HouseClass const * upgrader) const;
 		bool Can_Redeploy(void) const;
 		bool Can_Toggle_Power(void) const;
-		bool Add_Upgrade(void);
+		bool Add_Upgrade(BuildingTypeClass* upgclass);
 		bool Remove_Upgrade(void);
 		void Sell_All_Upgrades(void);
 		virtual ObjectTypeClass const * Class_Of(void) const override;

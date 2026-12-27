@@ -234,6 +234,7 @@ HouseClass::HouseClass(HouseTypeClass const * type) :
 	Class((HouseTypeClass *)type),
 	HouseTags(),
 	ConYards(),
+	StorageBuilding(),
 	Difficulty(Scen->CDifficulty),
 	FirepowerBias(1.0),
 	GroundspeedBias(1.0),

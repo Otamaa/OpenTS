@@ -180,7 +180,7 @@ class HouseClass : public AbstractClass
 		 */
 		DynamicVectorClass<BuildingClass *> ConYards;
 
-		std::vector<BuildingClass*> StorageBuilding;
+		std::list<BuildingClass*> StorageBuilding;
 		/*
 		**	This is the handicap (difficulty level) assigned to this house.
 		*/

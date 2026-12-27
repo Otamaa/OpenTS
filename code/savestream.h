@@ -25,6 +25,7 @@
 #include <typeinfo>
 #include <utility>
 #include <vector>
+#include <list>
 
 class SaveStreamClass;
 
@@ -186,6 +187,7 @@ class SaveStreamClass
 				Fail();
 				return(false);
 			}
+
 			return(true);
 		}
 
@@ -324,6 +326,33 @@ class SaveStreamClass
 			} else {
 				for (int index = 0; index < count; index++) {
 					Serialize_Element(value[index], where);
+				}
+			}
+		}
+
+		template<typename T>
+		void Serialize(std::list<T> & value, std::source_location const & where = std::source_location::current())
+		{
+			int count = Is_Saving() ? static_cast<int>(value.size()) : 0;
+			Serialize(count);
+
+			if (Is_Loading()) {
+				if (!Fits(count, (std::is_arithmetic_v<T> || std::is_enum_v<T>) ? sizeof(T) : 1)) {
+					return;
+				}
+
+				if (!Reserve(value, count)) {
+					return;
+				}
+			}
+
+			if constexpr (std::is_arithmetic_v<T> || std::is_enum_v<T>) {
+				for (T & element : value) {
+					Serialize(element);
+				}
+			} else {
+				for (T & element : value) {
+					Serialize_Element(element, where);
 				}
 			}
 		}

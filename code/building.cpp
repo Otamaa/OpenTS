@@ -294,6 +294,8 @@ BuildingClass::BuildingClass(BuildingTypeClass const * type, HouseClass * house)
 
 	for (int i = 0; i < BUILDING_UPGRADE_MAX; i++) {
 		Upgrades[i] = NULL;
+		StorageAvaible[i] = false;
+		PendingUpgrades[i] = false;
 	}
 
 	if (Class != NULL) {
@@ -1933,7 +1935,7 @@ bool BuildingClass::Unlimbo(Coord const & coord, Dir256 dir)
 				* add current building to storage list because it has been upgraded
 				*/
 				if (Class->Capacity > 0) House->StorageBuilding.emplace_back(this);
-
+				
 				House->RecalcRadar = true;
 				House->RecalcPower = true;
 				int levels = Class->PowersUpToLevel;
@@ -1945,10 +1947,10 @@ bool BuildingClass::Unlimbo(Coord const & coord, Dir256 dir)
 					strncpy(anim, Class->GraphicName, sizeof(building->Class->AnimData[0].Anim));
 				}
 				while (levels) {
-					building->Add_Upgrade();
+					building->Add_Upgrade(Class);
 					levels--;
 				}
-				building->Upgrades[building->UpgradeLevel - 1] = Class;
+
 				Adjust_House_Power(House);
 				House->Enable_Available_Super_Weapons();
 				House->IsRecalcNeeded = true;
@@ -7442,9 +7444,10 @@ void BuildingClass::Read_INI(CCINIClass const & ini)
 					if (upgradecount) {
 						for (i = 0; i < upgradecount; i++) {
 							if (upgrades[i] != STRUCT_NONE) {
-								BuildingTypeClass *utype = BuildingTypes[upgrades[i]];
-								BuildingClass *u = new BuildingClass(utype, bhptr);
-								u->Unlimbo(cell, facing);
+								/*
+								** move the update affects outside this to ensure type ini are loaded properly
+								*/
+								b->PendingUpgrades[i] = upgrades[i];
 							}
 						}
 					}
@@ -8009,7 +8012,7 @@ void const * BuildingClass::Get_Image_Data(void) const
 /// the new hardware appears. A wall tower cycles its turret instead.
 /// </summary>
 /// <returns>bool; Was the upgrade accepted?</returns>
-bool BuildingClass::Add_Upgrade(void)
+bool BuildingClass::Add_Upgrade(BuildingTypeClass * upgclass)
 {
 	if (Strength != Class->MaxStrength) {
 		Strength = Class->MaxStrength;
@@ -8027,19 +8030,19 @@ bool BuildingClass::Add_Upgrade(void)
 		IsToDisplay = true;
 	}
 
+	if (UpgradeLevel == Class->Upgrades && Class != Rule->WallTower) {
+		return (false);
+	}
+	UpgradeLevel++;
+
 	if (Class == Rule->WallTower) {
 		int index = TurretIndex + 1;
 		if (index > 2) index = 0;
 		Set_Turret_Index(index);
-		UpgradeLevel++;
-		return(true);
 	}
 
-	if (UpgradeLevel == Class->Upgrades) {
-		return(false);
-	}
-
-	UpgradeLevel++;
+	Upgrades[UpgradeLevel - 1] = upgclass;
+	StorageAvaible[UpgradeLevel - 1] = upgclass->Capacity > 0;
 	Begin_Anim((BAnimType)(UpgradeLevel - 1), HealthRatio <= Rule->ConditionYellow);
 
 	return(true);
@@ -8058,22 +8061,32 @@ bool BuildingClass::Remove_Upgrade(void)
 		return(false);
 	}
 
+	auto& pUpgrade = Upgrades[UpgradeLevel - 1]; 
+	const bool hasUpgrade = pUpgrade != NULL;
+
+	if (!hasUpgrade) return (false);
+
 	bool super = false;
-	if (Upgrades[UpgradeLevel-1] != NULL && Upgrades[UpgradeLevel-1]->SuperWeapon != SUPER_NONE) {
+	if (pUpgrade->SuperWeapon != SUPER_NONE) {
 		super = true;
 	}
 
-	if (Upgrades[UpgradeLevel-1] != NULL && Upgrades[UpgradeLevel-1]->IsTurretEquipped) {
-		End_Anim(BANIM_TURRET);
-		Upgrades[UpgradeLevel-1] = NULL;
-		UpgradeLevel = 0;
-		TurretIndex = -1;
-		if (super) House->Update_Present_Super_Weapons();
-		return(true);
+	if (pUpgrade->Capacity > 0) {
+		StorageAvaible[UpgradeLevel - 1] = false;
 	}
 
-	End_Anim((BAnimType)(UpgradeLevel-1));
-	Upgrades[--UpgradeLevel] = NULL;
+	if (!StorageAvaible[0] && !StorageAvaible[1] && !StorageAvaible[2] && Class->Capacity <= 0) std::erase(House->StorageBuilding,this);
+
+	if (pUpgrade->IsTurretEquipped) {
+		End_Anim(BANIM_TURRET);
+		TurretIndex = -1;
+	}
+
+	End_Anim((BAnimType)(UpgradeLevel - 1));
+	pUpgrade = NULL;
+	--UpgradeLevel;
+
+	
 	if (super) House->Update_Present_Super_Weapons();
 	return(true);
 
@@ -9190,6 +9203,8 @@ void BuildingClass::Serialize(SaveStreamClass & stream)
 	stream.Serialize(AnimToTrack);
 	stream.Serialize(Anims);
 	stream.Serialize(Upgrades);
+	stream.Serialize(StorageAvaible);
+	stream.Serialize(PendingUpgrades);
 	stream.Serialize(LastSuperWeaponIndex);
 	stream.Serialize(TurretIndex);
 	stream.Serialize(BuildingLight);
@@ -9287,7 +9302,10 @@ void BuildingClass::Compute_CRC(CRCEngine & crc) const
 	}
 	for (int i = 0; i < BUILDING_UPGRADE_MAX; i++) {
 		if (Upgrades[i] != NULL) crc(Upgrades[i]->Fetch_ID());
+		crc(StorageAvaible[i]);
+		crc(PendingUpgrades[i]);
 	}
+
 	crc(LastSuperWeaponIndex);
 	crc(TurretIndex);
 	crc(GateTimer.Time_Spent());
@@ -10042,7 +10060,6 @@ int BuildingClass::Anti_Air_Defense_Value(void)
 	for (int i = 0; i < BUILDING_UPGRADE_MAX; i++) {
 		if (Upgrades[i] != NULL && Upgrades[i]->AntiAirValue > 0) {
 			return(Upgrades[i]->AntiAirValue);
-			break;
 		}
 	}
 
