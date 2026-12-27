@@ -1,4 +1,4 @@
-import './check-selector-render.mjs';
+import { checkRetiredCopy } from './check-selector-render.mjs';
 
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -432,12 +432,6 @@ for (const relative of ['keys/aa/index.html', 'keys/basenormal/index.html']) {
 	}
 }
 
-/* The AI-assistance notice is site-level: one page carries it, never a page
-   about one entity. The effect filter appears only where a table has something
-   to filter. */
-const aiAssistanceNotice = 'This manual was produced with AI assistance and may contain imprecisions.';
-const filterTableRoot = /<div class="[^"]*\bots-filter-table\b[^"]*" data-reference-table>[\s\S]*?<p class="ots-empty"/g;
-const aiNoticePages = [];
 // RC notes belong only in the release candidates' GitHub notes; the manual validation
 // keeps their IDs apart from change record IDs, so a page at a note's ID is a leaked note.
 const rcNoteFolder = resolve('../changes/rc');
@@ -447,30 +441,6 @@ if (existsSync(rcNoteFolder)) {
 			throw new Error(`The site publishes the RC note changes/rc/${name}`);
 		}
 	}
-}
-for (const relative of readdirSync(resolve('dist'), { recursive: true })) {
-	const path = String(relative).split('\\').join('/');
-	if (!path.endsWith('.html')) continue;
-	const html = readFileSync(resolve('dist', relative), 'utf8');
-	if (html.includes(aiAssistanceNotice)) aiNoticePages.push(path);
-	for (const [table] of html.matchAll(filterTableRoot)) {
-		const inert = table.includes('data-effect-value="none"') || table.includes('data-effect-value="partial"');
-		if (inert !== table.includes('<select data-effect>')) {
-			throw new Error(inert
-				? `${path} hides the runtime-effect filter from a table that lists an inert setting`
-				: `${path} offers the runtime-effect filter on a table with nothing to filter`);
-		}
-	}
-}
-if (aiNoticePages.length !== 1 || aiNoticePages[0] !== 'index.html') {
-	throw new Error(`The AI-assistance notice must appear on the landing page alone; found on ${aiNoticePages.join(', ') || 'no page'}`);
-}
-
-const retiredBuildingException = readdirSync(resolve('dist'), { recursive: true })
-	.filter((path) => path.endsWith('.html'))
-	.find((path) => readFileSync(resolve('dist', path), 'utf8').includes('Except BuildingType'));
-if (retiredBuildingException) {
-	throw new Error(`Retired "Except BuildingType" copy remains in ${retiredBuildingException}`);
 }
 
 const mappingMain = renderedMain('mapping/index.html');
@@ -653,7 +623,27 @@ if (!locomotionNavigationLink?.includes('aria-current="page"')) {
 	throw new Error('Locomotion is not the current Internals navigation entry on its own page');
 }
 
+const notFound = renderedMain('404.html');
+if (!notFound.includes('Page not found') || !notFound.includes(`href="${base}/"`) || notFound.includes('data-pagefind-body')) {
+	throw new Error('404.html must link back to the manual and stay out of search');
+}
+
 const otherMain = renderedMain('reference/other/index.html');
+const otherNav = renderedLocalNavigation('reference/other/index.html', 'reference');
+for (const [slug, sibling, key] of [
+	['general', 'sound-general', 'crossfade'],
+	['sound-general', 'general', 'channels'],
+]) {
+	const relative = `reference/other/${slug}/index.html`;
+	const link = `href="${base}/reference/other/${slug}/"`;
+	if (!otherMain.includes(link) || !otherNav.includes(link)) {
+		throw new Error(`Other INI files must link to ${slug} from the index and sidebar`);
+	}
+	renderedReferenceRow(relative, key);
+	if (!renderedMain(relative).includes(`href="${base}/reference/other/${sibling}/"`)) {
+		throw new Error(`${relative} must link to the other [General] section`);
+	}
+}
 for (const text of [
 	'SUN.INI', 'Options file', 'BATTLE*.INI', 'Campaign definitions',
 	'SOUND.INI / SOUND01.INI', 'Sound effects', 'THEME.INI + THEME01.INI', 'Music tracks',
@@ -716,7 +706,7 @@ for (const [relative, rootMarker] of [
 	['reference/enums/mission/index.html', 'data-enum-table'],
 ]) {
 	const main = renderedMain(relative);
-	const root = main.match(new RegExp(`<div class="[^"]*\\bots-filter-table\\b[^"]*" ${rootMarker}>[\\s\\S]*?<p class="ots-empty"`))?.[0];
+	const root = main.match(new RegExp(`<div class="[^"]*\\bots-filter-table\\b[^"]*" ${rootMarker}\\b[^>]*>[\\s\\S]*?<p class="ots-empty"`))?.[0];
 	if (!root || !/<div class="ots-reference-controls">[\s\S]*?<\/div><div class="ots-tablewrap">/.test(root)) {
 		throw new Error(`${relative} must keep controls and results as direct children of the filter-table frame`);
 	}
@@ -790,27 +780,6 @@ if (!usingNav.includes(`href="${base}/using/command-line/"`)) {
 	throw new Error('Using local navigation does not link Command line options');
 }
 
-const discordInvite = 'https://opents.net/discord';
-const discordPages = readdirSync(resolve('dist'), { recursive: true })
-	.filter((path) => path.endsWith('.html'))
-	.filter((path) => readFileSync(resolve('dist', path), 'utf8').includes(discordInvite));
-if (isDemoPublication && discordPages.length > 0) {
-	throw new Error('Demo publication includes the Discord link in ' + discordPages[0]);
-}
-if (!isDemoPublication && discordPages.length === 0) {
-	throw new Error('Normal publication is missing the Discord link');
-}
-
-const documentationStatusPage = readdirSync(resolve('dist'), { recursive: true })
-	.filter((path) => path.endsWith('.html'))
-	.find((path) => {
-		const html = readFileSync(resolve('dist', path), 'utf8');
-		return html.includes('aria-label="Documentation status"') || html.includes('Explanation wanted');
-	});
-if (documentationStatusPage) {
-	throw new Error(`Reader-facing documentation status UI or copy remains in ${documentationStatusPage}`);
-}
-
 for (const [alias, destination] of [
 	['mapping/actions/41/index.html', '/mapping/actions/taction-play-anim/'],
 	['mapping/events/34/index.html', '/mapping/events/tevent-near-waypoint/'],
@@ -843,14 +812,43 @@ for (const [, fragment] of commandLineMain.matchAll(/href="#([^"]+)"/g)) {
 }
 const escapedBase = base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const commandLineLink = new RegExp(`href="${escapedBase}/using/command-line/#([^"]+)"`, 'g');
+
+const aiAssistanceNotice = 'This manual was produced with AI assistance and may contain imprecisions.';
+const filterTableRoot = /<div class="[^"]*\bots-filter-table\b[^"]*" data-reference-table\b[^>]*>[\s\S]*?<p class="ots-empty"/g;
+const aiNoticePages = [];
+let discordPage;
 for (const relative of readdirSync(resolve('dist'), { recursive: true })) {
-	if (!String(relative).endsWith('.html')) continue;
+	const path = relative.replaceAll('\\', '/');
+	if (!path.endsWith('.html')) continue;
 	const html = readFileSync(resolve('dist', relative), 'utf8');
+	checkRetiredCopy(html, path);
+	if (/<td\b[^>]*>\s*:{3,}\s*<\/td>/.test(html)) {
+		throw new Error(`${path} renders an aside marker in a table. Add a blank line before the closing :::`);
+	}
+	if (html.includes(aiAssistanceNotice)) aiNoticePages.push(path);
+	if (html.includes('https://opents.net/discord')) discordPage ??= path;
+	for (const [table] of html.matchAll(filterTableRoot)) {
+		const inert = table.includes('data-effect-value="none"') || table.includes('data-effect-value="partial"');
+		if (inert !== table.includes('<select data-effect>')) {
+			throw new Error(inert
+				? `${path} hides the runtime-effect filter from a table that lists an inert setting`
+				: `${path} offers the runtime-effect filter on a table with nothing to filter`);
+		}
+	}
 	for (const [, fragment] of html.matchAll(commandLineLink)) {
 		if (!commandLineIds.includes(fragment)) {
 			throw new Error(`${relative} links to using/command-line/#${fragment}, which the page does not have`);
 		}
 	}
+}
+if (aiNoticePages.length !== 1 || aiNoticePages[0] !== 'index.html') {
+	throw new Error(`The AI-assistance notice must appear on the landing page alone; found on ${aiNoticePages.join(', ') || 'no page'}`);
+}
+if (isDemoPublication && discordPage) {
+	throw new Error('Demo publication includes the Discord link in ' + discordPage);
+}
+if (!isDemoPublication && !discordPage) {
+	throw new Error('Normal publication is missing the Discord link');
 }
 
 /* Both primary entry points carry the same button affordance the reference

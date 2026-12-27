@@ -27,13 +27,38 @@ just to silence validation.
 ## Generation and validation
 
 Use `tools/manage.py` as the contributor interface. `update` runs `extract.py`,
-`scripting.py`, and `commands.py`, checks that all three produced output, then
-replaces the tracked catalogs. It rolls back on an operating-system failure;
-launcher changes must keep the transaction atomic.
+`scripting.py`, and `commands.py` while it reads the Git base. It replaces
+changed catalogs only after the base check and all three generators succeed.
+It preserves unchanged files, including their checkout line endings, and rolls
+back replacements on an operating-system failure.
 
-`check` writes the same three files to a temporary directory and compares them
-with the tracked copies before validating authored data and checking the site.
-It must not change the tracked catalogs.
+`check` validates the working tree while the generators write temporary copies.
+It leaves the tracked catalogs unchanged. By default, the tests and site checks
+start only if validation passes and all three copies match the tracked catalogs.
+
+The full check sets `MANUAL_CHECK_TYPES=1` for the fixture build. Astro starts
+`astro-check` after generating the types in `.astro/` and waits for diagnostics
+before the build can pass. Keep the standalone `astro check` in
+`check --skip-build` so it generates fresh types without a build.
+
+Astro renders Markdown with Sätteri during content sync. The
+[`markdownBaseLinks` plugin](site/src/lib/markdown-base-links.mjs) adds the
+deployment base to root-relative links and images. Check both the root and a
+subpath deployment when changing this plugin.
+
+`check --skip-build --incremental` runs the tests alongside validation and
+extraction. It can reuse successful results from earlier checks in the same
+working tree. The local records in `.cache/manual/` contain only input hashes.
+
+| Result | Inputs that must match |
+| --- | --- |
+| Release tests in temporary repositories | Manual tools and tests, schemas, Python and its pinned package versions, and Git |
+| Extractor tests | The release test inputs, `code/`, and `manual/data/` |
+| Astro type diagnostics | Site sources and configuration, schemas, declarations after `astro sync`, Node, and npm installation metadata |
+
+When a test starts reading another input, include it in `tools/check_cache.py`
+or take that test out of the cached group. Run without `--incremental` after
+editing installed dependencies in place.
 
 The repository-wide typed-INI inventory is fail-closed. Exclude only a genuinely
 non-public or exceptional read, with a durable reason. Where an enrolled reader
@@ -337,6 +362,12 @@ Published routes are stable. Moving or removing a page requires a redirect,
 alias, or tombstone at its established URL and an artifact-level test. Changing
 a title must not change its route by accident.
 
+In Other INI files, the music `[General]` section keeps
+`/reference/other/general/`. The sound effects section uses
+`/reference/other/sound-general/`. If another section would share a route,
+set `literalSlugs` on its file in `OTHER_INI_FILES` in
+`site/src/lib/reference.mjs`. Leave the existing route in place.
+
 When a trigger event's C++ name changes, map the new name to the existing
 manual ID in `EVENT_MANUAL_IDS` in `tools/scripting_engine.py`. The catalog
 keeps `id` for routes and history and uses `engine_id` for the new name.
@@ -354,6 +385,29 @@ over that route.
 
 Every route change must be deliberate and reviewed with the rendered route
 diff.
+
+## Search
+
+`site/src/components/Search.astro` replaces Starlight's search dialog. It lists
+pages whose names match the query, then pages whose text matches.
+
+- The build writes every page's title, description, and section to
+  `dist/search-names.json`. `site/src/lib/search-names.mjs` orders the name
+  matches: exact names first, then names that start with the query, with
+  feature pages before settings.
+- A change record is listed by name only for its exact title or when the
+  Changes filter is on. Among text matches, all change records follow the other
+  pages.
+- Words such as "how do I" are left out of a query. When fewer than 20 pages
+  contain every remaining word, the dialog adds up to 20 pages that contain two
+  or more of them, or one when no other page has two.
+- Pagefind supplies the text matches. Mark repeated content, such as a table
+  that lists other pages, with `data-pagefind-ignore`; otherwise the listing
+  page competes with the pages it links to.
+
+`check:search` fails when a page does not come first for its own title. Add a
+query there when a ranking change fixes a specific search. Search works only in
+a built site: run `npm run build`, then `npm run preview`.
 
 ## Publication
 

@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const html = (relative) => readFileSync(resolve('dist', relative), 'utf8');
@@ -10,12 +10,12 @@ const rejectText = (source, text, context) => {
 };
 
 const direct = html('keys/aa/index.html');
-requireText(direct, '<dt>Section</dt><dd><code>[&lt;ObjectType ID&gt;]</code></dd>', 'Direct key specification');
+requireText(direct, '<dt>Section</dt> <dd><code>[&lt;ObjectType ID&gt;]</code></dd>', 'Direct key specification');
 rejectText(direct, 'Loaded through', 'Direct key specification');
 rejectText(direct, 'Image ID: Image= value; ObjectType ID when omitted', 'Direct key specification');
 
 const image = html('keys/fireangle/index.html');
-requireText(image, '<dt>Section</dt><dd><code>[&lt;Image ID&gt;]</code><small>Image ID: Image= value; ObjectType ID when omitted</small></dd>', 'Image key specification');
+requireText(image, '<dt>Section</dt> <dd><code>[&lt;Image ID&gt;]</code> <small>Image ID: Image= value; ObjectType ID when omitted</small></dd>', 'Image key specification');
 requireText(image, '<th>Order</th><th>File</th><th>Section</th>', 'Secondary read table');
 requireText(image, '<code>[&lt;ObjectType ID&gt;]</code>', 'Secondary direct read');
 
@@ -64,6 +64,8 @@ const rejected = [
 	'Browse the manual',
 	"What's new",
 	'Explanation wanted',
+	'aria-label="Documentation status"',
+	'Except BuildingType',
 	'Evidence boundary',
 	'source-traced; not runtime-tested',
 	'illustrative, not recommended',
@@ -71,9 +73,8 @@ const rejected = [
 	'One action record. Replace values in angle brackets.',
 	'There are no focused automated tests',
 ];
-for (const relative of readdirSync(resolve('dist'), { recursive: true })) {
-	if (!relative.endsWith('.html')) continue;
-	const source = html(relative);
+
+export function checkRetiredCopy(source, relative) {
 	for (const phrase of rejected) rejectText(source, phrase, relative);
 }
 
