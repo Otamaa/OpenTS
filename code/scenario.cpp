@@ -2249,21 +2249,21 @@ ScenarioState Read_Scenario_INI(CCINIClass const & ini, bool is_mapgen)
 	BuildingClass::Init_All_Laser_Fences();
 	ScenarioInit = save_init;
 
-	save_init = ScenarioInit;
-	ScenarioInit = 0;
-	for (int i = 0; i < Buildings.Count(); i++) {
-		BuildingClass * building = Buildings[i];
-		if (building != NULL) {
-			for (auto& upg : building->PendingUpgrades) {
-				if (upg < 0 || upg >= BuildingTypes.Count()) continue;
-				BuildingTypeClass * utype = BuildingTypes[upg];
-				BuildingClass * u = new BuildingClass(utype, building->House);
-				u->Unlimbo(building->Center_Coord(), building->PrimaryFacing.Current().As_Dir256());
-				upg = -1;
-			}
-		}
-	}
-	ScenarioInit = save_init;
+	//save_init = ScenarioInit;
+	//ScenarioInit = 0;
+	//for (int i = 0; i < Buildings.Count(); i++) {
+	//	BuildingClass * building = Buildings[i];
+	//	if (building != NULL) {
+	//		for (auto& upg : building->PendingUpgrades) {
+	//			if (upg < 0 || upg >= BuildingTypes.Count()) continue;
+	//			BuildingTypeClass * utype = BuildingTypes[upg];
+	//			BuildingClass * u = new BuildingClass(utype, building->House);
+	//			u->Unlimbo(building->Center_Coord(), building->PrimaryFacing.Current().As_Dir256());
+	//			upg = -1;
+	//		}
+	//	}
+	//}
+	//ScenarioInit = save_init;
 
 
 

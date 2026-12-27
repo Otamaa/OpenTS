@@ -7447,7 +7447,11 @@ void BuildingClass::Read_INI(CCINIClass const & ini)
 								/*
 								** move the update affects outside this to ensure type ini are loaded properly
 								*/
-								b->PendingUpgrades[i] = upgrades[i];
+								//b->PendingUpgrades[i] = upgrades[i];
+								BuildingTypeClass * utype = BuildingTypes[upgrades[i]];
+								BuildingClass * u = new BuildingClass(utype, bhptr);
+								u->Unlimbo(cell, facing);
+
 							}
 						}
 					}
