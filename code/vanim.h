@@ -23,6 +23,8 @@ class Coord;
 
 class VoxelAnimClass : public ObjectClass, public BounceClass
 {
+	MEMORY_POOL_GLUE(VoxelAnimClass)
+
 		typedef ObjectClass BASECLASS;
 
 	public:

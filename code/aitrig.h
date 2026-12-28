@@ -54,6 +54,8 @@ class CRCEngine;
 
 class AITriggerTypeClass : public AbstractTypeClass
 {
+	MEMORY_POOL_GLUE(AITriggerTypeClass)
+
 		typedef AbstractTypeClass BASECLASS;
 
 	public:

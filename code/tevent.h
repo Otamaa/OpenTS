@@ -65,6 +65,8 @@ char const * Name_From_Event(TEventType event);
 */
 class TEventClass : public AbstractClass
 {
+	MEMORY_POOL_GLUE(TEventClass)
+
 		typedef AbstractClass BASECLASS;
 
 	public:

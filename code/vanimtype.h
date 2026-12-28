@@ -23,6 +23,8 @@ class ParticleSystemTypeClass;
 
 class VoxelAnimTypeClass : public ObjectTypeClass
 {
+	MEMORY_POOL_GLUE(VoxelAnimTypeClass)
+
 		typedef ObjectTypeClass BASECLASS;
 
 	public:

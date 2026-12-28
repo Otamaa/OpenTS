@@ -27,6 +27,8 @@ template<class T> class DynamicVectorClass;
 
 class FoggedObjectClass : public AbstractClass
 {
+	MEMORY_POOL_GLUE(FoggedObjectClass)
+
 		typedef AbstractClass BASECLASS;
 
 		friend class CellClass;

@@ -786,10 +786,8 @@ void TeamClass::Regroup(void)
 		Cell dest = Zone->Center_Coord().As_Cell();
 		int max	= 0x7FFFFFFF;
 
-		for (int index = 0; index < Buildings.Count(); index++) {
-			BuildingClass * b = Buildings[index];
-
-			if (b != NULL && !b->IsInLimbo && b->House == House && b->PrimaryWeapon == NULL) {
+		for (BuildingClass * b : House->OwnedBuildings) {
+			if (b != NULL && b->IsActive && !b->IsInLimbo && b->PrimaryWeapon == NULL) {
 				Cell cell = b->Center_Coord().As_Cell();
 				int dist = b->Distance(Zone->Center_Coord()) * (Map.Cell_Threat(cell, *House) + 1);
 
@@ -3529,26 +3527,19 @@ void TeamClass::TMission_MOVETO_BUILDING_WITH_PROPERTY(TeamMissionClass * missio
 /// </summary>
 void TeamClass::TMission_SCOUT(TeamMissionClass * mission, bool)
 {
-	int i;
-
 	bool should_continue = true;
 	if (HouseToScout == NULL) {
 
-		int scouted_count = 0;
-		for (i = 0; i < House->ScoutNodes.Count(); i++) {
-			if (!House->ScoutNodes[i].IsScouted) {
-				scouted_count++;
-			}
-		}
+		const int scouted_count = std::ranges::count_if(House->ScoutNodes, [](auto & node) { return !node.IsScouted; });
 
 		if (scouted_count > 0) {
 
 			int picked = Random_Pick(0, scouted_count - 1);
 
-			for (i = 0; i < House->ScoutNodes.Count(); i++) {
-				if (!House->ScoutNodes[i].IsScouted) {
+			for (auto& node : House->ScoutNodes) {
+				if (!node.IsScouted) {
 					if (picked == 0) {
-						HouseToScout = House->ScoutNodes[i].House;
+						HouseToScout = node.House;
 						break;
 					} else {
 						picked--;
@@ -3556,17 +3547,18 @@ void TeamClass::TMission_SCOUT(TeamMissionClass * mission, bool)
 				}
 			}
 
-			DynamicVectorClass<BuildingClass *> targets;
+			std::vector<BuildingClass *> targets;
+			targets.reserve(HouseToScout->OwnedBuildings.size());
 
-			for (i = 0; i < Buildings.Count(); i++) {
-				if (HouseToScout == Buildings[i]->House) {
-					targets.Add(Buildings[i]);
-				}
+			for (auto pBld : HouseToScout->OwnedBuildings) {
+				if (!pBld || !pBld->IsActive || pBld->IsInLimbo) continue;
+
+				targets.emplace_back(pBld);
 			}
 
-			if (targets.Count() > 0) {
+			if (!targets.empty()) {
 
-				int picked = Random_Pick(0, targets.Count() - 1);
+				int picked = Random_Pick(0, (int)targets.size() - 1);
 				BuildingClass * target = targets[picked];
 
 				FootClass * leader = Fetch_A_Leader();
@@ -3660,9 +3652,7 @@ BuildingClass * TeamClass::Pick_Building_With_Property(BuildingTypeClass const *
 	int best_dist = -1;
 	BuildingClass *best_ptr = NULL;
 
-	for (int index = 0; index < Buildings.Count(); index++) {
-
-		BuildingClass *ptr = Buildings[index];
+	for (BuildingClass * ptr : Buildings) {
 
 		if (!ptr->IsActive || ptr->IsInLimbo || !ptr->IsDown) {
 			continue;

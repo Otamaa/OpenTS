@@ -45,7 +45,6 @@ inline bool TypeList<T>::Is_In_List(T const & object) const
 	return(BASECLASS::ID(object) != -1);
 }
 
-
 // An empty list picks nothing rather than dividing by zero.
 template<typename T>
 inline T const TypeList<T>::Pick(int index) const

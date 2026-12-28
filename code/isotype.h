@@ -208,6 +208,8 @@ static_assert(sizeof(IsoTileSet) == 20, "the TMP header is 16 bytes on disk, fol
 */
 class IsometricTileTypeClass : public ObjectTypeClass
 {
+	MEMORY_POOL_GLUE(IsometricTileTypeClass)
+
 		typedef ObjectTypeClass BASECLASS;
 
 	public:

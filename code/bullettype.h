@@ -35,6 +35,8 @@ class Cell;
 */
 class BulletTypeClass : public ObjectTypeClass
 {
+	MEMORY_POOL_GLUE(BulletTypeClass)
+
 		typedef ObjectTypeClass BASECLASS;
 
 	public:

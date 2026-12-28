@@ -49,6 +49,8 @@ class OverlayTypeClass;
 */
 class OverlayClass : public ObjectClass
 {
+	MEMORY_POOL_GLUE(OverlayClass)
+
 		typedef ObjectClass BASECLASS;
 
 	public:

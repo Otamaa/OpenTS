@@ -995,8 +995,7 @@ bool TActionClass::TAction_SELL_ATTACHED(HouseClass * , ObjectClass * , TriggerC
 {
 	bool success = false;
 
-	for (int index = 0; index < Buildings.Count(); index++) {
-		BuildingClass * building = Buildings[index];
+	for (BuildingClass * building : Buildings) {
 		if (building->IsActive &&
 				building->IsDown &&
 				!building->IsInLimbo &&
@@ -1046,8 +1045,7 @@ bool TActionClass::TAction_GO_BERZERK(HouseClass * , ObjectClass * , TriggerClas
 bool TActionClass::TAction_TURN_OFF_ATTACHED(HouseClass * , ObjectClass * , TriggerClass * trig, Cell const & )
 {
 	bool success = false;
-	for (int index = 0; index < Buildings.Count(); index++) {
-		BuildingClass * building = Buildings[index];
+	for (BuildingClass * building : Buildings) {
 		if (building->IsActive &&
 				building->IsDown &&
 				!building->IsInLimbo &&
@@ -1072,8 +1070,7 @@ bool TActionClass::TAction_TURN_OFF_ATTACHED(HouseClass * , ObjectClass * , Trig
 bool TActionClass::TAction_TURN_ON_ATTACHED(HouseClass * , ObjectClass * , TriggerClass * trig, Cell const & )
 {
 	bool success = false;
-	for (int index = 0; index < Buildings.Count(); index++) {
-		BuildingClass * building = Buildings[index];
+	for (BuildingClass * building : Buildings) {
 		if (building->IsActive && building->IsDown && !building->IsInLimbo && building->Tag != NULL && building->Tag->Is_Trigger_Attached(trig) && !building->IsOn) {
 			building->Turn_On();
 			success = true;
@@ -1905,9 +1902,7 @@ bool TActionClass::TAction_RESIZE_PLAYER_VIEW(HouseClass * , ObjectClass * , Tri
 
 	Map.Complete_Radar_Refresh();
 
-	for (int i = Buildings.Count() - 1; i >= 0; i--) {
-		Buildings[i]->Update_Radar_Position(true);
-	}
+	for (auto & bld : Buildings | std::views::reverse) bld->Update_Radar_Position(true);
 
 	Speak(VOX_NEW_TERRAIN);
 	return(true);
@@ -2142,8 +2137,7 @@ bool TActionClass::TAction_RESHROUD(HouseClass * , ObjectClass * , TriggerClass 
 bool TActionClass::TAction_CHANGE_SPOTLIGHT_BEHAVIOR(HouseClass * , ObjectClass * , TriggerClass * trig, Cell const & )
 {
 	bool success = false;
-	for (int index = 0; index < Buildings.Count(); index++) {
-		BuildingClass * ptr = Buildings[index];
+	for (BuildingClass * ptr : Buildings) {
 		if (ptr->Strength > 0 &&
 				ptr->IsActive &&
 				ptr->IsDown &&

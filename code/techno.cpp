@@ -7988,19 +7988,24 @@ BuildingClass * TechnoClass::Find_Docking_Bay(BuildingTypeClass const * b, bool 
 		**	Loop through all the buildings and find the one that matches the specification
 		**	and is willing to dock with this object.
 		*/
-		for (int index = 0; index < Buildings.Count(); index++) {
-			BuildingClass * building = Buildings[index];
+		auto * beg = friendly ? Buildings.begin() : House->OwnedBuildings.data();
+		auto * end = friendly ? Buildings.end() : House->OwnedBuildings.data() + House->OwnedBuildings.size();
 
+		for (; beg != end; ++beg) {
+
+			BuildingClass * building = *beg;
+
+			if (!building) continue;
+			const auto isSameOwner = [&]() {
+				if (friendly) return building->House->Is_Ally(this);
+
+				return true;
+			};
 			/*
 			**	Check to see if the building qualifies (preliminary scan).
 			*/
-			if (building != NULL &&
-				(friendly ? building->House->Is_Ally(this) : building->House == House) &&
-				!building->IsInLimbo &&
-				building->Class == b &&
-				(!unoccupied || !building->In_Radio_Contact()) &&
-				(RTTI == RTTI_AIRCRAFT || Map.Is_Same_Cell_Zone(Destination_Coord().As_Cell(), building->Center_Coord().As_Cell(), TClass->MZone, Is_Moving_Onto_Bridge(), false, false)) &&
-				((TechnoClass *)this)->Transmit_Message(RADIO_CAN_LOAD, building) == RADIO_ROGER) {
+			if (isSameOwner() && !building->IsInLimbo && building->Class == b && (!unoccupied || !building->In_Radio_Contact()) &&
+				(RTTI == RTTI_AIRCRAFT || Map.Is_Same_Cell_Zone(Destination_Coord().As_Cell(), building->Center_Coord().As_Cell(), TClass->MZone, Is_Moving_Onto_Bridge(), false, false)) && ((TechnoClass *)this)->Transmit_Message(RADIO_CAN_LOAD, building) == RADIO_ROGER) {
 
 				/*
 				**	If the building qualifies and this building is better than the

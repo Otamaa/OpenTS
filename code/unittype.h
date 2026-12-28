@@ -30,6 +30,8 @@ class Surface;
 */
 class UnitTypeClass : public TechnoTypeClass
 {
+	MEMORY_POOL_GLUE(UnitTypeClass)
+
 		typedef TechnoTypeClass BASECLASS;
 
 		enum {

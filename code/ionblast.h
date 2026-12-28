@@ -15,6 +15,8 @@ template<class T> class DynamicVectorClass;
 
 class IonBlastClass : public AbstractClass
 {
+	MEMORY_POOL_GLUE(IonBlastClass)
+
 		typedef AbstractClass BASECLASS;
 
 	public:

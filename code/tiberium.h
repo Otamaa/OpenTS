@@ -30,6 +30,8 @@ class AnimTypeClass;
 
 class TiberiumClass : public AbstractTypeClass
 {
+	MEMORY_POOL_GLUE(TiberiumClass)
+
 		typedef AbstractTypeClass BASECLASS;
 
 	public:

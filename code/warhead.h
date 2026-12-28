@@ -49,6 +49,8 @@ class ParticleSystemTypeClass;
 */
 class WarheadTypeClass : public AbstractTypeClass
 {
+	MEMORY_POOL_GLUE(WarheadTypeClass)
+
 		typedef AbstractTypeClass BASECLASS;
 
 	public:

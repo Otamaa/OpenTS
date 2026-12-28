@@ -23,6 +23,8 @@ template<class T> class DynamicVectorClass;
 
 class AlphaShapeClass : public AbstractClass
 {
+	MEMORY_POOL_GLUE(AlphaShapeClass)
+
 		typedef AbstractClass BASECLASS;
 
 	public:

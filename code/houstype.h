@@ -24,6 +24,8 @@
 */
 class HouseTypeClass : public AbstractTypeClass
 {
+	MEMORY_POOL_GLUE(HouseTypeClass)
+
 		typedef AbstractTypeClass BASECLASS;
 
 	public:

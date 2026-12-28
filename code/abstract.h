@@ -37,6 +37,7 @@
 #include "stimer.h"
 
 #include "house.hh"
+#include "mempool.h"
 #include "rtti.hh"
 #include "targetkind.h"
 

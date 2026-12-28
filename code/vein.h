@@ -24,6 +24,8 @@ class DynamicVectorClass;
 
 class VeinholeMonsterClass : public ObjectClass
 {
+	MEMORY_POOL_GLUE(VeinholeMonsterClass)
+
 		typedef ObjectClass BASECLASS;
 
 	public:

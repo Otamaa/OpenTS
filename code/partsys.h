@@ -24,6 +24,8 @@ class ParticleTypeClass;
 
 class ParticleSystemClass : public ObjectClass
 {
+	MEMORY_POOL_GLUE(ParticleSystemClass)
+
 		typedef ObjectClass BASECLASS;
 
 	public:

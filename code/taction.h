@@ -76,6 +76,8 @@ NeedType Action_Needs(TActionType action);
 */
 class TActionClass : public AbstractClass
 {
+	MEMORY_POOL_GLUE(TActionClass)
+
 		typedef AbstractClass BASECLASS;
 
 	public:

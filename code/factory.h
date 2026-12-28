@@ -43,6 +43,8 @@ class TechnoClass;
 
 class FactoryClass : public AbstractClass, private StageClass
 {
+	MEMORY_POOL_GLUE(FactoryClass)
+
 		friend class HouseClass;
 
 		typedef AbstractClass BASECLASS;

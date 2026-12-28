@@ -2843,9 +2843,8 @@ void Tactical::Draw_Objects(bool forced)
 
 	// Draw repair wrenches, power-off icons, selection text and factory cameos last
 	// so selection boxes and health bars cannot cover them.
-	for (int bindex = 0; bindex < Buildings.Count(); bindex++) {
-		BuildingClass * bptr = Buildings[bindex];
-		if (bptr->IsDown) {
+	for (BuildingClass * bptr : Buildings) {
+		if (bptr && bptr->IsDown && bptr->IsActive && !bptr->IsInLimbo) {
 			Point2D pixel;
 			if (Coord_To_Pixel(bptr->Render_Coord(), pixel)) {
 				Rect rect = TacticalRect;
@@ -2952,8 +2951,7 @@ bool Tactical::Contains_Selectable_Buildings(Rect rect)
 	bottom_right.X = rect.X + TacPixelX + rect.Width;
 	bottom_right.Y = rect.Y + TacPixelY + rect.Height;
 
-	for (int i = 0; i < Buildings.Count(); i++) {
-		BuildingClass * bptr = Buildings[i];
+	for (BuildingClass * bptr: Buildings) {
 		if (bptr->IsActive && bptr->IsToDisplay && bptr->IsDown) {
 			Point2D point = Coord_To_Pixel_Absolute(bptr->Render_Coord());
 			if (point.X >= top_left.X && point.X <= bottom_right.X && point.Y >= top_left.Y && point.Y <= bottom_right.Y) {
@@ -2980,8 +2978,7 @@ void Tactical::Add_Buildings_To_Selectable(Rect rect)
 	bottom_right.X = rect.X + TacPixelX + rect.Width;
 	bottom_right.Y = rect.Y + TacPixelY + rect.Height;
 
-	for (int i = 0; i < Buildings.Count(); i++) {
-		BuildingClass *bptr = Buildings[i];
+	for (BuildingClass * bptr : Buildings) {
 		if (bptr->IsActive  && bptr->IsDown && !bptr->Class->IsInvisibleInGame) {
 			Point2D point = Coord_To_Pixel_Absolute(bptr->PositionCoord);
 			if (point.X >= top_left.X && point.X <= bottom_right.X && point.Y >= top_left.Y && point.Y <= bottom_right.Y) {

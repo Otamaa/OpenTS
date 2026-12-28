@@ -19,6 +19,8 @@
 
 class BuildingLightClass : public ObjectClass
 {
+	MEMORY_POOL_GLUE(BuildingLightClass)
+
 		typedef ObjectClass BASECLASS;
 
 	public:

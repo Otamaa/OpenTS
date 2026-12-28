@@ -18,6 +18,8 @@
 
 class WaveClass : public ObjectClass
 {
+	MEMORY_POOL_GLUE(WaveClass)
+
 		typedef ObjectClass BASECLASS;
 
 	public:

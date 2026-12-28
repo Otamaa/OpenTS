@@ -27,6 +27,8 @@
 */
 class TerrainTypeClass : public ObjectTypeClass
 {
+	MEMORY_POOL_GLUE(TerrainTypeClass)
+
 		typedef ObjectTypeClass BASECLASS;
 
 	public:

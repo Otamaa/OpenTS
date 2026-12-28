@@ -138,6 +138,8 @@ struct AnimDrawClass
 */
 class AnimClass : public ObjectClass
 {
+	MEMORY_POOL_GLUE(AnimClass)
+
 		typedef ObjectClass BASECLASS;
 
 	public:

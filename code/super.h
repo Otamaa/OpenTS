@@ -46,6 +46,8 @@ class HouseClass;
 // TODO :
 class SuperStateMachineClass : public AbstractClass
 {
+	MEMORY_POOL_GLUE(SuperStateMachineClass)
+
 		typedef AbstractClass BASECLASS;
 
 	public:
@@ -89,6 +91,8 @@ class SuperStateMachineClass : public AbstractClass
 
 class SuperClass : public AbstractClass
 {
+	MEMORY_POOL_GLUE(SuperClass)
+
 		typedef AbstractClass BASECLASS;
 
 	public:

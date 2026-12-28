@@ -47,6 +47,8 @@ class AircraftTypeClass;
 */
 class AircraftClass : public FootClass
 {
+	MEMORY_POOL_GLUE(AircraftClass)
+
 		typedef FootClass BASECLASS;
 
 	public:

@@ -31,6 +31,8 @@ class AnimTypeClass;
 */
 class OverlayTypeClass: public ObjectTypeClass
 {
+	MEMORY_POOL_GLUE(OverlayTypeClass)
+
 		typedef ObjectTypeClass BASECLASS;
 
 	public:

@@ -153,6 +153,8 @@ class HouseStaticClass {
 */
 class HouseClass : public AbstractClass
 {
+	MEMORY_POOL_GLUE(HouseClass)
+
 		typedef AbstractClass BASECLASS;
 
 	public:
@@ -180,7 +182,11 @@ class HouseClass : public AbstractClass
 		 */
 		DynamicVectorClass<BuildingClass *> ConYards;
 
-		std::list<BuildingClass*> StorageBuilding;
+		std::list<BuildingClass *> StorageBuilding;
+		std::vector<BuildingClass *> OwnedBuildings;
+		std::vector<BuildingClass *> Firestormwalls;
+
+		std::list<FactoryClass *> OwnedFactories;
 		/*
 		**	This is the handicap (difficulty level) assigned to this house.
 		*/

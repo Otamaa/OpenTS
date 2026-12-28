@@ -54,6 +54,8 @@ class BulletTypeClass;
 */
 class WeaponTypeClass : public AbstractTypeClass
 {
+	MEMORY_POOL_GLUE(WeaponTypeClass)
+
 		typedef AbstractTypeClass BASECLASS;
 
 	public:

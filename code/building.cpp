@@ -309,6 +309,9 @@ BuildingClass::BuildingClass(BuildingTypeClass const * type, HouseClass * house)
 
 	memset(Anims, 0, sizeof(Anims));
 
+	if(House)
+		House->OwnedBuildings.emplace_back(this);
+
 	FactoryPtrTracker.Add(this);
 	AnimPtrTracker.Add(this);
 	TargetTracker.Add_Index(Fetch_ID(), this);
@@ -359,7 +362,10 @@ BuildingClass::~BuildingClass(void)
 	/*
 	* erase building from storage list when deleted
 	*/
-	std::erase(House->StorageBuilding, this);
+	//std::erase(House->StorageBuilding, this);
+	//if (Class->IsFirestormWall)
+	//	std::erase(House->Firestormwalls, this);
+	//std::erase(House->OwnedBuildings, this);
 
 	if (GameActive) {
 		if (Strength != LastStrength) {
@@ -2017,6 +2023,8 @@ bool BuildingClass::Unlimbo(Coord const & coord, Dir256 dir)
 		}
 
 		if (Class->IsFirestormWall) {
+			House->Firestormwalls.emplace_back(this);
+
 			Update_FS_Wall_State();
 			CellClass * cellptr = &Map[coord];
 			for (int facing = FACING_N; facing < FACING_COUNT; facing += FACING_90) {
@@ -3099,24 +3107,30 @@ ExitResultType BuildingClass::Exit_Through_Other_Factory(TechnoClass * base)
 	HouseClass * house = base->Owner_HouseClass();
 
 	// Equal distances fall back to the position in Buildings, so every machine tries them in one order.
-	std::vector<std::pair<int, int>> candidates;
-	for (int index = 0; index < Buildings.Count(); index++) {
-		BuildingClass * building = Buildings[index];
-		if (building == this || building->House->Production.Own_Factory(*building) != NULL) {
+	struct FactoryCandidate {
+			int distance;
+			BuildingClass* building;
+
+			auto operator<=>(const FactoryCandidate &) const = default;
+	};
+
+	std::vector<FactoryCandidate> candidates;
+	for (auto& building : house->OwnedBuildings) {
+		if (building == this || !building->IsActive || house->Production.Own_Factory(*building) != NULL) {
 			continue;
 		}
 
 		// HouseClass::Place_Object's factory search passes the same arguments.
 		if (type->Can_Be_Built_At(building, true, false, house)) {
-			candidates.push_back(std::make_pair(Distance_To(building), index));
+			candidates.emplace_back(Distance_To(building), building);
 		}
 	}
 	std::sort(candidates.begin(), candidates.end());
 
 	// A structure that fails to let the object out may already have given it that structure's rally point.
 	AbstractClass * archive = base->ArchiveTarget;
-	for (std::pair<int, int> const & candidate : candidates) {
-		if (Buildings[candidate.second]->Exit_Object(base) == EXIT_LEFT) {
+	for ([[maybe_unused]] const auto & [distance, bld] : candidates) {
+		if (bld->Exit_Object(base) == EXIT_LEFT) {
 			return(EXIT_LEFT);
 		}
 		base->ArchiveTarget = archive;
@@ -3707,6 +3721,8 @@ bool BuildingClass::Limbo(void)
 		if (Class->Capacity > 0)
 			std::erase(House->StorageBuilding, this);
 
+		if (Class->IsFirestormWall) std::erase(House->Firestormwalls, this);
+
 		if (Class->IsLaserFencePost) {
 			Update_Laser_Fence_Connections(false);
 		}
@@ -4233,15 +4249,13 @@ ActionType BuildingClass::What_Action(ObjectClass const * object, bool disallow_
 	ActionType action = BASECLASS::What_Action(object, disallow_force);
 
 	if (action == ACTION_SELF) {
-		int index;
 		if (StunDuration == 0 && Class->Is_Factory() && PlayerPtr == House && House->Production.Has_Multiple_Factories(*Class)) {
 			switch (Class->ToBuild) {
 				case RTTI_INFANTRYTYPE:
 				case RTTI_INFANTRY:
 					action = ACTION_NONE;
-					for (index = 0; index < Buildings.Count(); index++) {
-						BuildingClass *bldg = Buildings[index];
-						if (bldg != this && bldg->House == House && bldg->Class->ToBuild == RTTI_INFANTRYTYPE) {
+					for (auto& bldg : House->OwnedBuildings) {
+						if (bldg != this && bldg->Class->ToBuild == RTTI_INFANTRYTYPE) {
 							action = ACTION_SELF;
 							break;
 						}
@@ -4582,10 +4596,8 @@ bool BuildingClass::Toggle_Primary(void)
 		PrimaryCategories = 0;
 		IsLeader = false;
 	} else {
-		for (int index = 0; index < Buildings.Count(); index++) {
-			BuildingClass * building = Buildings[index];
-
-			if (building != this && !building->IsInLimbo && building->House == House && building->Class->ToBuild == Class->ToBuild) {
+		for (auto& building : House->OwnedBuildings) {
+			if (building != this && !building->IsInLimbo && building->Class->ToBuild == Class->ToBuild) {
 				building->PrimaryCategories &= std::uint16_t(~served);
 				building->IsLeader = (building->PrimaryCategories != 0);
 			}
@@ -4669,6 +4681,14 @@ bool BuildingClass::Captured(HouseClass * newowner)
 		if (Class->Capacity > 0) {	
 			std::erase(House->StorageBuilding, this);
 			newowner->StorageBuilding.emplace_back(this);
+		}
+
+		std::erase(House->OwnedBuildings, this);
+		newowner->OwnedBuildings.emplace_back(this);
+
+		if (Class->IsFirestormWall) {
+			std::erase(House->Firestormwalls, this);
+			newowner->Firestormwalls.emplace_back(this);
 		}
 		/*
 		**	If there is something loaded, then it gets captured as well.
@@ -7256,9 +7276,8 @@ Cell BuildingClass::Check_Point(CheckPointType cp) const
 void BuildingClass::Update_Radar_Spied(void)
 {
 	House->RadarSpied.Clear();
-	for (int index = 0; index < Buildings.Count(); index++) {
-		BuildingClass * obj = Buildings[index];
-		if (obj && !obj->IsInLimbo && obj->House == House) {
+	for (auto& obj: House->OwnedBuildings) {
+		if (obj && !obj->IsInLimbo) {
 			if (obj->Class->IsRadar) {
 				House->RadarSpied |= obj->SpiedBy;
 			}
@@ -7488,9 +7507,8 @@ void BuildingClass::Write_All(CCINIClass & ini)
 	/*
 	**	Write the data out.
 	*/
-	for (int index = 0; index < Buildings.Count(); index++) {
-		BuildingClass * building = Buildings[index];
-		if (!building->IsInLimbo && !building->Class->IsLaserFence) {
+	for (auto& building : Buildings) {
+		if (building->IsActive && !building->IsInLimbo && !building->Class->IsLaserFence) {
 			building->Write_INI(ini);
 		}
 	}
@@ -8719,8 +8737,7 @@ BuildingClass * BuildingClass::Find_Laser_Fence_Post(FacingType dir, bool connec
 /// </summary>
 void BuildingClass::Init_All_Laser_Fences(void)
 {
-	for (int i = 0; i < Buildings.Count(); i++) {
-		BuildingClass * building = Buildings[i];
+	for (auto& building : Buildings) {
 		if (building != NULL && building->Class->IsLaserFencePost) {
 			building->Init_Laser_Fence();
 		}
@@ -9401,13 +9418,14 @@ void Adjust_House_Power(HouseClass * house)
 {
 	double fraction = house->Power_Fraction();
 
-	for (int i = 0; i < Buildings.Count(); i++) {
-		BuildingClass * bptr = Buildings[i];
-		if (bptr->House == house && bptr->IsActive && !bptr->IsInLimbo) {
+	for (auto& bptr : house->OwnedBuildings) {
+		if (bptr && bptr->IsActive && !bptr->IsInLimbo) {
+
 			bptr->Update_Sensor_Array();
 			if (bptr->Class->IsLaserFencePost) {
 				bptr->Toggle_Laser_Fence_Post(false);
 			}
+
 			if (fraction >= 1.0 || !bptr->Class->IsPowered) {
 				if (bptr->Class->IsCloakGenerator && bptr->CloakGeneratorState <= 0) {
 					if (bptr->Is_Powered_On()) {
@@ -9569,8 +9587,7 @@ void BuildingClass::Cloaking_AI(bool fast)
 		if (CloakGeneratorState > 0) {
 			if (CurrentCloakRadius == Class->CloakRadiusInCells) {
 				CloakGeneratorState = CLOAK_SETTLED;
-				for (int i = 0; i < Buildings.Count(); i++) {
-					BuildingClass * building = Buildings[i];
+				for (auto& building : Buildings) {
 					if (building->IsActive && building->Class->IsSensorArray && building->IsSensing) {
 						building->Refresh_Sensors();
 					}

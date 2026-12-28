@@ -8,6 +8,7 @@ opents_add_test(ArmorTypeTest
     ENGINE
         armortype.cpp
         abstract.cpp
+        mempool.cpp
         abstype.cpp
         classids.cpp
         savestream.cpp

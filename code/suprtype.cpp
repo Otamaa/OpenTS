@@ -308,7 +308,8 @@ ActionType SuperWeaponTypeClass::What_Action(Cell const & cell, ObjectClass * ob
 	if (Type != SUPER_EM_PULSE) {
 		return(Action);
 	}
-AbstractClass * target;
+	
+	AbstractClass * target;
 	Cell target_cell;
 
 	if (object != NULL) {
@@ -322,12 +323,13 @@ AbstractClass * target;
 	BuildingClass * cannon = NULL;
 	int mindist = INT_MAX;
 
-	for (int i = 0; i < Buildings.Count(); i++) {
-		BuildingClass * building = Buildings[i];
-		bool loaded_and_ready = !building->Class->IsEMPulseCannon || !building->Class->IsEMPulseNormalFiring
+	for (BuildingClass * building : PlayerPtr->OwnedBuildings) {
+
+		const bool loaded_and_ready = !building->Class->IsEMPulseCannon || !building->Class->IsEMPulseNormalFiring
 			|| (building->Ammo > 0 && building->Arm == 0);
+
 		if (!building->IsInLimbo && building->Class->IsEMPulseCannon && loaded_and_ready
-			&& building->House == PlayerPtr && building->Is_Powered_On()) {
+			&& building->Is_Powered_On()) {
 			if (building->Distance(target) < mindist) {
 				mindist = building->Distance(target);
 				cannon = building;

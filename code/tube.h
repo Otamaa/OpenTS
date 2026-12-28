@@ -22,6 +22,8 @@ class CCINIClass;
 
 class TubeClass : public AbstractClass
 {
+	MEMORY_POOL_GLUE(TubeClass)
+
 		typedef AbstractClass BASECLASS;
 
 		virtual ClassID Class_ID(void) const override;

@@ -43,6 +43,8 @@
 */
 class TerrainClass : public ObjectClass, public StageClass
 {
+	MEMORY_POOL_GLUE(TerrainClass)
+
 		typedef ObjectClass BASECLASS;
 
 	public:

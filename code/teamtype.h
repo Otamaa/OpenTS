@@ -59,6 +59,8 @@ typedef TypeList<TeamTypeClass const *> SUGGESTED_TEAM_LIST;
 */
 class TeamTypeClass : public AbstractTypeClass
 {
+	MEMORY_POOL_GLUE(TeamTypeClass)
+
 		typedef AbstractTypeClass BASECLASS;
 
 	public:

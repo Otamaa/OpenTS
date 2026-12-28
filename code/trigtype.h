@@ -47,6 +47,8 @@ template<class T> class DynamicVectorClass;
 
 class TriggerTypeClass : public AbstractTypeClass
 {
+	MEMORY_POOL_GLUE(TriggerTypeClass)
+
 		typedef AbstractTypeClass BASECLASS;
 
 	public:

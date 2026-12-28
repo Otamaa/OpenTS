@@ -18,6 +18,8 @@ template<class T> class DynamicVectorClass;
 
 class LightSourceClass : public AbstractClass
 {
+	MEMORY_POOL_GLUE(LightSourceClass)
+
 		typedef AbstractClass BASECLASS;
 
 	public:

@@ -26,6 +26,8 @@ class TriggerTypeClass;
 
 class TagTypeClass : public AbstractTypeClass
 {
+	MEMORY_POOL_GLUE(TagTypeClass)
+
 		typedef AbstractTypeClass BASECLASS;
 		friend class TagClass;
 

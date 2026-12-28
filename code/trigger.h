@@ -46,6 +46,8 @@ class TechnoClass;
 
 class TriggerClass : public AbstractClass
 {
+	MEMORY_POOL_GLUE(TriggerClass)
+
 		typedef AbstractClass BASECLASS;
 
 	public:

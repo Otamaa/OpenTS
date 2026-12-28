@@ -223,11 +223,11 @@ int PowerClass::Desired_Power_Height(void)
 	int drain = 0;
 	int power = 0;
 
-	for (int i = 0; i < Buildings.Count(); i++) {
-		if (Buildings[i]->House == PlayerPtr) {
-			drain += Buildings[i]->Class->Drain;
-			power += Buildings[i]->Class->Power;
-		}
+	for (auto & bptr : PlayerPtr->OwnedBuildings) {
+		if (!bptr || !bptr->IsActive) continue;
+
+		drain += bptr->Class->Drain;
+		power += bptr->Class->Power;
 	}
 
 	int empty_pips = (400.0 / ((drain + power) + 400.0) * max_pips);
@@ -287,8 +287,9 @@ int PowerClass::Desired_Levels(int & green, int & yellow, int & red)
 	int drain = 0;
 	int power = 0;
 
-	for (int i = 0; i < Buildings.Count(); i++) {
-		BuildingClass * bptr = Buildings[i];
+	for (BuildingClass * bptr : PlayerPtr->OwnedBuildings) {
+		if (!bptr || !bptr->IsActive) continue;
+
 		drain += bptr->Class->Drain;
 		power += bptr->Class->Power;
 	}

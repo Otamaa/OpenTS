@@ -45,6 +45,8 @@ class Surface;
 */
 class UnitClass : public FootClass
 {
+	MEMORY_POOL_GLUE(UnitClass)
+
 		typedef FootClass BASECLASS;
 
 	public:

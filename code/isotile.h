@@ -20,6 +20,8 @@ class IsometricTileTypeClass;
 
 class IsometricTileClass : public ObjectClass
 {
+	MEMORY_POOL_GLUE(IsometricTileClass)
+
 		typedef ObjectClass BASECLASS;
 	public:
 		IsometricTileClass(IsometricTileType type, Cell const &cell);

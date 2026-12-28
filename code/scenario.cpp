@@ -1065,6 +1065,16 @@ void Post_Load_Game(void)
 }
 
 
+// Logs each pool's use and hands back the blobs the finished game left empty.
+static void Release_Pool_Memory(void)
+{
+	for (MemoryPool const * pool = MemoryPoolFactory::First_Pool(); pool != nullptr; pool = pool->Next_Pool()) {
+		DebugString("POOL: %s used %d, peak %d, capacity %d\n", pool->Name(), pool->Used_Count(), pool->Peak_Count(), pool->Capacity());
+	}
+	MemoryPoolFactory::Release_Empties();
+}
+
+
 /***********************************************************************************************
  * Clear_Scenario -- Clears all data in preparation for scenario load.                         *
  *                                                                                             *
@@ -1185,6 +1195,8 @@ void Clear_Scenario(void)
 	}
 
 	Scen->UniqueID = 1000 * 1000;
+
+	Release_Pool_Memory();
 
 	Set_Speech_State(true);
 }

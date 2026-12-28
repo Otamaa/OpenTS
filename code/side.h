@@ -27,6 +27,8 @@ class UnitTypeClass;
 
 class SideClass : public AbstractTypeClass
 {
+	MEMORY_POOL_GLUE(SideClass)
+
 		typedef AbstractTypeClass BASECLASS;
 
 	public:

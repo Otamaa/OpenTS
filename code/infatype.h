@@ -26,6 +26,8 @@
 */
 class InfantryTypeClass : public TechnoTypeClass
 {
+	MEMORY_POOL_GLUE(InfantryTypeClass)
+
 		typedef TechnoTypeClass BASECLASS;
 
 	public:

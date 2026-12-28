@@ -2988,14 +2988,16 @@ AbstractClass * AircraftClass::Good_LZ(void) const
 	int bestdist = -1;
 
 	if (Class->Dock.Count() > 0) {
-		for (int index = 0; index < Buildings.Count(); index++) {
-			BuildingClass * building = Buildings[index];
-
-			if (building && !building->IsInLimbo && building->House == House) {
+		for (auto & building : House->OwnedBuildings) {
+			if (building && building->IsActive && !building->IsInLimbo) {
 				int dist = Distance_To(building);
-				if (building->Class == Class->Dock[0]) {
-					dist /= 4;
+				for (auto& dock : Class->Dock) {
+					if (building->Class == dock) {
+						dist /= 4;
+						break;
+					}
 				}
+
 				if (bestdist == -1 || dist < bestdist) {
 					Cell cell = building->PositionCell;
 					cell = Map.Nearby_Location(cell, SPEED_FOOT, Map.Get_Cell_Zone(cell), MZONE_NORMAL, false, Point2D(3, 3));

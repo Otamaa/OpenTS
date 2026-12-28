@@ -21,6 +21,8 @@ class ScriptTypeClass;
 
 class ScriptClass : public AbstractClass
 {
+	MEMORY_POOL_GLUE(ScriptClass)
+
 		typedef AbstractClass BASECLASS;
 
 		friend class ScriptTypeClass;
@@ -65,6 +67,8 @@ class ScriptClass : public AbstractClass
 
 class ScriptTypeClass : public AbstractTypeClass
 {
+	MEMORY_POOL_GLUE(ScriptTypeClass)
+
 		typedef AbstractTypeClass BASECLASS;
 
 		friend class ScriptClass;

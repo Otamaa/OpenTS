@@ -64,6 +64,8 @@ typedef DynamicVectorClass<TechnoTypeClass const *> TEAM_MEMBER_LIST;
 
 class TeamClass : public AbstractClass
 {
+	MEMORY_POOL_GLUE(TeamClass)
+
 		typedef AbstractClass BASECLASS;
 
 	public:

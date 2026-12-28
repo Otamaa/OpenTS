@@ -346,8 +346,8 @@ BuildingClass * ObjectTypeClass::Who_Can_Build_Me(bool intheory, bool needsnopow
 	BuildingClass * freebuilding = NULL;
 	BuildingClass * anybuilding = NULL;
 
-	for (int index = 0; index < Buildings.Count(); index++) {
-		BuildingClass * building = Buildings[index];
+	for (BuildingClass * building :  house->OwnedBuildings) {
+
 		assert(building != NULL);
 
 		if (Can_Be_Built_At(building, needsnopower, legal, house)) {

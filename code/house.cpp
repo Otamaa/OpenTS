@@ -235,6 +235,9 @@ HouseClass::HouseClass(HouseTypeClass const * type) :
 	HouseTags(),
 	ConYards(),
 	StorageBuilding(),
+	OwnedBuildings(),
+	Firestormwalls(),
+	OwnedFactories(),
 	Difficulty(Scen->CDifficulty),
 	FirepowerBias(1.0),
 	GroundspeedBias(1.0),
@@ -1006,24 +1009,22 @@ int HouseClass::Can_Build(ObjectTypeClass const * type, bool forced, bool includ
 				default: {
 					BuildingTypeClass * btype = BuildingTypes[pre[i]];
 					if (!btype->PowersUpBuilding.empty()) {
-						BuildingClass * bptr;
-						bool found = false;
-						for (int j = Buildings.Count() - 1; j >= 0; j--) {
-							bptr = Buildings[j];
-							if (!bptr->IsInLimbo && bptr->House == this && bptr->IsOn) {
-								if (bptr->Mission != MISSION_DECONSTRUCTION && bptr->MissionQueue != MISSION_DECONSTRUCTION) {
-									found = true;
-									break;
-								}
+						auto rev_buildings = OwnedBuildings | std::views::reverse;
+						auto it = std::ranges::find_if(rev_buildings, [](const BuildingClass * bptr) { return bptr
+								&& bptr->IsActive
+								&& !bptr->IsInLimbo
+								&& bptr->IsOn
+								&& bptr->Mission != MISSION_DECONSTRUCTION
+								&& bptr->MissionQueue != MISSION_DECONSTRUCTION;
+						});
+
+						if (it != rev_buildings.end()) {
+							BuildingClass * bptr = *it;
+							if (std::ranges::contains(bptr->Upgrades, btype)) { // Or std::ranges::find(...) != std::end(...) in C++20
+								goto breakout;
 							}
 						}
-						if (found) {
-							for (int k = 0; k < ARRAY_SIZE(bptr->Upgrades); k++) {
-								if (bptr->Upgrades[k] == btype) {
-									goto breakout;
-								}
-							}
-						}
+
 						return(0);
 					}
 					if (ABQuantity.Value(pre[i]) == 0) return(0);
@@ -1078,10 +1079,9 @@ int HouseClass::Can_Build(ObjectTypeClass const * type, bool forced, bool includ
 				return(1);
 			}
 			if (include_in_progress) {
-				for (int i = 0; i < Factories.Count(); i++) {
-					FactoryClass * fptr = Factories[i];
-					if (fptr->House == this && fptr->Get_Object() != NULL && fptr->Get_Object()->TClass == type) {
-						if (Factories[i] != NULL) {
+				for (FactoryClass * fptr : OwnedFactories) {
+					if (fptr->Get_Object() != NULL && fptr->Get_Object()->TClass == type) {
+						if (fptr != NULL) {
 							return(1);
 						}
 						break;
@@ -1409,15 +1409,13 @@ void HouseClass::AI(void)
 		**	time.
 		*/
 		if (Power_Fraction() < 1) {
-			for (int index = 0; index < Buildings.Count(); index++) {
-				BuildingClass & b = *Buildings[index];
-
-				if (b.House == this && b.HealthRatio > Rule->ConditionYellow) {
+			for (auto& b: OwnedBuildings) {
+				if (b && b->IsActive && b->HealthRatio > Rule->ConditionYellow) {
 					// BG: Only damage buildings that require power, to keep the
 					//     land mines from blowing up under low-power conditions
-					if (b.Class->Drain) {
+					if (b->Class->Drain) {
 						int damage = 1;
-						b.Take_Damage(damage, 0, Rule->C4Warhead, 0);
+						b->Take_Damage(damage, 0, Rule->C4Warhead, 0);
 					}
 				}
 			}
@@ -1547,9 +1545,8 @@ void HouseClass::AI(void)
 		if (IsGPSActive) {
 			jammed = false;
 		} else {
-			for (int index = 0; index < Buildings.Count(); index++) {
-				BuildingClass * building = Buildings[index];
-				if (building && building->House == PlayerPtr) {
+			for (auto& building : PlayerPtr->OwnedBuildings) {
+				if (building && building->IsActive) {
 					if (*building == STRUCT_RADAR /* || *building == STRUCT_EYE */) {
 						if (!building->IsJammed) {
 							jammed = false;
@@ -1652,13 +1649,9 @@ void HouseClass::AI(void)
 			**	This placement might affect any prerequisite requirements for construction
 			**	lists. Update the buildable options accordingly.
 			*/
-			for (int index = 0; index < Buildings.Count(); index++) {
-				BuildingClass * building = Buildings[index];
-				if (building && building->IsActive && building->Strength > 0 && building->House == this && building->Mission != MISSION_DECONSTRUCTION && building->MissionQueue != MISSION_DECONSTRUCTION) {
-
-					if (PlayerPtr == building->House) {
-						building->Update_Buildables();
-					}
+			for (auto & building : PlayerPtr->OwnedBuildings) {
+				if (building && building->IsActive && building->Strength > 0 && building->Mission != MISSION_DECONSTRUCTION && building->MissionQueue != MISSION_DECONSTRUCTION) {
+					building->Update_Buildables();
 				}
 			}
 		}
@@ -1809,34 +1802,53 @@ void HouseClass::Spring_House_Tags(TEventType event)
  *=============================================================================================*/
 void HouseClass::Harvested(int tiberium, TiberiumType slot, [[maybe_unused]] IncomeType income)
 {
+	// TODO: promote to RulesClass / INI once tuning is finalized.
+	static constexpr bool ENABLE_OVERFLOW_TO_CREDITS = true; // feature toggle
+	static constexpr int OVERFLOW_CREDIT_PERCENT = 50;		 // 0..100, % of full CreditValue
+
 	PointTotal += tiberium * 5;
 
+	// AI (non-human in non-normal game): full-value shortcut, no storage logic.
 	if (Session.Type != GAME_NORMAL && !IsHuman) {
 		Credits += tiberium * Tiberiums[slot]->CreditValue;
-	} else {
-		int oldcap = Capacity;
-		int oldtib = Tiberium.Get_Total_Amount();
-
-		if (tiberium + Tiberium.Get_Total_Amount() > Capacity) {
-			tiberium = Capacity - Tiberium.Get_Total_Amount();
-		}
-
-		/*
-		** Iterate from StorageBuilding list instead of global building array
-		*/
-
-		for (auto & bstorage : StorageBuilding) {
-			if (bstorage->IsDown) {
-				while (tiberium > 0 && bstorage->Class->Capacity > bstorage->Storage.Get_Total_Amount()) {
-					bstorage->Storage.Increase_Amount(1, slot);
-					Tiberium.Increase_Amount(1, slot);
-					tiberium--;
-				}
-			}
-		}
-
-		Silo_Redraw_Check(oldtib, oldcap);
+		return;
 	}
+
+	const int oldcap = Capacity;
+	const int oldtib = Tiberium.Get_Total_Amount();
+	const int creditValue = Tiberiums[slot]->CreditValue;
+
+	int overflow = 0;
+
+	// 1) Global pool clamp. Anything that can't fit in Tiberium becomes overflow.
+	const int room = std::max(0, Capacity - oldtib);
+	if (tiberium > room) {
+		overflow = tiberium - room;
+		tiberium = room;
+	}
+
+	// 2) Distribute across storage buildings. Whatever still doesn't fit
+	//    (because all silos are full / offline) also becomes overflow.
+	for (auto & bstorage : StorageBuilding) {
+		if (!bstorage->IsDown || !bstorage->IsActive) continue; 
+
+		while (tiberium > 0 && bstorage->Class->Capacity > bstorage->Storage.Get_Total_Amount()) {
+			bstorage->Storage.Increase_Amount(1, slot);
+			Tiberium.Increase_Amount(1, slot);
+			--tiberium;
+		}
+		if (tiberium == 0) break;
+	}
+	overflow += tiberium; // leftovers after every silo is full
+
+	// 3) Optionally convert overflow into credits at a reduced rate.
+	if constexpr (ENABLE_OVERFLOW_TO_CREDITS) {
+		if (overflow > 0) {
+			Credits += overflow * creditValue * OVERFLOW_CREDIT_PERCENT / 100;
+		}
+	}
+
+	Silo_Redraw_Check(oldtib, oldcap);
 }
 
 
@@ -1894,49 +1906,51 @@ double HouseClass::Weed_Fraction(void) const
  *=============================================================================================*/
 void HouseClass::Spend_Money(int money)
 {
-	int oldtib = Tiberium.Get_Total_Amount();
-	int oldcapacity = Capacity;
-	if (money > Credits) {
-		int deficit = money - Credits;
-		money = Credits;
-		Credits = 0;
-		if (deficit > 0 && Tiberium.Get_Total_Amount() > 0) {
-			for (int index = 0; index < Buildings.Count(); index++) {
-				BuildingClass * b = Buildings[index];
-				if (b && b->House == this) {
-					while (b->Storage.Get_Total_Amount() > 0 && deficit > 0) {
-						int slot = b->Storage.First_Used_Slot();
-						while (true) {
-							if (b->Storage.Get_Amount(slot) <= 0) {
-								break;
-							}
-							int amount = b->Storage.Decrease_Amount(1, slot);
-							Tiberium.Decrease_Amount(amount, slot);
-							int value = amount * Tiberiums[slot]->CreditValue;
-							deficit -= value;
-							money += value;
-							if (deficit < 0) {
-								Credits -= deficit;
-								money += deficit;
-								deficit = 0;
-								break;
-							}
-							if (deficit <= 0) {
-								break;
-							}
-						}
+	const int oldtib = Tiberium.Get_Total_Amount();
+	const int oldcapacity = Capacity;
+
+	// Helper: liquidate tiberium until `deficit` is covered, updating `money`.
+	auto sell_tiberium = [this](int & deficit, int & money) {
+		auto active_buildings = StorageBuilding | std::views::filter([](const auto & b) { return b && b->IsActive; });
+
+		for (auto & b : active_buildings) {
+			while (deficit > 0 && b->Storage.Get_Total_Amount() > 0) {
+				const int slot = b->Storage.First_Used_Slot();
+
+				// No explicit `break`s needed: the loop condition handles all exits.
+				while (deficit > 0 && b->Storage.Get_Amount(slot) > 0) {
+					const int amount = b->Storage.Decrease_Amount(1, slot);
+					Tiberium.Decrease_Amount(amount, slot);
+					const int value = amount * Tiberiums[slot]->CreditValue;
+
+					deficit -= value;
+					money += value;
+
+					if (deficit < 0) {		// We oversold: refund the overpayment
+						Credits -= deficit; // deficit is negative → Credits increase
+						money += deficit;
+						deficit = 0;
 					}
 				}
-				if (!deficit) break;
 			}
+			if (deficit <= 0) break;
+		}
+	};
+
+	if (money > Credits) {
+		int deficit = money - Credits;
+		money = std::exchange(Credits, 0); // money gets old Credits, Credits → 0
+
+		if (deficit > 0 && Tiberium.Get_Total_Amount() > 0) {
+			sell_tiberium(deficit, money);
 		}
 	} else {
 		Credits -= money;
 	}
+
 	Silo_Redraw_Check(oldtib, oldcapacity);
 	CreditsSpent += money;
 }
-
 
 /***********************************************************************************************
  * HouseClass::Refund_Money -- Refunds money to back to the house.                             *
@@ -1991,9 +2005,9 @@ void HouseClass::Silo_Redraw_Check(int oldtib, int oldcap)
 	if (Capacity) newratio = ((double)Tiberium.Get_Total_Amount() / Capacity * 4.0)  + 0.5;
 
 	if (oldratio != newratio) {
-		for (int index = 0; index < Buildings.Count(); index++) {
-			BuildingClass * b = Buildings[index];
-			if (b && !b->IsInLimbo && b->House == this && b->Class->IsSiloDamage) {
+		// NOTE : original game loop with whole house building
+		for (auto& b: StorageBuilding) {
+			if (b && !b->IsInLimbo && b->IsActive && b->Class->IsSiloDamage) {
 				b->Mark(MARK_CHANGE);
 			}
 		}
@@ -2672,14 +2686,12 @@ void HouseClass::Special_Weapon_AI(SuperWeaponType id)
 	BuildingClass * bestptr = NULL;
 	int best = -1;
 
-	for (int index = 0; index < Buildings.Count(); index++) {
-		BuildingClass * b = Buildings[index];
-
+	for (auto& b : OwnedBuildings) {
 		/*
 		**	If the building is valid, not in limbo, not in the process of
 		**	being destroyed and not our ally, then we can consider it.
 		*/
-		if (b != NULL && !b->IsInLimbo && b->Strength && !Is_Ally(b)) {
+		if (b != NULL && !b->IsInLimbo && b->Strength && b->IsActive) {
 			if (Percent_Chance(90) && (b->Value() > best || best == -1)) {
 				best = b->Value();
 				bestptr = b;
@@ -2860,8 +2872,8 @@ void HouseClass::Factory_AI(BuildingClass * structure, ProductionQueueType queue
 					TechnoTypeClass const * techno = Production.Choice(queue);
 					if (structure == NULL) {
 						bool has_factory = false;
-						for (int index = 0; techno != NULL && index < Buildings.Count(); index++) {
-							BuildingClass const * building = Buildings[index];
+						for (int index = 0; techno != NULL && index < OwnedBuildings.size(); index++) {
+							BuildingClass const * building = OwnedBuildings[index];
 							if (building->IsActive && building->Strength > 0 && building->Mission != MISSION_CONSTRUCTION && building->Mission != MISSION_DECONSTRUCTION
 								&& techno->Can_Be_Built_At(building, false, false, this)) {
 								has_factory = true;
@@ -3204,7 +3216,13 @@ void HouseClass::Detach(AbstractClass const * target, bool all)
 			** detach StorageBuilding if any
 			*/
 			std::erase(StorageBuilding, ((BuildingClass *)target));
+			std::erase(Firestormwalls, ((BuildingClass *)target));
+			std::erase(OwnedBuildings, ((BuildingClass *)target));
 		}
+	}
+
+	if (target->RTTI == RTTI_FACTORY) {
+		std::erase(OwnedFactories, ((FactoryClass *)target));
 	}
 
 	for (int i = 0; i < ARRAY_SIZE(Paths); i++) {
@@ -3678,12 +3696,12 @@ void HouseClass::Blowup_All(void)
 	**	Buildings don't delete themselves when they die; they shake the screen
 	**	and begin a countdown, so don't decrement 'i' when it's destroyed.
 	*/
-	for (i = 0; i < Buildings.Count(); i++) {
-		if (Buildings[i]->House == this && !Buildings[i]->IsInLimbo) {
-			bptr = Buildings[i];
+	for (i = 0; i < OwnedBuildings.size(); i++) {
+		if (OwnedBuildings[i] && !OwnedBuildings[i]->IsInLimbo) {
+			bptr = OwnedBuildings[i];
 
 			count = 0;
-			while (Buildings[i]==bptr && bptr->Strength) {
+			while (OwnedBuildings[i] == bptr && bptr->Strength) {
 				damage = bptr->Strength;
 				bptr->Take_Damage(damage, 0, Rule->C4Warhead, NULL, true);
 				count++;
@@ -3998,9 +4016,8 @@ BuildingClass * HouseClass::Find_Building(StructType type, ZoneType zone) const
 		/*
 		**	Search for a suitable launch site for this missile.
 		*/
-		for (int index = 0; index < Buildings.Count(); index++) {
-			BuildingClass * b = Buildings[index];
-			if (b && !b->IsInLimbo && this == b->House && BuildingTypes.ID(b->Class) == type) {
+		for (auto &b : OwnedBuildings) {
+			if (b && !b->IsInLimbo && b->IsActive && b->Class->HeapID == type) {
 				if (zone == ZONE_NONE || Which_Zone(b) == zone) {
 					return(b);
 				}
@@ -4073,12 +4090,9 @@ void HouseClass::Recalc_Center(void)
 		int x = 0;
 		int y = 0;
 		int count = 0;
-		int index;
 
-		for (index = 0; index < Buildings.Count(); index++) {
-			BuildingClass const * b = Buildings[index];
-
-			if (b != NULL && !b->IsInLimbo && b->House == this && b->Strength > 0) {
+		for (auto& b: OwnedBuildings) {
+			if (b != NULL && b->IsActive &&!b->IsInLimbo && b->Strength > 0) {
 
 				/*
 				**	Give more "weight" to buildings that cost more. The presumption is that cheap
@@ -4115,24 +4129,14 @@ void HouseClass::Recalc_Center(void)
 		if (count > 1) {
 			int radius = 0;
 
-			for (index = 0; index < Buildings.Count(); index++) {
-				BuildingClass const * b = Buildings[index];
-
-				if (b != NULL && !b->IsInLimbo && (HouseClass *)b->House == this && b->Strength > 0) {
+			for (auto& b : OwnedBuildings) {
+				if (b != NULL && b->IsActive &&!b->IsInLimbo && b->Strength > 0) {
 					radius += Distance(Center, b->Center_Coord());
-				}
-			}
-			Radius = std::max(radius / count, 2 * CELL_LEPTON_W);
 
-			/*
-			**	Determine the relative strength of each base defense zone.
-			*/
-			for (index = 0; index < Buildings.Count(); index++) {
-				BuildingClass const * b = Buildings[index];
-
-				if (b != NULL && !b->IsInLimbo && (HouseClass *)b->House == this && b->Strength > 0) {
+					/*
+					**	Determine the relative strength of each base defense zone.
+					*/
 					ZoneType z = Which_Zone(b);
-
 					if (z != ZONE_NONE) {
 						ZoneInfo[z].ArmorDefense += b->Anti_Armor();
 						ZoneInfo[z].AirDefense += b->Anti_Air();
@@ -4140,6 +4144,7 @@ void HouseClass::Recalc_Center(void)
 					}
 				}
 			}
+			Radius = std::max(radius / count, 2 * CELL_LEPTON_W);
 
 		} else {
 			Radius = 2 * CELL_LEPTON;
@@ -4332,9 +4337,8 @@ UrgencyType HouseClass::Check_Fire_Sale(void)
 	**	is basically over at this point.
 	*/
 	if (State != STATE_ATTACKED && CurBuildings > 0) {
-		for (int i = 0; i < Buildings.Count(); i++) {
-			BuildingClass * bptr = Buildings[i];
-			if (bptr != NULL && bptr->IsActive && !bptr->IsInLimbo && this == bptr->House && bptr->Class->ToBuild != RTTI_NONE) {
+		for (auto& bptr : OwnedBuildings) {
+			if (bptr != NULL && bptr->IsActive && !bptr->IsInLimbo && bptr->Class->ToBuild != RTTI_NONE) {
 				return(URGENCY_NONE);
 			}
 		}
@@ -4359,9 +4363,6 @@ UrgencyType HouseClass::Check_Fire_Sale(void)
 /// <returns>Returns with the urgency of this house's money troubles.</returns>
 UrgencyType HouseClass::Check_Raise_Money(void)
 {
-	int i;
-	int j;
-
 	UrgencyType urgency = URGENCY_NONE;
 
 	/*
@@ -4377,13 +4378,11 @@ UrgencyType HouseClass::Check_Raise_Money(void)
 			/*
 			 * A refinery already going up means the situation is being taken care of.
 			 */
-			for (i = 0; i < Buildings.Count(); i++) {
-				if (Buildings[i]->House == this) {
-					if (Rule->BuildRefinery.Is_In_List(Buildings[i]->Class) && Buildings[i]->CurrentMission == MISSION_CONSTRUCTION) {
-						return(URGENCY_NONE);
-					}
-					urgency = URGENCY_NONE;
+			for (auto& b :OwnedBuildings) {
+				if (b && b->IsActive && Rule->BuildRefinery.Is_In_List(b->Class) && b->CurrentMission == MISSION_CONSTRUCTION) {
+					return (URGENCY_NONE);
 				}
+				urgency = URGENCY_NONE;
 			}
 
 			/*
@@ -4395,12 +4394,10 @@ UrgencyType HouseClass::Check_Raise_Money(void)
 					urgency++;
 				}
 			} else {
-				for (j = 0; j < Factories.Count(); j++) {
-					FactoryClass * fptr = Factories[j];
-					if (fptr->House == this && Factories[j]->Get_Object() != NULL) {
-						UnitClass * unit = (UnitClass *)Factories[j]->Get_Object();
+				for (FactoryClass * fptr : OwnedFactories) {
+					if (fptr->Get_Object() != NULL) {
+						UnitClass * unit = (UnitClass *)fptr->Get_Object();
 						if (unit->RTTI == RTTI_UNIT && Rule->HarvesterUnit.Is_In_List(unit->Class)) {
-							fptr = Factories[j];
 							if (fptr != NULL) {
 								int owed = fptr->Balance;
 								if (Available_Money() >= owed) {
@@ -4423,12 +4420,10 @@ UrgencyType HouseClass::Check_Raise_Money(void)
 					urgency++;
 				}
 			} else {
-				for (j = 0; j < Factories.Count(); j++) {
-					FactoryClass * fptr = Factories[j];
-					if (fptr->House == this && Factories[j]->Get_Object() != NULL) {
-						BuildingClass * building = (BuildingClass *)Factories[j]->Get_Object();
+				for (FactoryClass * fptr : OwnedFactories) {
+					if (fptr->Get_Object() != NULL) {
+						BuildingClass * building = (BuildingClass *)fptr->Get_Object();
 						if (building->RTTI == RTTI_BUILDING && Rule->BuildRefinery.Is_In_List(building->Class)) {
-							fptr = Factories[j];
 							if (fptr != NULL) {
 								int owed = fptr->Balance;
 								if (Available_Money() >= owed) {
@@ -4694,9 +4689,8 @@ int HouseClass::AI_Building(void)
 
 		if (turbine != NULL && regular != NULL) {
 			bool can_build_turbine = false;
-			for (int i = 0; i < Buildings.Count(); i++) {
-				BuildingClass * owned_b = Buildings[i];
-				if (owned_b->House == this && owned_b->Class == regular && owned_b->UpgradeLevel < owned_b->Class->Upgrades) {
+			for (auto & owned_b : OwnedBuildings) {
+				if (owned_b->Class == regular && owned_b->UpgradeLevel < owned_b->Class->Upgrades) {
 					can_build_turbine = true;
 					break;
 				}
@@ -4709,12 +4703,12 @@ int HouseClass::AI_Building(void)
 
 		if (choice == NULL && advanced != NULL) {
 			DynamicVectorClass<BuildingTypeClass const *> owned_buildings;
-			for (int i = 0; i < Buildings.Count(); i++) {
-				BuildingClass * b2 = Buildings[i];
-				if (b2->House == this) {
+			for (auto& b2 : OwnedBuildings) {
+				if (b2 && b2->IsActive) {
 					owned_buildings.Add(b2->Class);
 				}
 			}
+			std::ranges::sort(owned_buildings);
 
 			if (AI_Has_Prerequisites(advanced, owned_buildings, owned_buildings.Count())) {
 				choice = advanced;
@@ -4784,11 +4778,12 @@ void HouseClass::AI_Fill_Free_Queues(void)
 	};
 
 	DynamicVectorClass<BuildingTypeClass const *> owned;
-	for (int building = 0; building < Buildings.Count(); building++) {
-		if (Buildings[building]->House == this && !Buildings[building]->IsInLimbo) {
-			owned.Add(Buildings[building]->Class);
+	for (auto& bld : OwnedBuildings) {
+		if (!bld->IsInLimbo && bld->IsActive) {
+			owned.Add(bld->Class);
 		}
 	}
+	std::ranges::sort(owned);
 
 	for (int index = Base.Next_Buildable_Index(); index >= 0 && index < Base.Nodes.Count(); index++) {
 		if (Base.Is_Built(index)) {
@@ -4912,9 +4907,10 @@ Cell HouseClass::Where_To_Place_Naval_Yard(BuildingTypeClass const * type)
 {
 	int const reach = Rule->AINavalYardAdjacency;
 	std::vector<Cell> candidates;
-	for (int index = 0; index < Buildings.Count(); index++) {
-		BuildingClass const * building = Buildings[index];
-		if (building->House != this || !building->IsActive || building->IsInLimbo) {
+	candidates.reserve(OwnedBuildings.size());
+
+	for (auto& building : OwnedBuildings) {
+		if (!building->IsActive || building->IsInLimbo) {
 			continue;
 		}
 
@@ -4923,7 +4919,7 @@ Cell HouseClass::Where_To_Place_Naval_Yard(BuildingTypeClass const * type)
 			for (int x = -reach; x <= reach; x++) {
 				Cell const cell(center.X + x, center.Y + y);
 				if (Distance(cell, center) <= reach && Map.In_Radar(cell)) {
-					candidates.push_back(cell);
+					candidates.push_back(std::move(cell));
 				}
 			}
 		}
@@ -5286,9 +5282,8 @@ bool HouseClass::Needs_Build_Choice(RTTIType kind) const
 /// </summary>
 bool HouseClass::Has_Factory_For(ProductionQueueType queue) const
 {
-	for (int index = 0; index < Buildings.Count(); index++) {
-		BuildingClass const * building = Buildings[index];
-		if (building->House == this && building->IsActive && !building->IsInLimbo && building->Strength > 0
+	for (BuildingClass const * building : OwnedBuildings) {
+		if (building->IsActive && !building->IsInLimbo && building->Strength > 0
 			&& building->Mission != MISSION_CONSTRUCTION && building->Mission != MISSION_DECONSTRUCTION
 			&& building->Class->Serves_Queue(queue)) {
 			return(true);
@@ -5956,25 +5951,16 @@ static BuildingClass const * Fire_Sale_Holdout(HouseClass const * house)
 		return(NULL);
 	}
 
-	int forces = 0;
-	for (int index = 0; index < Units.Count(); index++) {
-		UnitClass const * unit = Units[index];
-		if (unit != NULL && !unit->IsInLimbo && unit->House == house) {
-			forces++;
-		}
-	}
-	for (int index = 0; index < Infantry.Count(); index++) {
-		InfantryClass const * inf = Infantry[index];
-		if (inf != NULL && !inf->IsInLimbo && inf->House == house) {
-			forces++;
-		}
-	}
+	auto isEligible = [house](auto & ptr) {
+		return ptr != NULL && ptr->IsActive && !ptr->IsInLimbo && ptr->House == house;
+	};
+
+	int forces = std::ranges::count_if(Units, isEligible) + std::ranges::count_if(Infantry, isEligible);
 
 	BuildingClass const * keep = NULL;
 	bool stands = false;
-	for (int index = 0; index < Buildings.Count(); index++) {
-		BuildingClass const * b = Buildings[index];
-		if (b == NULL || b->IsInLimbo || b->House != house || b->Strength <= 0) continue;
+	for (auto& b :house->OwnedBuildings) {
+		if (b == NULL || !b->IsActive || b->IsInLimbo || b->Strength <= 0) continue;
 
 		// A deployed vehicle counts as a vehicle and does not keep a Short Game house alive.
 		if (b->Considered_Vehicle()) {
@@ -6023,10 +6009,8 @@ bool HouseClass::Fire_Sale(void)
 	if (CurBuildings > 0) {
 		BuildingClass const * keep = Fire_Sale_Holdout(this);
 
-		for (int index = 0; index < Buildings.Count(); index++) {
-			BuildingClass * b = Buildings[index];
-
-			if (b != NULL && b != keep && !b->IsInLimbo && b->House == this && b->Strength > 0) {
+		for (auto& b : OwnedBuildings) {
+			if (b != NULL && b != keep && b->IsActive && !b->IsInLimbo && b->Strength > 0) {
 				b->Sell_Back();
 			}
 		}
@@ -6738,6 +6722,15 @@ void HouseClass::Compute_CRC(CRCEngine & crc) const
 	crc((int)StorageBuilding.size());
 	for (auto & sbld : StorageBuilding) crc(sbld->Fetch_ID());
 
+	crc((int)OwnedBuildings.size());
+	for (auto & sbld : OwnedBuildings) crc(sbld->Fetch_ID());
+
+	crc((int)Firestormwalls.size());
+	for (auto & sbld : Firestormwalls) crc(sbld->Fetch_ID());
+
+	crc((int)OwnedFactories.size());
+	for (auto & sbld : OwnedFactories) crc(sbld->Fetch_ID());
+
 	crc(Difficulty);
 	crc(FirepowerBias);
 	crc(GroundspeedBias);
@@ -6910,6 +6903,9 @@ void HouseClass::Serialize(SaveStreamClass & stream)
 	stream.Serialize(HouseTags);
 	stream.Serialize(ConYards);
 	stream.Serialize(StorageBuilding);
+	stream.Serialize(OwnedBuildings);
+	stream.Serialize(Firestormwalls);
+	stream.Serialize(OwnedFactories);
 	stream.Serialize(Difficulty);
 	stream.Serialize(FirepowerBias);
 	stream.Serialize(GroundspeedBias);
@@ -7100,9 +7096,8 @@ void HouseClass::Activate_Firestorm(void)
 	if (!FirestormDefenseActivated) {
 		DynamicVectorClass<Cell> cells;
 		FirestormDefenseActivated = true;
-		for (int i = Buildings.Count() - 1; i >= 0; i--) {
-			BuildingClass * b = Buildings[i];
-			if (b->Class->IsFirestormWall && b->House == this) {
+		for (auto & b : Firestormwalls | std::views::reverse) {
+			if (b && b->IsActive && !b->IsInLimbo) {
 				b->Update_FS_Wall_State();
 				cells.Add(b->Center_Coord().As_Cell());
 			}
@@ -7124,9 +7119,8 @@ void HouseClass::Deactivate_Firestorm(void)
 	if (FirestormDefenseActivated) {
 		FirestormDefenseActivated = false;
 		DynamicVectorClass<Cell> cells;
-		for (int i = Buildings.Count() - 1; i >= 0; i--) {
-			BuildingClass * b = Buildings[i];
-			if (b->Class->IsFirestormWall && b->House == this) {
+		for (auto & b : Firestormwalls | std::views::reverse) {
+			if (b && b->IsActive && !b->IsInLimbo) {
 				b->Update_FS_Wall_State();
 				cells.Add(b->Center_Coord().As_Cell());
 			}
@@ -7149,17 +7143,18 @@ void HouseClass::Deactivate_Firestorm(void)
 void HouseClass::Lost_Firestorm_Generator(void)
 {
 	if (FirestormDefenseActivated) {
-		for (int i = Buildings.Count() - 1; i >= 0; i--) {
-			BuildingClass * b = Buildings[i];
-			if (b->Class == Rule->GDIFirestormGenerator && b->House == this && b->IsOn && !b->IsInLimbo &&
+		for (auto & b : Firestormwalls | std::views::reverse) {
+
+			if (b->Class == Rule->GDIFirestormGenerator && b->IsOn && !b->IsInLimbo &&
 				b->Mission != MISSION_DECONSTRUCTION && b->Mission != MISSION_CONSTRUCTION) {
 
 				return;
 			}
 		}
-		for (int super = 0; super < SuperWeapon.Count(); super++) {
-			if (SuperWeapon[super]->Class->Type == SUPER_FIRESTORM) {
-				SuperWeapon[super]->Discharged(this == PlayerPtr, Cell(0, 0));
+
+		for (auto& super : SuperWeapon){
+			if (super->Class->Type == SUPER_FIRESTORM) {
+				super->Discharged(this == PlayerPtr, Cell(0, 0));
 			}
 		}
 	}
@@ -7853,9 +7848,8 @@ Cell HouseClass::Where_To_Place_Upgrade(BuildingTypeClass const * upgrade) const
 	int upgrade_level = upgradee_type->Upgrades + 10;
 	bool anyslot = upgrade->PowersUpToLevel == -1;
 
-	for (int i = 0; i < Buildings.Count(); i++) {
-		BuildingClass * b = Buildings[i];
-		if (b->House == this && b->Class == upgradee_type && b->Can_Upgrade(upgrade, this)) {
+	for (auto& b : OwnedBuildings) {
+		if (b->Class == upgradee_type && b->Can_Upgrade(upgrade, this)) {
 			if (anyslot && upgrade_level > b->UpgradeLevel || !anyslot && b->UpgradeLevel == 0) {
 				upgrade_level = b->UpgradeLevel;
 				upgradee = b;
@@ -7958,41 +7952,32 @@ void HouseClass::Calculate_Defense_Values(BuildingClass const * building, int va
 /// caller should remove the node.</returns>
 HouseClass::DefenseFillType HouseClass::AI_Build_Defense(int nodeindex, DynamicVectorClass<Cell> * cells, DynamicVectorClass<BuildingTypeClass const *> * ahead)
 {
-	int i;
-
 	SideClass const * side = Acted_Side();
 
-	/*
-	 * Build the list of non-defense building types we own. This serves as the
-	 * prerequisite basis for the defense candidates.
-	 */
+	// Build the list of non-defense building types we own — prerequisite basis for candidates.
 	DynamicVectorClass<BuildingTypeClass const *> owned;
-	for (i = 0; i < Buildings.Count(); i++) {
-		BuildingClass * building = Buildings[i];
-		if (building->House == this) {
-			BuildingTypeClass * type = building->Class;
-			if (!type->IsBaseDefense && !Is_Acted_Tower(type)) {
-				owned.Add(building->Class);
-			}
+	for (BuildingClass * building : OwnedBuildings) {
+		BuildingTypeClass * type = building->Class;
+		if (!type->IsBaseDefense && !Is_Acted_Tower(type)) {
+			owned.Add(building->Class);
 		}
 	}
-	if (side != NULL) {
-		for (i = 0; i < side->AIWallTowers.Count(); i++) {
+	std::ranges::sort(owned);
+
+	if (side != nullptr) {
+		for (int i = 0; i < side->AIWallTowers.Count(); i++) {
 			owned.Add(side->AIWallTowers[i]);
 		}
 	}
 
-	StructType type_id = Base.Nodes[nodeindex].Type;
-	BuildingTypeClass * pending = NULL;
+	const StructType type_id = Base.Nodes[nodeindex].Type;
+	BuildingTypeClass * pending = nullptr;
 
 	DynamicVectorClass<BuildingTypeClass *> air_defenses = Get_Anti_Air_Defense_Buildings(owned);
 	DynamicVectorClass<BuildingTypeClass *> armor_defenses = Get_Anti_Armor_Defense_Buildings(owned);
 	DynamicVectorClass<BuildingTypeClass *> ground_defenses = Get_Anti_Ground_Defense_Buildings(owned);
 
-	/*
-	 * A tower node takes only the tower's own upgrades, and a tower none of the country's
-	 * defenses plug into is dropped for a standalone defense.
-	 */
+	// A tower node takes only the tower's own upgrades; if none plug in, fall back to standalone defenses.
 	bool arming_tower = type_id >= 0;
 	if (arming_tower) {
 		BuildingTypeClass const * tower = BuildingTypes[type_id];
@@ -8007,176 +7992,138 @@ HouseClass::DefenseFillType HouseClass::AI_Build_Defense(int nodeindex, DynamicV
 		}
 	}
 
-	// A defense fills the node only when it can be started now, so that a node the house cannot
-	// start keeps no type or cell and another node cannot be given the same defense and cell.
+	// A defense fills the node only when it can be started now.
 	auto can_start = [this, ahead](BuildingTypeClass * type) {
-		return(ahead != NULL ? AI_Can_Start_Ahead(type, *ahead) : Production.Choice(type->Production_Queue()) == NULL);
+		return ahead != nullptr ? AI_Can_Start_Ahead(type, *ahead) : Production.Choice(type->Production_Queue()) == nullptr;
 	};
+
 	if (arming_tower) {
 		if (!can_start(BuildingTypes[type_id])) {
-			return(DEFENSE_WAITING);
+			return DEFENSE_WAITING;
 		}
 	} else if (air_defenses.Count() + armor_defenses.Count() + ground_defenses.Count() == 0) {
-		return(DEFENSE_UNAVAILABLE);
+		return DEFENSE_UNAVAILABLE;
 	} else {
-		bool fits = false;
-		for (DynamicVectorClass<BuildingTypeClass *> const * list : {&air_defenses, &armor_defenses, &ground_defenses}) {
-			for (i = 0; i < list->Count(); i++) {
-				fits = fits || can_start((*list)[i]);
-			}
-		}
-		if (!fits) {
-			return(DEFENSE_WAITING);
+		auto any_can_start = [&can_start](auto const & list) {
+			return std::ranges::any_of(list, can_start);
+		};
+		if (!any_can_start(air_defenses) && !any_can_start(armor_defenses) && !any_can_start(ground_defenses)) {
+			return DEFENSE_WAITING;
 		}
 	}
 
-	int bestidx = -1;
-	int bestval = 999999;
+	std::array<int, 4> aair_arr {};
+	std::array<int, 4> aarr_arr {};
+	std::array<int, 4> agrnd_arr {};
+	std::array<DynamicVectorClass<Cell>, 4> cells2;
 
-	int aair_arr[4];
-	aair_arr[0] = 0;
-	aair_arr[1] = 0;
-	aair_arr[2] = 0;
-	aair_arr[3] = 0;
+	const auto size = static_cast<std::size_t>(Base.BaseAreaRect.Width) * static_cast<std::size_t>(Base.BaseAreaRect.Height);
+	std::vector<int> aair(size, 0);
+	std::vector<int> aarmor(size, 0);
+	std::vector<int> aground(size, 0);
 
-	int aarr_arr[4];
-	aarr_arr[0] = 0;
-	aarr_arr[1] = 0;
-	aarr_arr[2] = 0;
-	aarr_arr[3] = 0;
-
-	int agrnd_arr[4];
-	agrnd_arr[0] = 0;
-	agrnd_arr[1] = 0;
-	agrnd_arr[2] = 0;
-	agrnd_arr[3] = 0;
-
-	int types[4];
-
-	DynamicVectorClass<Cell> cells2[4];
-
-	int size = Base.BaseAreaRect.Width * Base.BaseAreaRect.Height;
-	int *aair = new int[size];
-	int *aarmor = new int[size];
-	int *aground = new int[size];
-	memset(aair, 0, size * sizeof(int));
-	memset(aarmor, 0, size * sizeof(int));
-	memset(aground, 0, size * sizeof(int));
-
-	/*
-	 * Bucket the incoming threat cells into the four quadrants around the
-	 * base placement center.
-	 */
-	if (cells != NULL) {
-		for (i = 0; i < cells->Count(); i++) {
-			Cell offset = (*cells)[i] - Base.PlacementCenter;
+	// Bucket incoming threat cells into the four quadrants around the base placement center.
+	if (cells != nullptr) {
+		for (Cell const & threat_cell : *cells) {
+			Cell offset = threat_cell - Base.PlacementCenter;
 			DirType dir = DirType(DetMath::atan2((double)-offset.Y, (double)offset.X));
-			cells2[dir.As_Dir4()].Add((*cells)[i]);
+			cells2[dir.As_Dir4()].Add(threat_cell);
 		}
 	}
 
-	/*
-	 * Sum the defense values of our existing buildings per quadrant and
-	 * accumulate the per-cell defense maps.
-	 */
-	for (i = 0; i < Buildings.Count(); i++) {
-		BuildingClass * building = Buildings[i];
-		if (building->House == this) {
-			Cell offset = building->PositionCell - Base.PlacementCenter;
-			if (offset.X != 0 || offset.Y != 0) {
-				DirType dir = DirType(DetMath::atan2((double)-offset.Y, (double)offset.X));
-				int quadrant = dir.As_Dir4();
-				int air = building->Anti_Air_Defense_Value();
-				int armor = building->Anti_Armor_Defense_Value();
-				int infantry = building->Anti_Infantry_Defense_Value();
-				if (air + armor + infantry > 0) {
-					aair_arr[quadrant] += air;
-					aarr_arr[quadrant] += armor;
-					agrnd_arr[quadrant] += infantry;
-					Calculate_Defense_Values(building, air, aair, Base.BaseAreaRect);
-					Calculate_Defense_Values(building, armor, aarmor, Base.BaseAreaRect);
-					Calculate_Defense_Values(building, infantry, aground, Base.BaseAreaRect);
-				}
-			}
-		}
+	// Sum defense values of existing buildings per quadrant and accumulate per-cell maps.
+	for (BuildingClass * building : OwnedBuildings) {
+		Cell offset = building->PositionCell - Base.PlacementCenter;
+		if (offset.X == 0 && offset.Y == 0) continue;
+
+		DirType dir = DirType(DetMath::atan2((double)-offset.Y, (double)offset.X));
+		const int quadrant = dir.As_Dir4();
+		const int air = building->Anti_Air_Defense_Value();
+		const int armor = building->Anti_Armor_Defense_Value();
+		const int infantry = building->Anti_Infantry_Defense_Value();
+		if (air + armor + infantry <= 0) continue;
+
+		aair_arr[quadrant] += air;
+		aarr_arr[quadrant] += armor;
+		agrnd_arr[quadrant] += infantry;
+		Calculate_Defense_Values(building, air, aair.data(), Base.BaseAreaRect);
+		Calculate_Defense_Values(building, armor, aarmor.data(), Base.BaseAreaRect);
+		Calculate_Defense_Values(building, infantry, aground.data(), Base.BaseAreaRect);
 	}
 
-	/*
-	 * Pick the weakest defended quadrant.
-	 */
-	for (i = 0; i < 4; i++) {
-		types[i] = aair_arr[i] + aarr_arr[i] + agrnd_arr[i];
-		if (types[i] < bestval && (cells == NULL || cells2[i].Count() > 0)) {
-			bestval = types[i];
+	// Pick the weakest defended quadrant (with threats, if cells is provided).
+	int bestidx = -1;
+	int bestval = std::numeric_limits<int>::max();
+	for (int i = 0; i < 4; ++i) {
+		const int total = aair_arr[i] + aarr_arr[i] + agrnd_arr[i];
+		if (total < bestval && (cells == nullptr || cells2[i].Count() > 0)) {
+			bestval = total;
 			bestidx = i;
 		}
 	}
 
-	int air_value = aair_arr[bestidx];
-	int armor_value = aarr_arr[bestidx];
-	int ground_value = agrnd_arr[bestidx];
+	const int air_value = aair_arr[bestidx];
+	const int armor_value = aarr_arr[bestidx];
+	const int ground_value = agrnd_arr[bestidx];
 
 	Calculate_Enemy_Predictions();
 
-	/*
-	 * Compare the share each defense category has in the chosen quadrant
-	 * against the predicted enemy force composition.
-	 */
-	float air_ratio = bestval != 0 ? air_value / (float)bestval : 0.0f;
-	float armor_ratio = bestval != 0 ? armor_value / (float)bestval : 0.0f;
-	float ground_ratio = bestval != 0 ? ground_value / (float)bestval : 0.0f;
-	float air_deficit = EnemyAirForcePrediction - air_ratio;
-	float armor_deficit = EnemyArmorForcePrediction - armor_ratio;
-	float ground_deficit = EnemyInfantryForcePrediction - ground_ratio;
+	// Compare each category's share in the chosen quadrant against the predicted enemy composition.
+	const float air_ratio = bestval != 0 ? air_value / (float)bestval : 0.0f;
+	const float armor_ratio = bestval != 0 ? armor_value / (float)bestval : 0.0f;
+	const float ground_ratio = bestval != 0 ? ground_value / (float)bestval : 0.0f;
+	const float air_deficit = EnemyAirForcePrediction - air_ratio;
+	const float armor_deficit = EnemyArmorForcePrediction - armor_ratio;
+	const float ground_deficit = EnemyInfantryForcePrediction - ground_ratio;
 
-	/*
-	 * Address the category with the largest deficit first.
-	 */
-	DynamicVectorClass<BuildingTypeClass *> * defenses;
-	int category;
+	// Address the category with the largest deficit first.
+	DynamicVectorClass<BuildingTypeClass *> * defenses = nullptr;
+	std::vector<int> * areaMap = nullptr;
+	int category = -1;
+
 	if (air_deficit <= armor_deficit || air_deficit <= ground_deficit) {
 		if (armor_deficit > ground_deficit) {
 			defenses = &armor_defenses;
-			BaseAreaMap = aarmor;
+			areaMap = &aarmor;
 			category = 1;
 		} else {
 			defenses = &ground_defenses;
-			BaseAreaMap = aground;
+			areaMap = &aground;
 			category = 2;
 		}
 	} else {
 		defenses = &air_defenses;
-		BaseAreaMap = aair;
+		areaMap = &aair;
 		category = 0;
 	}
 
-	/*
-	 * If there are no candidates for the chosen category, fall back to any
-	 * category that has them.
-	 */
 	bool success = true;
 	bool waiting = false;
+
+	// If no candidates for the chosen category, fall back to any category that has them.
 	if (defenses->Count() == 0) {
-		if (armor_defenses.Count() > 0) {
-			defenses = &armor_defenses;
-			category = 1;
-			BaseAreaMap = aarmor;
-		} else if (ground_defenses.Count() > 0) {
-			defenses = &ground_defenses;
-			category = 2;
-			BaseAreaMap = aground;
-		} else if (air_defenses.Count() > 0) {
-			defenses = &air_defenses;
-			category = 0;
-			BaseAreaMap = aair;
+		struct Fallback {
+				DynamicVectorClass<BuildingTypeClass *> * list;
+				std::vector<int> * map;
+				int cat;
+		};
+		const std::array fallbacks {
+			Fallback {&armor_defenses, &aarmor, 1},
+			Fallback {&ground_defenses, &aground, 2},
+			Fallback {&air_defenses, &aair, 0},
+		};
+		if (auto it = std::ranges::find_if(fallbacks, [](const Fallback & f) { return f.list->Count() > 0; }); it != fallbacks.end()) {
+			defenses = it->list;
+			areaMap = it->map;
+			category = it->cat;
 		} else {
 			success = false;
 		}
 	}
 
-	// The most needed kind of defense is kept even when only another kind could start now.
+	// Keep only defenses that can start now (unless arming a tower — its queue is the tower's).
 	if (success && !arming_tower) {
-		for (i = defenses->Count() - 1; i >= 0; i--) {
+		for (int i = defenses->Count() - 1; i >= 0; --i) {
 			if (!can_start((*defenses)[i])) {
 				defenses->Delete_Index(i);
 			}
@@ -8187,61 +8134,45 @@ HouseClass::DefenseFillType HouseClass::AI_Build_Defense(int nodeindex, DynamicV
 		}
 	}
 
-	BuildingTypeClass * choice = NULL;
+	BuildingTypeClass * choice = nullptr;
 	if (success) {
-
-		/*
-		 * Pick the defense to build: cheap buildings and buildings with a high
-		 * value against the chosen category are favored.
-		 */
 		if (defenses->Count() == 1) {
 			choice = (*defenses)[0];
 		} else {
+			// Favor cheap defenses and those strong against the chosen category.
 			DiscreteDistributionClass<BuildingTypeClass> distribution;
-			for (i = 0; i < defenses->Count(); i++) {
-				BuildingTypeClass * type = (*defenses)[i];
+			for (BuildingTypeClass * type : *defenses) {
 				int weight = 10000 / type->Cost_Of(this);
-				if (category == 2) {
+				if (category == 2)
 					weight += type->AntiInfantryValue;
-				} else if (category == 1) {
+				else if (category == 1)
 					weight += type->AntiArmorValue;
-				} else {
+				else
 					weight += type->AntiAirValue;
-				}
 				distribution.Add(type, weight);
 			}
 			choice = distribution.Sample();
 		}
 	}
 
-	if (choice == NULL) {
+	if (choice == nullptr) {
 		success = false;
 	} else {
-
-		/*
-		 * A tower being armed is built itself, and the picked upgrade is queued at the
-		 * following node instead.
-		 */
-		BuildingTypeClass * build_type;
-		build_type = choice;
+		BuildingTypeClass * build_type = choice;
 		if (arming_tower) {
 			pending = choice;
 			build_type = BuildingTypes[type_id];
 		}
 
-		Cell cell(0, 0);
-		if (cells != NULL) {
+		BaseAreaMap = areaMap->data();
+
+		Cell cell {0, 0};
+		if (cells != nullptr) {
 			IndexClass<int, Cell> cellidx;
-			DynamicVectorClass<Cell> cellvec;
-			cellvec.Clear();
-			for (i = 0; i < cells2[bestidx].Count(); i++) {
-				Cell threat_cell = cells2[bestidx][i];
-				cellidx.Add_Index(Base_Cell_Weight_By_Defense_Coverage(*this, threat_cell, i, -1), threat_cell);
+			for (auto [idx, threat_cell] : std::views::enumerate(cells2[bestidx])) {
+				cellidx.Add_Index(Base_Cell_Weight_By_Defense_Coverage(*this, threat_cell, static_cast<int>(idx), -1), threat_cell);
 			}
-			for (i = 0; i < cellidx.Count(); i++) {
-				cellvec.Add(cellidx.Fetch_By_Position(i));
-			}
-			cell = cellvec[0];
+			cell = cellidx.Fetch_By_Position(0);
 			cells->Delete_Index(cells->ID(cell));
 		} else {
 			cell = Where_To_Place_Building(build_type, Base_Cell_Weight_By_Defense_Coverage, 2 * bestidx);
@@ -8249,18 +8180,16 @@ HouseClass::DefenseFillType HouseClass::AI_Build_Defense(int nodeindex, DynamicV
 
 		if (cell == Cell(0, 0)) {
 			success = false;
-		} else if (pending != NULL) {
+		} else if (pending != nullptr) {
 			Base.Nodes[nodeindex].CellID = cell;
 			if (nodeindex + 1 < Base.Nodes.Count() && Base.Nodes[nodeindex + 1].Type == STRUCT_NONE) {
 				Base.Nodes[nodeindex + 1].Type = (StructType)pending->HeapID;
 				Base.Nodes[nodeindex + 1].CellID = cell;
 
-				/*
-				 * A wall node at this cell is now redundant -- remove it.
-				 */
-				if (cells != NULL) {
+				// A wall node at this cell is now redundant — remove it.
+				if (cells != nullptr) {
 					BuildingTypeClass const * wall = Get_First_Acted(Rule->ConcreteWalls);
-					for (i = Base.Nodes.Count() - 1; i >= 0; i--) {
+					for (int i = Base.Nodes.Count() - 1; i >= 0; --i) {
 						if (Base.Nodes[i].CellID == cell && Base.Nodes[i].Type == wall->HeapID) {
 							Base.Nodes.Delete_Index(i);
 							break;
@@ -8274,15 +8203,10 @@ HouseClass::DefenseFillType HouseClass::AI_Build_Defense(int nodeindex, DynamicV
 		}
 	}
 
-	delete[] aair;
-	delete[] aarmor;
-	delete[] aground;
-	BaseAreaMap = NULL;
+	BaseAreaMap = nullptr;
 
-	if (waiting) {
-		return(DEFENSE_WAITING);
-	}
-	return(success ? DEFENSE_FILLED : DEFENSE_UNAVAILABLE);
+	if (waiting) return DEFENSE_WAITING;
+	return success ? DEFENSE_FILLED : DEFENSE_UNAVAILABLE;
 }
 
 
@@ -8544,11 +8468,10 @@ void HouseClass::Recalc_Power_Drain(void)
 	Power = 0;
 	Drain = 0;
 
-	for (int i = 0; i < Buildings.Count(); i++) {
-		BuildingClass * b = Buildings[i];
-		if (b && b->House == this && !b->IsInLimbo && b->IsDown) {
+	for (auto& b: OwnedBuildings) {
+		if (b && !b->IsInLimbo && b->IsDown) {
 			if (Is_Player_Control() && !b->DiscoveredBy[PlayerPtr] && Session.Type == GAME_NORMAL) continue;
-			Power += Buildings[i]->Power_Output();
+			Power += b->Power_Output();
 			Drain += b->Power_Drain();
 		}
 	}
@@ -8609,9 +8532,8 @@ bool HouseClass::Can_Use_Radar(void) {
 	}
 
 	// Check for a valid building that can provide a radar.
-	for (int i = 0; i < Buildings.Count(); i++) {
-		BuildingClass * building = Buildings[i];
-		if (building && building->House == this && building->IsOn && building->Class->IsRadar && !building->IsInLimbo && building->IsDown) {
+	for (auto& building : OwnedBuildings) {
+		if (building && building->IsActive && building->IsOn && building->Class->IsRadar && !building->IsInLimbo && building->IsDown) {
 			if (Is_Player_Control() && !building->DiscoveredBy[PlayerPtr] && Session.Type == GAME_NORMAL) continue;
 			if (building->CurrentMission != MISSION_DECONSTRUCTION && building->MissionQueue != MISSION_DECONSTRUCTION) {
 				if (building->StunDuration == 0) {
@@ -9108,14 +9030,12 @@ void HouseClass::AI_Multi_Missile(SuperClass * super)
 		int best = -1;
 		HouseClass * enemy = Houses[Enemy];
 
-		for (int index = Buildings.Count() - 1; index >= 0; index--) {
-			BuildingClass * b = Buildings[index];
-
+		for (auto & b : enemy->OwnedBuildings | std::views::reverse) {
 			/*
 			**	If the building is valid, not in limbo, not in the process of
 			**	being destroyed and not our ally, then we can consider it.
 			*/
-			if (b->House == enemy) {
+			if (b && b->IsActive && !b->IsInLimbo) {
 				int value = Map.Cell_Threat(b->Center_Coord().As_Cell(), *this);
 				if (b->TranslucencyLevel == 15) {
 					value = Random_Pick(0, 100);
@@ -9152,23 +9072,20 @@ void HouseClass::AI_Chem_Missile(SuperClass * super)
 		BuildingClass * bestptr = NULL;
 		int best = -1;
 		HouseClass * enemy = Houses[Enemy];
-
-		for (int index = Buildings.Count() - 1; index >= 0; index--) {
-			BuildingClass * b = Buildings[index];
+		for (auto & b : enemy->OwnedBuildings | std::views::reverse) {
+			if (!b || !b->IsActive || b->IsInLimbo) continue;
 
 			/*
 			**	If the building is valid, not in limbo, not in the process of
 			**	being destroyed and not our ally, then we can consider it.
 			*/
-			if (b->House == enemy) {
-				int value = Map.Cell_Threat(b->Center_Coord().As_Cell(), *this);
-				if (b->TranslucencyLevel == 15) {
-					value = Random_Pick(0, 100);
-				}
-				if (value > best) {
-					best = value;
-					bestptr = b;
-				}
+			int value = Map.Cell_Threat(b->Center_Coord().As_Cell(), *this);
+			if (b->TranslucencyLevel == 15) {
+				value = Random_Pick(0, 100);
+			}
+			if (value > best) {
+				best = value;
+				bestptr = b;
 			}
 		}
 
@@ -9250,13 +9167,13 @@ void HouseClass::AI_Takeover(void)
 	 * Find the construction yard to center the rebuilt base around.
 	 */
 	BuildingClass * conyard = NULL;
-	for (index = Buildings.Count() - 1; index >= 0; index--) {
-		BuildingClass * bptr = Buildings[index];
-		if (Rule->BuildConst.Is_In_List(bptr->Class) && bptr->House == this && !bptr->IsInLimbo) {
+	for (auto& bptr : this->OwnedBuildings | std::views::reverse) {
+		if (!bptr->IsInLimbo && bptr->IsActive && Rule->BuildConst.Is_In_List(bptr->Class)) {
 			conyard = bptr;
 			break;
 		}
 	}
+
 	if (conyard == NULL) {
 		return;
 	}
@@ -9271,16 +9188,14 @@ void HouseClass::AI_Takeover(void)
 	/*
 	 * Snap each pre-built base node onto a matching building that already exists.
 	 */
-	for (int j = Base.Nodes.Count() - 1; j >= 0; j--) {
-		int type = Base.Nodes[j].Type;
+	for (auto & [type, cellid] : Base.Nodes | std::views::reverse){
 		if (type >= STRUCT_FIRST && ABQuantity.Value(type) > 0) {
 			BuildingTypeClass * btype = BuildingTypes[type];
-			for (int k = Buildings.Count() - 1; k >= 0; k--) {
-				BuildingClass * building = Buildings[k];
-				if (building->House == this && !building->IsInLimbo
+			for (auto & building : OwnedBuildings | std::views::reverse) {
+				if (!building->IsInLimbo && building->IsActive
 					&& (building->Class == btype || building->Upgrades[0] == btype
 						|| building->Upgrades[1] == btype || building->Upgrades[2] == btype)) {
-					Base.Nodes[j].CellID = building->PositionCoord.As_Cell();
+					cellid = building->PositionCoord.As_Cell();
 				}
 			}
 		}
@@ -9304,17 +9219,16 @@ void HouseClass::AI_Takeover(void)
 	/*
 	 * Sell any wall-tower upgrades that are not real upgrades.
 	 */
-	for (index = Buildings.Count() - 1; index >= 0; index--) {
-		BuildingClass * building = Buildings[index];
-		if (building->House == this && building->Class == Rule->WallTower
+
+	for (auto & building : OwnedBuildings | std::views::reverse) {
+		if (building->IsActive && building->Class == Rule->WallTower
 			&& building->UpgradeLevel <= 0 && !building->IsInLimbo) {
 			building->Sell_All_Upgrades();
 		}
 	}
 
-	for (index = 0; index < Buildings.Count(); index++) {
-		BuildingClass * building = Buildings[index];
-		if (building->House != this || building->IsInLimbo) {
+	for (auto& building : OwnedBuildings) {
+		if (building->IsInLimbo || !building->IsActive) {
 			continue;
 		}
 		BuildingTypeClass * btype = building->Class;
@@ -9345,11 +9259,11 @@ void HouseClass::AI_Takeover(void)
 
 	int node_index = 0;
 	int power_add = 0;
-	index = 0;
 	int drain_add = 0;
-	for (; index < Buildings.Count(); index++) {
-		BuildingClass * building = Buildings[index];
-		if (building->House != this || building->IsInLimbo) {
+
+	for (auto & building : OwnedBuildings) {
+
+		if (building->IsInLimbo || !building->IsActive) {
 			continue;
 		}
 		BuildingTypeClass * btype = building->Class;
@@ -9388,9 +9302,8 @@ void HouseClass::AI_Takeover(void)
 		int bindex = 0;
 		int power = 0;
 		int drain = 0;
-		for (index = 0; index < Buildings.Count(); index++) {
-			BuildingClass * building = Buildings[index];
-			if (building->House == this && !building->IsInLimbo && building->Class == side->RegularPowerPlant && building->UpgradeLevel > 0) {
+		for (auto& building : OwnedBuildings) {
+			if (building->IsActive  && !building->IsInLimbo && building->Class == side->RegularPowerPlant && building->UpgradeLevel > 0) {
 				for (int upgrade = 0; upgrade < building->UpgradeLevel; upgrade++) {
 					while (bindex < Base.Nodes.Count()) {
 						if (Base.Nodes[bindex].Type >= STRUCT_FIRST) {
@@ -9429,9 +9342,9 @@ void HouseClass::Update_Present_Super_Weapons(void)
 				bool present = false;
 				bool enabled = false;
 				if (!IsDefeated) {
-					for (int j = 0; j < Buildings.Count() && !enabled; j++) {
-						BuildingClass const * b = Buildings[j];
-						if (b->IsActive && b->House == this && !b->IsInLimbo && b->Grants_Super_Weapon(SuperWeaponType(s))) {
+					for (int j = 0; j < OwnedBuildings.size() && !enabled; j++) {
+						BuildingClass const * b = OwnedBuildings[j];
+						if (b->IsActive && !b->IsInLimbo && b->Grants_Super_Weapon(SuperWeaponType(s))) {
 							present = true;
 							enabled = b->IsOn;
 						}
@@ -9496,9 +9409,9 @@ void HouseClass::Enable_Available_Super_Weapons(void)
 			if (!SuperWeapon[s]->Is_Present() || SuperWeapon[s]->Is_One_Time()) {
 				bool present = false;
 				bool switched_on = false;
-				for (int j = 0; j < Buildings.Count() && !switched_on; j++) {
-					BuildingClass const * b = Buildings[j];
-					if (b->IsActive && b->House == this && !b->IsInLimbo && b->Grants_Super_Weapon(SuperWeaponType(s))) {
+				for (int j = 0; j < OwnedBuildings.size() && !switched_on; j++) {
+					BuildingClass const * b = OwnedBuildings[j];
+					if (b->IsActive && !b->IsInLimbo && b->Grants_Super_Weapon(SuperWeaponType(s))) {
 						present = true;
 						switched_on = b->IsOn;
 					}

@@ -410,8 +410,8 @@ void Print_CRCs(EventClass const * events, int count, unsigned const * crc_ring,
 		GameCRC = 0;
 		fprintf(fp,"\n-------------------- %s Buildings -------------------\n",
 			housep->Class->Name());
-		for (i = 0; i < Buildings.Count(); i++) {
-			bldgp = (BuildingClass *)Buildings[i];
+		for (i = 0; i < housep->OwnedBuildings.size(); i++) {
+			bldgp = (BuildingClass *)housep->OwnedBuildings[i];
 			if (bldgp->House==housep) {
 				Coord coord = bldgp->PositionCoord;
 				Add_CRC (&GameCRC, (int)coord.As_Int() + (int)bldgp->PrimaryFacing.Current().As_Dir256());

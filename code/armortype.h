@@ -25,6 +25,8 @@ class CCINIClass;
 // built-in armors, and those [ArmorTypes] adds follow them.
 class ArmorTypeClass : public AbstractTypeClass
 {
+	MEMORY_POOL_GLUE(ArmorTypeClass)
+
 		typedef AbstractTypeClass BASECLASS;
 
 	public:

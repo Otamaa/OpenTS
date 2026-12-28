@@ -26,6 +26,8 @@
 */
 class AircraftTypeClass : public TechnoTypeClass
 {
+	MEMORY_POOL_GLUE(AircraftTypeClass)
+
 		typedef TechnoTypeClass BASECLASS;
 
 	public:

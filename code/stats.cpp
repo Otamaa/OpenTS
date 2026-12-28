@@ -605,11 +605,8 @@ void Send_Statistics_Packet(void)
 			}
 		}
 
-		for (index = 0; index < Buildings.Count(); index++) {
-			BuildingClass const * building = Buildings[index];
-			if (player == building->House) {
-				buildings_left[building->Class->HeapID]++;
-			}
+		for (BuildingClass const * building : player->OwnedBuildings) {
+			buildings_left[building->Class->HeapID]++;
 		}
 
 		field_player_infantry_left[3] = '0' + (char)house;

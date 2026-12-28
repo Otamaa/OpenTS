@@ -36,6 +36,8 @@ class ShapeSet;
 */
 class BuildingTypeClass : public TechnoTypeClass
 {
+	MEMORY_POOL_GLUE(BuildingTypeClass)
+
 		typedef TechnoTypeClass BASECLASS;
 	public:
 

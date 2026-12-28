@@ -379,9 +379,8 @@ bool TEventClass::operator () (TEventType event, HouseClass const * house, Objec
 			*/
 			case TEVENT_NOFACTORIES:
 				if (house->CurBuildings > 0) {
-					for (int index = 0; index < Buildings.Count(); index++) {
-						BuildingClass * ptr = Buildings[index];
-						if (ptr != NULL && !ptr->IsInLimbo && ptr->House == house && ptr->Class->ToBuild != RTTI_NONE) {
+					for (BuildingClass * ptr : house->OwnedBuildings) {
+						if (ptr != NULL && ptr->IsActive && !ptr->IsInLimbo && ptr->Class->ToBuild != RTTI_NONE) {
 							return(false);
 						}
 					}

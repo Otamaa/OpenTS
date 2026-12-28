@@ -49,6 +49,8 @@ class Matrix3D;
 
 class BulletClass : public ObjectClass
 {
+	MEMORY_POOL_GLUE(BulletClass)
+
 		typedef ObjectClass BASECLASS;
 
 	public:

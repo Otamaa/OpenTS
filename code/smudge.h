@@ -45,6 +45,8 @@
 */
 class SmudgeClass : public ObjectClass
 {
+	MEMORY_POOL_GLUE(SmudgeClass)
+
 		typedef ObjectClass BASECLASS;
 
 	public:

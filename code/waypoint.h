@@ -42,6 +42,8 @@ public:
 
 class WaypointPathClass : public AbstractClass
 {
+	MEMORY_POOL_GLUE(WaypointPathClass)
+
 		typedef AbstractClass BASECLASS;
 
 	public:

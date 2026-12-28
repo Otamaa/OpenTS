@@ -1195,9 +1195,7 @@ void CellClass::Set_Wall_Owner(void)
 	if (Overlay != OVERLAY_NONE && OverlayTypes[Overlay]->IsWall) {
 		HousesType owner = HOUSE_NONE;
 		int best_distance = INT_MAX;
-		for (int i = 0; i < Buildings.Count(); i++) {
-			BuildingClass * building = Buildings[i];
-
+		for (auto& building : Buildings) {
 			if (!building->IsActive) continue;
 			if (!building->IsDown) continue;
 			if (!building->House->Class->IsWallOwner) continue;

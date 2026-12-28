@@ -27,6 +27,8 @@
 */
 class SmudgeTypeClass : public ObjectTypeClass
 {
+	MEMORY_POOL_GLUE(SmudgeTypeClass)
+
 		typedef ObjectTypeClass BASECLASS;
 
 	public:

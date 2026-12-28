@@ -64,6 +64,8 @@ typedef DynamicVectorClass<FoggedObjectClass *> FOGGED_OBJECT_LIST;
 */
 class CellClass : public AbstractClass
 {
+	MEMORY_POOL_GLUE(CellClass)
+
 		typedef AbstractClass BASECLASS;
 
 	public:

@@ -41,6 +41,8 @@
 
 class InfantryClass : public FootClass
 {
+	MEMORY_POOL_GLUE(InfantryClass)
+
 		typedef FootClass BASECLASS;
 
 	public:

@@ -128,6 +128,8 @@ FactoryClass::~FactoryClass(void)
 
 	Factories.Delete(this);
 
+	//if (House) std::erase(House->OwnedFactories, this);
+
 	if (GameActive) {
 		Abandon();
 	}
@@ -287,6 +289,7 @@ bool FactoryClass::Set(TechnoTypeClass const & object, HouseClass & house, bool 
 
 	if (Object) {
 		House  = Object->House;
+		House->OwnedFactories.emplace_back(this);
 		Balance = object.Cost_Of(House);
 		Object->PurchasePrice = Balance;
 	}
@@ -320,6 +323,7 @@ void FactoryClass::Set(TechnoClass & object)
 	Abandon();
 	Object = &object;
 	House  = Object->House;
+	House->OwnedFactories.emplace_back(this);
 	Balance = 0;
 	Set_Rate(0);
 	Set_Stage(STEP_COUNT);

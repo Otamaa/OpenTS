@@ -19,6 +19,8 @@ template<class T> class DynamicVectorClass;
 
 class EMPulseClass : public AbstractClass
 {
+	MEMORY_POOL_GLUE(EMPulseClass)
+
 		typedef AbstractClass BASECLASS;
 
 	public:

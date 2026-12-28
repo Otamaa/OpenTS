@@ -309,9 +309,8 @@ BuildingClass * SuperClass::Pulse_Launch_Site(Cell const & cell) const
 	BuildingClass * launchsite = NULL;
 	CellClass * target = &Map[cell];
 
-	for (int index = 0; index < Buildings.Count(); index++) {
-		BuildingClass * b = Buildings[index];
-		if (!b->IsInLimbo && b->Class->IsEMPulseCannon && b->House == House && b->Is_Powered_On()) {
+	for (BuildingClass * b : House->OwnedBuildings) {
+		if (!b->IsInLimbo && b->IsActive && b->Class->IsEMPulseCannon && b->Is_Powered_On()) {
 			if (b->Distance(target) < mindist) {
 				mindist = b->Distance(target);
 				launchsite = b;
@@ -759,21 +758,17 @@ void SuperClass::Place(Cell const & cell, bool player)
 
 		case SUPER_HUNTER_SEEKER: {
 			BuildingClass * hsbuilding = NULL;
-			for (int index = 0; index < Buildings.Count(); index++) {
-				BuildingClass * b = Buildings[index];
-				if (b->House == House) {
-					for (int j = 0; j < Rule->HSBuilding.Count(); j++) {
-						if (b->Class == Rule->HSBuilding[j]) {
-							hsbuilding = b;
-						}
-					}
-				}
+			for (BuildingClass * b : House->OwnedBuildings) {
+				if (b && !b->IsInLimbo && b->IsActive && Rule->HSBuilding.Is_In_List(b->Class))
+				hsbuilding = b;
 			}
 
-			if (hsbuilding) {
+			SideClass const * side = House->Acted_Side();
+
+			if (hsbuilding && side != NULL && side->HunterSeeker != NULL) {
 				Cell nearby = Map.Nearby_Location(hsbuilding->PositionCoord.As_Cell(), SPEED_FOOT);
-				SideClass const * side = House->Acted_Side();
-				if (Map.In_Local_Radar(nearby) && side != NULL && side->HunterSeeker != NULL) {
+				
+				if (Map.In_Local_Radar(nearby)) {
 					UnitClass * hs = new UnitClass(side->HunterSeeker, House);
 					if (!hs->Unlimbo(nearby, DIR_E)) {
 						delete hs;

@@ -23,6 +23,8 @@ class TechnoClass;
 
 class TagClass : public AbstractClass
 {
+	MEMORY_POOL_GLUE(TagClass)
+
 		typedef AbstractClass BASECLASS;
 
 	public:

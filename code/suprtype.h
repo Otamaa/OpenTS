@@ -27,6 +27,8 @@ class WeaponTypeClass;
 
 class SuperWeaponTypeClass : public AbstractTypeClass
 {
+	MEMORY_POOL_GLUE(SuperWeaponTypeClass)
+
 		typedef AbstractTypeClass BASECLASS;
 
 	public:

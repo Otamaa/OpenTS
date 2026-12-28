@@ -19,6 +19,8 @@
 
 class TaskForceClass : public AbstractTypeClass
 {
+	MEMORY_POOL_GLUE(TaskForceClass)
+
 		typedef AbstractTypeClass BASECLASS;
 
 	public:

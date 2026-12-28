@@ -28,6 +28,8 @@ struct AnimSequence;
 */
 class AnimTypeClass : public ObjectTypeClass
 {
+	MEMORY_POOL_GLUE(AnimTypeClass)
+
 		typedef ObjectTypeClass BASECLASS;
 
 	public:

@@ -64,6 +64,8 @@ class FoggedObjectClass;
 */
 class BuildingClass : public TechnoClass
 {
+	MEMORY_POOL_GLUE(BuildingClass)
+
 		typedef TechnoClass BASECLASS;
 
 	public:
