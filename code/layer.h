@@ -33,11 +33,11 @@
 #pragma once
 
 #include "object.h"
-#include "vector.h"
+#include <vector>
 
 class ObjectClass;
 
-class LayerClass : public DynamicVectorClass<ObjectClass *>
+class LayerClass : public std::vector<ObjectClass *>
 {
 	public:
 		bool Load(SaveStreamClass & stream);
@@ -47,10 +47,14 @@ class LayerClass : public DynamicVectorClass<ObjectClass *>
 
 		//-----------------------------------------------------------------
 		void Sort(void);
-		bool Submit(ObjectClass const * object, bool sort=false);
-		int Sorted_Add(ObjectClass const * const object);
+		bool Submit(ObjectClass * object, bool sort=false);
+		int Sorted_Add(ObjectClass * object);
 
+		int Count() { return (int)size(); }
 
-		void Init(void) {Clear();};
+		void Init(void) { clear(); };
 		void One_Time(void) {};
+
+	public:
+		using std::vector<ObjectClass*>::vector;
 };

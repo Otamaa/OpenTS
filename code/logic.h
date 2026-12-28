@@ -48,9 +48,10 @@ class LogicClass : public LayerClass
 
 	public:
 		void AI(void);
-		bool Submit(ObjectClass const * object, bool sort=false);
+		bool Submit(ObjectClass * object, bool sort=false);
 		void Remove(ObjectClass * object);
-		void Detach(AbstractClass const * target, bool all=true);
+		void Detach(AbstractClass * target, bool all=true);
+
 #ifdef _DEBUG
 		void Debug_Dump(MonoClass *mono) const;
 #endif

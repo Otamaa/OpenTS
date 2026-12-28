@@ -356,7 +356,7 @@ void LogicClass::AI(void)
 	/*
 	**	AI for all sentient objects is processed.
 	*/
-	for (index = 0; index < Count(); index++) {
+	for (index = 0; index < (int)size(); index++) {
 		ObjectClass * obj = (*this)[index];
 
 		if (!obj->Ready_For_AI(Frame)) continue;
@@ -438,7 +438,7 @@ void LogicClass::Environment_AI(void)
 	Map.Ice_Solidification_AI();
 	Map.Terrain_Deformation_AI();
 
-	for (int index = 0; index < Count(); index++) {
+	for (size_t index = 0; index < size(); index++) {
 		FootClass *foot = (FootClass *)(*this)[index];
 		if (foot->Is_Foot() && foot->Locomotion != NULL && !foot->IsSinking) {
 			foot->Locomotion->Process();
@@ -464,7 +464,7 @@ void LogicClass::Environment_AI(void)
  * HISTORY:                                                                                    *
  *   07/30/1996 JLB : Created.                                                                 *
  *=============================================================================================*/
-void LogicClass::Detach(AbstractClass const * target, bool all)
+void LogicClass::Detach(AbstractClass * target, bool all)
 {
 	/*
 	**	Remove any triggers from the logic trigger list.
@@ -554,7 +554,7 @@ void LogicClass_AI_Logic_507470(void)
 /// </summary>
 /// <param name="sort">Should the object be inserted in sorted order?</param>
 /// <returns>bool; Is the object now submitted to the logic system?</returns>
-bool LogicClass::Submit(ObjectClass const * object, bool sort)
+bool LogicClass::Submit(ObjectClass * object, bool sort)
 {
 	if (object->IsSubmittedToLayer) {
 		return(true);
@@ -577,7 +577,7 @@ bool LogicClass::Submit(ObjectClass const * object, bool sort)
 void LogicClass::Remove(ObjectClass * object)
 {
 	if (object->IsSubmittedToLayer) {
-		Delete(object);
+		std::erase(*this,object);
 		object->IsSubmittedToLayer = false;
 	}
 }

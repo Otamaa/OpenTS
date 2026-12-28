@@ -933,7 +933,7 @@ void DisplayClass::AI(KeyNumType & input, Point2D const & xy)
  *   05/31/1994 JLB : Improved layer system.                                                   *
  *   05/31/1994 JLB : Sorts object position if this is for the ground layer.                   *
  *=============================================================================================*/
-void DisplayClass::Submit(ObjectClass const * object)
+void DisplayClass::Submit(ObjectClass * object)
 {
 	if (object) {
 		if (object->Layer != LAYER_NONE) {
@@ -974,14 +974,16 @@ void DisplayClass::Remove(ObjectClass const * object)
 
 	if (object) {
 		if (object->Layer != LAYER_NONE) {
-			if (Layer[object->Layer].Delete((ObjectClass *)object)) {
+			
+			if (std::erase(Layer[object->Layer], (ObjectClass *)object) > 0) {
 				((ObjectClass *)object)->Layer = LAYER_NONE;
 			}
 
 			if (object->Layer != LAYER_NONE) {
-				for (int l = LAYER_FIRST; l < LAYER_COUNT; l++) {
-					while (Layer[l].Delete((ObjectClass *)object)) { } // delete all instances
+				for (auto& layer : Layer) {
+					while (std::erase(layer, (ObjectClass *)object) > 0) {} // delete all instances
 				}
+
 				((ObjectClass *)object)->Layer = LAYER_NONE;
 			}
 		}
@@ -1262,35 +1264,30 @@ ObjectClass * DisplayClass::Cell_Object(Cell const & cell, Point2D const & point
  *=============================================================================================*/
 ObjectClass * DisplayClass::Next_Object(ObjectClass * object) const
 {
-	ObjectClass * firstobj = NULL;
-	bool foundmatch = false;
+	// Original's layer-search order, now a constexpr std::array.
+	constexpr std::array<LayerType, 4> LAYER_ORDER {LAYER_UNDERGROUND, LAYER_GROUND, LAYER_AIR, LAYER_TOP};
 
-	if (object == NULL) {
-		foundmatch = true;
-	}
+	// C++23: std::ranges::to materialises the lazy pipeline into a vector.
+	//   transform:  LayerType -> std::vector<ObjectClass*>&  (the layer's bucket)
+	//   join:       flatten all four buckets into one sequence
+	//   filter:     keep only player-owned, non-null objects
+	//   to<...>:    collect into std::vector<ObjectClass*>
+	auto players = LAYER_ORDER | std::views::transform([&](LayerType lt) -> auto & {
+		return Layer[lt]; }) | std::views::join | std::views::filter([](ObjectClass * o) noexcept {
+		return o != nullptr && o->Is_Players_Army();
+	}) | std::ranges::to<std::vector<ObjectClass *>>();
 
-	static LayerType _layers[] = {
-		LAYER_UNDERGROUND,
-		LAYER_GROUND,
-		LAYER_AIR,
-		LAYER_TOP
-	};
+	if (players.empty()) return nullptr;
 
-	for (int lindex = 0; lindex < ARRAY_SIZE(_layers); lindex++) {
-		for (int uindex = 0; uindex < Layer[_layers[lindex]].Count(); uindex++) {
-			ObjectClass * obj = Layer[_layers[lindex]][uindex];
+	// No "current" object given -> first player object.
+	if (object == nullptr) return players.front();
 
-			/*
-			**	Verify that the object can be selected by and is owned by the player.
-			*/
-			if (obj != NULL && obj->Is_Players_Army()) {
-				if (firstobj == NULL) firstobj = obj;
-				if (foundmatch) return(obj);
-				if (object == obj) foundmatch = true;
-			}
-		}
-	}
-	return(firstobj);
+	// Otherwise: the *next* player object after `object`, wrapping to the first.
+	auto it = std::ranges::find(players, object);
+	if (it == players.end()) return players.front(); // `object` not player-owned / not found
+
+	++it;
+	return (it == players.end()) ? players.front() : *it;
 }
 
 
@@ -1310,38 +1307,32 @@ ObjectClass * DisplayClass::Next_Object(ObjectClass * object) const
  * HISTORY:                                                                                    *
  *   08/24/1995 JLB : Created.                                                                 *
  *=============================================================================================*/
-ObjectClass * DisplayClass::Prev_Object(ObjectClass * object)  const
+ObjectClass * DisplayClass::Prev_Object(ObjectClass * object) const
 {
-	ObjectClass * firstobj = NULL;
-	bool foundmatch = false;
+	// Layers in the *opposite* order of the original `_layers` array,
+	// so that `views::reverse` below produces:
+	//   TOP[last..0], AIR[last..0], GROUND[last..0], UNDERGROUND[last..0]
+	constexpr std::array<LayerType, 4> LAYER_ORDER {LAYER_UNDERGROUND, LAYER_GROUND, LAYER_AIR, LAYER_TOP};
 
-	if (object == NULL) {
-		foundmatch = true;
-	}
+	// Lazy pipeline → materialised once via C++23 std::ranges::to.
+	//   transform  : LayerType -> const std::vector<ObjectClass*>&
+	//   join       : flatten the four buckets
+	//   filter     : keep player-owned, non-null objects
+	//   reverse    : per-layer reverse + layer order TOP→UNDERGROUND
+	//   to<vector> : collect
+	auto players = LAYER_ORDER | std::views::transform([this](LayerType lt) -> const auto & {
+		return this->Layer[lt]; }) | std::views::join | std::views::filter([](ObjectClass * o) noexcept {
+		return o != nullptr && o->Is_Players_Army();
+	}) | std::views::reverse | std::ranges::to<std::vector<ObjectClass *>>();
 
-	static LayerType _layers[] = {
-		LAYER_TOP,
-		LAYER_AIR,
-		LAYER_GROUND,
-		LAYER_UNDERGROUND
-	};
+	if (players.empty()) return nullptr;
+	if (object == nullptr) return players.front(); // first player obj in reverse walk
 
-	for (int lindex = 0; lindex < ARRAY_SIZE(_layers); lindex++) {
-		for (int uindex = Layer[_layers[lindex]].Count()-1; uindex >= 0; uindex--) {
-			ObjectClass * obj = Layer[_layers[lindex]][uindex];
+	auto it = std::ranges::find(players, object);
+	if (it == players.end()) return players.front(); // object not player-owned / not found
 
-			/*
-			**	Verify that the object can be selected by and is owned by the player.
-			*/
-			if (obj != NULL && obj->Is_Players_Army()) {
-				if (firstobj == NULL) firstobj = obj;
-				if (foundmatch) return(obj);
-				if (object == obj) foundmatch = true;
-			}
-		}
-	}
-
-	return(firstobj);
+	++it;
+	return (it == players.end()) ? players.front() : *it;
 }
 
 
@@ -3491,7 +3482,7 @@ void DisplayClass::Restore_Map_State(void * stash)
  *=============================================================================================*/
 void DisplayClass::All_To_Look(bool units_only, bool is_fog, HouseClass const * house)
 {
-	for (int index = 0; index < Layer[LAYER_GROUND].Count(); index++) {
+	for (int index = 0; index < (int)Layer[LAYER_GROUND].size(); index++) {
 		TechnoClass * tech = Dynamic_Cast<TechnoClass *>(Layer[LAYER_GROUND][index]);
 		if (tech != NULL) {
 			if (tech->RTTI == RTTI_BUILDING && units_only) continue;

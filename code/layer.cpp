@@ -39,6 +39,8 @@
 
 #include "savestream.h"
 
+#include <span>
+#include <algorithm>
 
 /***********************************************************************************************
  * LayerClass::Submit -- Adds an object to a layer list.                                       *
@@ -57,7 +59,7 @@
  *   05/31/1994 JLB : Allows sorted insert.                                                    *
  *   01/02/1995 JLB : Fixed to work with EMSListOf template.                                   *
  *=============================================================================================*/
-bool LayerClass::Submit(ObjectClass const * object, bool sort)
+bool LayerClass::Submit(ObjectClass * object, bool sort)
 {
 	/*
 	**	Add the object to the layer. Either at the end (if "sort" is false) or at the
@@ -66,39 +68,79 @@ bool LayerClass::Submit(ObjectClass const * object, bool sort)
 	if (sort) {
 		return((Sorted_Add(object)) != false);
 	}
-	return(Add((ObjectClass *)object) != false);
+
+	emplace_back((ObjectClass *)object);
+	return true;
 }
 
 
 /***********************************************************************************************
- * LayerClass::Sort -- Handles sorting the objects in the layer.                               *
+ * LayerClass::Sort -- Incrementally sorts the objects in the layer, one slice per frame.      *
  *                                                                                             *
- *    This routine is used if the layer objects must be sorted and sorting is to occur now.    *
+ *    The layer is divided into NUM_SLICES equal chunks. Each call sorts a single chunk,      *
+ *    keyed by each object's Sort_Y() value. Over NUM_SLICES consecutive frames every       *
+ *    object in the layer is visited once. This spreads the sort cost across frames instead  *
+ *    of doing the entire layer in one go.                                                     *
+ *                                                                                             *
+ *    The sort key is cached in a thread-local buffer before sorting so Sort_Y() is only    *
+ *    called once per object per slice — the comparator then works on plain ints.             *
+ *                                                                                             *
+ *    Note: because each call processes only one slice, the layer is NOT fully sorted after   *
+ *    a single invocation. Callers requiring an immediate full sort should use FullSort()     *
+ *    below.                                                                                   *
  *                                                                                             *
  * INPUT:   none                                                                               *
  *                                                                                             *
  * OUTPUT:  none                                                                               *
  *                                                                                             *
- * WARNINGS:   Don't call this routine too often since it does take a bit of time to           *
- *             execute. It is a single pass binary sort and thus isn't horribly slow,          *
- *             but it does take some time.                                                     *
+ * WARNINGS:   Sort order is ascending by Sort_Y(). Not thread-safe: the slice range is      *
+ *             shared layer state even though the key cache is thread_local. Call from the    *
+ *             main logic thread only. Do not call every frame — call once per frame; that's  *
+ *             the intended cadence.                                                           *
  *                                                                                             *
  * HISTORY:                                                                                    *
  *   10/17/1994 JLB : Created.                                                                 *
  *   03/10/1995 JLB : Uses comparison operator.                                                *
+ *   28/12/2026 Otamaa : Converted to slice-based incremental sort with cached Y keys.         *
  *=============================================================================================*/
 void LayerClass::Sort(void)
 {
-	for (int index = 0; index < Count()-1; index++) {
-		ObjectClass *o1 = (*this)[index+1];
-		ObjectClass *o2 = (*this)[index];
-		int t1 = o1->Sort_Y();
-		int t2 = o2->Sort_Y();
-		if (t1 < t2) {
-			(*this)[index+1] = o2;
-			(*this)[index] = o1;
-		}
+	const std::size_t nCount = this->size();
+	if (nCount <= 1) return;
+
+	constexpr std::size_t NUM_SLICES = 15;
+	const std::size_t currentFrame = static_cast<std::size_t>(Frame) % NUM_SLICES;
+	const std::size_t chunkSize = nCount / NUM_SLICES;
+
+	const std::size_t startIndex = chunkSize * currentFrame;
+	const std::size_t endIndex = [&]() noexcept -> std::size_t {
+		if (currentFrame >= NUM_SLICES - 1) return nCount;
+		const std::size_t sliceSize = chunkSize + (chunkSize >> 2);
+		return std::min(startIndex + sliceSize, nCount);
+	}();
+
+	const std::size_t rangeSize = endIndex - startIndex;
+	if (rangeSize <= 1) return;
+
+	std::span<ObjectClass *> slice {this->data() + startIndex, rangeSize};
+
+	struct SortKey {
+			ObjectClass * obj;
+			int y;
+	};
+
+	thread_local std::vector<SortKey> cache;
+	cache.clear();
+	cache.reserve(rangeSize);
+
+	for (std::size_t i = 0; i < slice.size(); ++i) {
+		if (slice[i]) cache.emplace_back(slice[i], slice[i]->Sort_Y());
 	}
+
+	std::ranges::sort(cache, {}, &SortKey::y);
+
+	auto outIt = slice.begin();
+	for (std::size_t i = 0; i < cache.size(); ++i) *outIt++ = cache[i].obj;
 }
 
 
@@ -117,30 +159,24 @@ void LayerClass::Sort(void)
  * HISTORY:                                                                                    *
  *   03/10/1995 JLB : Created.                                                                 *
  *=============================================================================================*/
-int LayerClass::Sorted_Add(ObjectClass const * const object)
+int LayerClass::Sorted_Add(ObjectClass* object)
 {
-	if (!Grow()) {
-		return(false);
+	if (this->size() == this->capacity()) this->reserve(this->capacity() + 10); // same guard as Grow()
+																				// 1. Find insertion index
+	std::size_t index = 0;
+	for (; index < this->size(); ++index) {
+		if (*(*this)[index] > *object) break;
 	}
 
-	/*
-	**	There is room for the new object now. Add it to the right sorted position.
-	*/
-	int index;
-	for (index = 0; index < ActiveCount; index++) {
-		if ((*(*this)[index]) > (*object)) {
-			break;
-		}
-	}
+	// 2. Make room (grows size by 1; may reallocate if size()==capacity())
+	this->push_back(nullptr); // or emplace_back(nullptr)
 
-	/*
-	**	Make room if the insertion spot is not at the end of the vector.
-	*/
-	for (int i = ActiveCount-1; i >= index; i--) {
-		(*this)[i+1] = (*this)[i];
-	}
-	(*this)[index] = (ObjectClass *)object;
-	ActiveCount++;
+	// 3. Shift the tail right by one — identical to the original loop
+	for (std::size_t i = this->size() - 1; i > index; --i) (*this)[i] = (*this)[i - 1];
+
+	// 4. Place the new object
+	(*this)[index] = static_cast<ObjectClass *>(object);
+
 	return(true);
 }
 
@@ -154,8 +190,7 @@ int LayerClass::Sorted_Add(ObjectClass const * const object)
 /// <returns>bool; Was the record written whole?</returns>
 bool LayerClass::Save(SaveStreamClass & stream)
 {
-
-	DynamicVectorClass<ObjectClass *>::Serialize(stream);
+	stream.Serialize(*this);
 	return(!stream.Was_Error());
 }
 
@@ -171,6 +206,6 @@ bool LayerClass::Load(SaveStreamClass & stream)
 {
 
 	stream.Set_Context("LayerClass");
-	DynamicVectorClass<ObjectClass *>::Serialize(stream);
+	stream.Serialize(*this);
 	return(!stream.Was_Error());
 }

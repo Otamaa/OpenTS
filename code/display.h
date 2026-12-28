@@ -168,7 +168,7 @@ class DisplayClass: public MapClass
 		**	Tactical map only functionality.
 		*/
 		void Remove(ObjectClass const * object);
-		void Submit(ObjectClass const * object);
+		void Submit(ObjectClass * object);
 		Cell Calculated_Cell(SourceType dir, Cell const & waypoint=CELL_NONE, Cell const & cell=CELL_NONE, SpeedType loco=SPEED_FOOT, bool zonecheck=true, MZoneType mzone=MZONE_NORMAL) const;
 		bool Passes_Proximity_Check(ObjectTypeClass const * object, HousesType house, Cell const * list, Cell const & trycell) const;
 		bool Passes_Shroud_Check(ObjectTypeClass const * object, HousesType house, Cell const * list, Cell const & trycell) const;

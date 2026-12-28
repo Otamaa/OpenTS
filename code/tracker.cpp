@@ -113,7 +113,7 @@ void Detach_This_From_All(AbstractClass const * target, bool all)
 		for (index = 0; index < HousePtrTracker.Count(); index++) {
 			HousePtrTracker[index]->Detach(target, all);
 		}
-		Logic.Detach(target, all);
+		Logic.Detach((AbstractClass*)target, all);
 		/*
 		 * nothing else needs to be done
 		 */
@@ -137,7 +137,7 @@ void Detach_This_From_All(AbstractClass const * target, bool all)
 		if (TacticalMap != NULL) {
 			TacticalMap->Detach(target, true);
 		}
-		Logic.Detach(target, all);
+		Logic.Detach((AbstractClass *)target, all);
 		/*
 		 * nothing else needs to be done
 		 */
@@ -162,7 +162,7 @@ void Detach_This_From_All(AbstractClass const * target, bool all)
 				TagPtrTracker[index]->Detach(target, all);
 			}
 			Map.Detach(target, true);
-			Logic.Detach(target, all);
+			Logic.Detach((AbstractClass *)target, all);
 			break;
 
 		case RTTI_TRIGGER:
