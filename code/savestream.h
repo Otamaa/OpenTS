@@ -113,6 +113,19 @@ class SaveStreamClass
 		char const * Context_Type(void) const {return(OwnerType);}
 		SwizzleIDType Context_ID(void) const {return(OwnerID);}
 
+		// Carries one class's layout version, after xferVersion in Zero Hour. Call it
+		// ahead of that class's members. Loading fails on a version newer than current.
+		unsigned char Serialize_Version(unsigned char current)
+		{
+			unsigned char version = current;
+			Serialize_Bytes(&version, sizeof(version));
+
+			if (Is_Loading() && (version == 0 || version > current)) {
+				Fail();
+			}
+			return(version);
+		}
+
 		/*
 		 * Where the next byte goes or comes from, so a record can be framed by its length.
 		 */

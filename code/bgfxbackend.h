@@ -10,6 +10,7 @@
 #pragma once
 
 #include "nativewindow.hh"
+#include "scalefilter.h"
 
 
 enum BackendRenderer {
@@ -34,6 +35,9 @@ void Backend_Shutdown(void);
 
 bool Backend_Set_Frame_Size(int width, int height);
 void Backend_On_Resize(int drawablewidth, int drawableheight);
+
+// The filter and sharpening the next presents use. Sharpness is 0 to 100.
+void Backend_Set_Scale_Filter(ScaleFilter::Type filter, int sharpness);
 
 bool Backend_Present(void const * pixels, int pitch, int destx, int desty, int destwidth, int destheight, BackendScaleMode mode);
 void Backend_End_Frame(void);

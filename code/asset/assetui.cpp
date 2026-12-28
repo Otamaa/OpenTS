@@ -18,6 +18,7 @@
 #include "dbgprint.h"
 #include "globals.h"
 #include "mixfile.h"
+#include "pakfile.h"
 #include "scenario.h"
 #include "theater.h"
 
@@ -353,7 +354,7 @@ static AssetDecode::Picture Decode_Selection(void)
 
 static bool Is_Text(std::string const & name)
 {
-	static char const * const extensions[] = { ".INI", ".TXT", ".MAP", ".MPR", ".PKT", ".RML", ".RCSS", ".BAT" };
+	static char const * const extensions[] = { ".INI", ".JSON", ".TXT", ".MAP", ".MPR", ".PKT", ".RML", ".RCSS", ".BAT" };
 	return(std::ranges::any_of(extensions, [&](char const * extension) { return(name.ends_with(extension)); }));
 }
 
@@ -504,12 +505,12 @@ static std::string Sniffed_Name(std::int32_t crc, AssetManager::Blob const & byt
 }
 
 
-// Draws the in-use marker of an asset. A null mix stands for a loose file.
-static void Draw_Marker(std::string const & key, MixFileClass const * mix)
+// Draws the in-use marker of an asset. A null mix and empty pak stand for a loose file.
+static void Draw_Marker(std::string const & key, MixFileClass const * mix, std::string const & pak = std::string())
 {
 	AssetManager::State & state = AssetManager::Data();
 	auto found = state.Used.find(key);
-	if (found == state.Used.end() || found->second.Mix != mix) {
+	if (found == state.Used.end() || found->second.Mix != mix || found->second.Pak != pak) {
 		return;
 	}
 
@@ -658,6 +659,105 @@ static void Draw_Mounted(void)
 }
 
 
+//----------------------------------------------------------------------------
+// Pak archives
+//----------------------------------------------------------------------------
+
+// True when a plain file on disk has the name, which beats any pak.
+static bool Has_Loose_Copy(std::string const & key)
+{
+	AssetManager::State const & state = AssetManager::Data();
+	if (state.OverridePaths.contains(key)) {
+		return(true);
+	}
+	return(std::ranges::any_of(state.Disk, [&](AssetManager::DiskFile const & file) { return(file.Name == key); }));
+}
+
+
+// Says whether this copy is the one the game gets, and what it replaces.
+static void Draw_Pak_Status(int archive, std::string const & key)
+{
+	ImGui::SameLine();
+	if (Has_Loose_Copy(key)) {
+		ImGui::TextColored(ImVec4(1.0f, 0.6f, 0.2f, 1.0f), "a loose file wins");
+		return;
+	}
+
+	int const source = PakStore::Source_Of(key.c_str());
+	if (source != archive) {
+		ImGui::TextColored(ImVec4(1.0f, 0.6f, 0.2f, 1.0f), "%s wins", PakStore::Archives()[source].Name.c_str());
+		return;
+	}
+
+	MixFileClass * mix = nullptr;
+	if (MixFileClass::Offset(key.c_str(), nullptr, &mix)) {
+		ImGui::TextDisabled("replaces %s", mix->Filename);
+	}
+}
+
+
+static void Select_Pak_File(int archive, PakFileStruct const & file)
+{
+	auto bytes = std::make_shared<AssetManager::Bytes>();
+	if (PakStore::Read(archive, file, *bytes)) {
+		Select(file.Key, std::move(bytes));
+	}
+}
+
+
+static void Draw_Pak_Files(int archive)
+{
+	PakInfoStruct const & pak = PakStore::Archives()[archive];
+
+	std::vector<PakFileStruct const *> rows;
+	for (PakFileStruct const & file : pak.Files) {
+		if (_Filter.PassFilter(file.Key.c_str())) {
+			rows.push_back(&file);
+		}
+	}
+
+	ImGuiListClipper clipper;
+	clipper.Begin((int)rows.size());
+	while (clipper.Step()) {
+		for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; i++) {
+			PakFileStruct const & file = *rows[i];
+			ImGui::PushID((int)file.Index);
+			if (ImGui::Selectable(file.Key.c_str(), _View.Name == file.Key, ImGuiSelectableFlags_AllowOverlap, ImVec2(ImGui::CalcTextSize(file.Key.c_str()).x, 0))) {
+				Select_Pak_File(archive, file);
+			}
+			ImGui::SetItemTooltip("%s, %d bytes", file.Path.c_str(), file.Size);
+			Draw_Pak_Status(archive, file.Key);
+			Draw_Marker(file.Key, nullptr, pak.Name);
+			ImGui::PopID();
+		}
+	}
+}
+
+
+// Newest first, which is the search order.
+static void Draw_Paks(void)
+{
+	std::vector<PakInfoStruct> const & paks = PakStore::Archives();
+	if (paks.empty()) {
+		ImGui::TextDisabled("No .otspak in assets/pak.");
+		return;
+	}
+
+	for (int archive = (int)paks.size() - 1; archive >= 0; archive--) {
+		PakInfoStruct const & pak = paks[archive];
+		ImGui::PushID(archive);
+		std::string const version = pak.Version.empty() ? "no version" : "version " + pak.Version;
+		bool const open = ImGui::TreeNodeEx("pak", ImGuiTreeNodeFlags_SpanLabelWidth, "%s, %s (%zu)", pak.Name.c_str(), version.c_str(), pak.Files.size());
+		ImGui::SetItemTooltip("From %s", pak.Path.c_str());
+		if (open) {
+			Draw_Pak_Files(archive);
+			ImGui::TreePop();
+		}
+		ImGui::PopID();
+	}
+}
+
+
 static char const * Category(std::string const & name)
 {
 	static std::pair<char const *, char const *> const table[] = {
@@ -683,7 +783,7 @@ static void Draw_In_Use_Row(std::string const & name)
 		auto over = state.Overrides.find(name);
 		Select(name, over != state.Overrides.end() ? over->second : AssetManager::Peek(name.c_str()));
 	}
-	Draw_Marker(name, state.Used[name].Mix);
+	Draw_Marker(name, state.Used[name].Mix, state.Used[name].Pak);
 }
 
 
@@ -696,6 +796,9 @@ static void Draw_In_Use(void)
 			continue;
 		}
 		char const * source = usage.Mix != nullptr ? AssetManager::Mix_Name(*usage.Mix) : "Loose or unloaded";
+		if (!usage.Pak.empty()) {
+			source = usage.Pak.c_str();
+		}
 		groups[Category(name)][source].push_back(name);
 	}
 
@@ -823,6 +926,7 @@ static void Draw_Tabs(void)
 	};
 	tab("Folders", Draw_Folders);
 	tab("Mounted mixes", Draw_Mounted);
+	tab("Paks", Draw_Paks);
 	tab("In use", Draw_In_Use);
 	tab("Kept", Draw_Retained);
 	ImGui::EndTabBar();

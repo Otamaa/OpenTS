@@ -29,6 +29,10 @@ remains under its own license and copyright notices.
 | [SDL](https://github.com/libsdl-org/SDL)                           | Window, events, and keyboard and mouse input | zlib      |
 | [yuv2rgb](https://github.com/descampsa/yuv2rgb)                    | YUV conversion bundled with SDL           | BSD 3-Clause |
 | [fdlibm](https://www.netlib.org/fdlibm/)                           | Math routines bundled with SDL            | fdlibm       |
+| [FidelityFX CAS](https://github.com/GPUOpen-Effects/FidelityFX-CAS) | Frame sharpening shader | MIT |
+| [xBR shaders (Hyllian)](https://github.com/libretro/slang-shaders/tree/master/edge-smoothing/xbr) | xBR scale filter | MIT |
+| [xBRZ freescale](https://github.com/libretro/slang-shaders/tree/master/edge-smoothing/xbrz) | xBRZ scale filter | GPL-3.0 and MIT |
+| [Tiberian Sun Definitive Edition](https://github.com/TiberianSunDefinitive/TiberianSunDefinitive-Edition) | Source of the ported scale filter shaders | GPL-3.0-or-later |
 | [Arimo](https://github.com/googlefonts/arimo)                      | The UI font                               | OFL-1.1      |
 
 The source checkout keeps the license texts under `thirdparty/`. Binary

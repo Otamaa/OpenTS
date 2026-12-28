@@ -49,6 +49,8 @@
 
 #include "always.h"
 
+#include "_technogrid.h"
+
 #include "bullet.h"
 
 #include "_convert.h"
@@ -1389,8 +1391,9 @@ void BulletClass::Detonate(Coord const & coord)
 		}
 
 		int i;
-		for (i = 0; i < Technos.Count(); i++) {
-			TechnoClass * tptr = Technos[i];
+		std::vector<TechnoClass *> nearby;
+		Technos_Near(split_coord, CELL_LEPTON * 5, nearby);
+		for (TechnoClass * tptr : nearby) {
 			if (tptr->IsLocked && tptr->IsDown && tptr->Strength > 0) {
 				if (split_coord.Distance_To(tptr->PositionCoord) < CELL_LEPTON * 5) {
 					targets.Add(tptr);

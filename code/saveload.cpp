@@ -44,6 +44,8 @@
 
 #include "always.h"
 
+#include "statedigest.h"
+
 #include "saveload.h"
 
 #include "_deploymentconfig.h"
@@ -142,6 +144,7 @@
 #include "vein.h"
 #include "vox.h"
 #include "warhead.h"
+#include "wavetype.h"
 #include "ambient.h"
 #include "voc.h"
 #include "wave.h"
@@ -166,7 +169,7 @@
 // Separates development builds of one version whose saves or simulation differ. Raise it by one
 // for a change to the save layout or to what the simulation computes, and reset it to 0 in the
 // commit that changes the project version number, so that stamps of different versions differ.
-static constexpr unsigned int GameVersionSerial = 78;
+static constexpr unsigned int GameVersionSerial = 80;
 static_assert(GameVersionSerial <= 0xFF, "the serial takes the byte the packed version leaves free");
 
 unsigned int ExpectedGameVersion = (GameVersionSerial << 24) | LoadOptionsClass::GAMEVER_OPENTS;
@@ -386,6 +389,9 @@ void Print_Heap_CRCs(FILE * fp)
 	for (std::string const & line : lines) {
 		fprintf(fp, "%s\n", line.c_str());
 	}
+
+	fprintf(fp, "\n----- Record checksums -----\n");
+	StateDigest::Print(fp);
 }
 
 /***********************************************************************************************
@@ -594,6 +600,11 @@ static bool Put_All(SaveStreamClass & stream, int save_net)
 	}
 	DebugString("Saving ArmorTypes\n");
 	if (!Save_Vector(stream, ArmorTypes)) {
+		DebugString("\t***** FAILED!\n");
+		return(false);
+	}
+	DebugString("Saving WaveTypes\n");
+	if (!Save_Vector(stream, WaveTypes)) {
 		DebugString("\t***** FAILED!\n");
 		return(false);
 	}
@@ -920,6 +931,9 @@ static bool Get_All(SaveStreamClass & stream, bool save_net)
 		return(false);
 	}
 	if (!Load_Vector<ArmorTypeClass>(stream)) {	// ArmorTypes
+		return(false);
+	}
+	if (!Load_Vector<WaveTypeClass>(stream)) {	// WaveTypes
 		return(false);
 	}
 	if (!Load_Vector<WarheadTypeClass>(stream)) {	/// Warheads

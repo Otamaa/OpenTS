@@ -74,6 +74,8 @@ struct WeaponDataStruct;
 /****************************************************************************
 **	This is the common data between building and units.
 */
+#include "spatialgrid.h"
+
 class TechnoClass :	public RadioClass,
 					public FlasherClass,
 					public StageClass
@@ -480,6 +482,10 @@ class TechnoClass :	public RadioClass,
 		virtual ~TechnoClass(void) override;
 
 		virtual void Serialize(SaveStreamClass & stream) override;
+		virtual void Post_Load(void) override;
+		virtual void Set_Coord(Coord const & coord) override;
+
+		SpatialLinkStruct SpatialNode;
 
 		/*
 		**	Query functions.

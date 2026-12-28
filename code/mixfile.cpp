@@ -44,6 +44,7 @@
 #include "always.h"
 
 #include "mixfile.h"
+#include "pakfile.h"
 
 #include "asset/assethooks.h"
 #include "asset/assetref.h"
@@ -336,6 +337,15 @@ void const * MixFileClass::Retrieve(char const * filename)
 		if (void const * loose = AssetHooks::Override(filename)) {
 			return(loose);
 		}
+	}
+
+	void const * packed = nullptr;
+	int packedsize = 0;
+	if (PakStore::Find(filename, &packed, &packedsize)) {
+		if (AssetHooks::Retrieved != nullptr) {
+			AssetHooks::Retrieved(filename, nullptr);
+		}
+		return(packed);
 	}
 
 	void * ptr = NULL;
@@ -666,6 +676,16 @@ void const * AssetResolver::Keep(char const * name)
 		if (void const * loose = AssetHooks::Override(name)) {
 			return(loose);
 		}
+	}
+
+	// Pak entries are never freed, so there is nothing to copy.
+	void const * packed = nullptr;
+	int packedsize = 0;
+	if (PakStore::Find(name, &packed, &packedsize)) {
+		if (AssetHooks::Retrieved != nullptr) {
+			AssetHooks::Retrieved(name, nullptr);
+		}
+		return(packed);
 	}
 
 	static std::unordered_map<std::string, std::vector<char>> * kept = new std::unordered_map<std::string, std::vector<char>>;

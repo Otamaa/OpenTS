@@ -13,6 +13,8 @@
 
 #include "always.h"
 
+#include "nameindex.h"
+
 #include "abstype.h"
 
 #include "ccini.h"
@@ -68,6 +70,7 @@ AbstractTypeClass::AbstractTypeClass(char const * ininame) :
 AbstractTypeClass::~AbstractTypeClass(void)
 {
 	AbstractTypes.Delete(this);
+	NameIndexClass::Invalidate();
 }
 
 
@@ -134,4 +137,8 @@ void AbstractTypeClass::Serialize(SaveStreamClass & stream)
 
 	stream.Serialize(IniName);
 	stream.Serialize(GivenName);
+
+	if (stream.Is_Loading()) {
+		NameIndexClass::Invalidate();
+	}
 }

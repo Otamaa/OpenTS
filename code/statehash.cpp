@@ -71,6 +71,7 @@
 #include "vanimtype.h"
 #include "warhead.h"
 #include "weapon.h"
+#include "wavetype.h"
 
 #include "objheaps.hh"
 

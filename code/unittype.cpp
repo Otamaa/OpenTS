@@ -47,6 +47,8 @@
 
 #include "always.h"
 
+#include "nameindex.h"
+
 #include "unittype.h"
 
 #include "_map.h"
@@ -185,14 +187,9 @@ UnitTypeClass::~UnitTypeClass(void)
  *=============================================================================================*/
 UnitType UnitTypeClass::From_Name(char const * name)
 {
-	if (name != NULL) {
-		for (int classid = UNIT_FIRST; classid < UnitTypes.Count(); classid++) {
-			if (stricmp(UnitTypes[classid]->Name(), name) == 0) {
-				return(UnitType(classid));
-			}
-		}
-	}
-	return(UNIT_NONE);
+	static NameIndexClass index;
+	int const found = index.Find(UnitTypes, name);
+	return(found < 0 ? UNIT_NONE : UnitType(found));
 }
 
 

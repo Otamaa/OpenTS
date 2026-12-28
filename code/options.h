@@ -183,6 +183,13 @@ class OptionsClass {
 		int ScaleMode;
 
 		/*
+		 * The GPU filter that enlarges the frame, as one of the ScaleFilter values, and
+		 * its sharpening from 0 to 100. Both off leaves ScaleMode in charge.
+		 */
+		int ScaleFilterType;
+		int Sharpness;
+
+		/*
 		 * If the frame may only be enlarged by whole multiples, then this flag will be
 		 * true. It keeps every game pixel the same size at the cost of a wider border.
 		 */

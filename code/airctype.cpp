@@ -47,6 +47,8 @@
 
 #include "always.h"
 
+#include "nameindex.h"
+
 #include "airctype.h"
 
 #include "_mixfile.h"
@@ -130,14 +132,9 @@ AircraftTypeClass::~AircraftTypeClass(void)
  *=============================================================================================*/
 AircraftType AircraftTypeClass::From_Name(char const * name)
 {
-	if (name != NULL) {
-		for (AircraftType classid = AIRCRAFT_FIRST; classid < AircraftTypes.Count(); classid++) {
-			if (stricmp(AircraftTypes[classid]->Name(), name) == 0) {
-				return(classid);
-			}
-		}
-	}
-	return(AIRCRAFT_NONE);
+	static NameIndexClass index;
+	int const found = index.Find(AircraftTypes, name);
+	return(found < 0 ? AIRCRAFT_NONE : AircraftType(found));
 }
 
 

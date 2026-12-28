@@ -569,6 +569,7 @@ bool TerrainClass::Catch_Fire(void)
 		}
 		anim->Draw.ZAdjust -= 20;
 		IsOnFire = true;
+		Wake_Up();
 		return(true);
 	}
 	return(false);
@@ -601,6 +602,19 @@ void TerrainClass::Fire_Out(void)
 			Start_To_Crumble();
 		}
 	}
+}
+
+
+/// <summary>
+/// A tree that is standing still has nothing to do until something happens to it.
+/// Every condition here must be one AI acts on, or a sleeping tree misses it.
+/// </summary>
+UpdateSleepTime TerrainClass::Sleep_Time(void) const
+{
+	if (IsFalling || IsOnFire || IsCrumbling || Class->IsAnimated || Fetch_Rate() != 0) {
+		return(UPDATE_SLEEP_NONE);
+	}
+	return(UPDATE_SLEEP_FOREVER);
 }
 
 
@@ -714,6 +728,7 @@ void TerrainClass::Start_To_Crumble(void)
 {
 	if (!IsCrumbling) {
 		IsCrumbling = true;
+		Wake_Up();
 		Set_Rate(2);
 		Set_Stage(0);
 	}
@@ -937,6 +952,7 @@ void TerrainClass::Post_Load(void)
 void TerrainClass::Serialize(SaveStreamClass & stream)
 {
 	BASECLASS::Serialize(stream);
+	stream.Serialize_Version(1);
 	StageClass::Serialize(stream);
 
 	stream.Serialize(Class);

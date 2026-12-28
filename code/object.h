@@ -74,6 +74,8 @@ class MonoClass;
 **	object unique ID number and its location in the world. All common operations between
 **	game objects are represented by virtual functions in this class.
 */
+#include "updatesleep.hh"
+
 class ObjectClass : public AbstractClass
 {
 		typedef AbstractClass BASECLASS;
@@ -350,6 +352,15 @@ class ObjectClass : public AbstractClass
 
 		virtual Coord Get_Coord(void) const {return(Position);}
 		virtual void Set_Coord(Coord const & coord);
+
+		// Override Sleep_Time to let LogicClass skip AI, and call Wake_Up wherever
+		// the answer can change back. The default never sleeps.
+		virtual UpdateSleepTime Sleep_Time(void) const {return(UPDATE_SLEEP_NONE);}
+		void Wake_Up(void) {WakeFrame = 0;}
+		bool Ready_For_AI(unsigned int frame);
+
+		// Not saved. A loaded object is awake and goes back to sleep on its own.
+		unsigned int WakeFrame = 0;
 
 		__declspec( property( get=Get_Coord, put=Set_Coord ) ) Coord PositionCoord;
 

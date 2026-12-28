@@ -130,6 +130,8 @@
 
 #include "always.h"
 
+#include "_technogrid.h"
+
 #include "techno.h"
 
 #include "_bench.h"
@@ -312,12 +314,33 @@ TechnoClass::TechnoClass(HouseClass * house) :
 	}
 
 	Technos.Add(this);
+	TechnoGrid.Add(this, PositionCoord.X, PositionCoord.Y);
 	HousePtrTracker.Add(this);
 
 	for (int i = 0; i < ARRAY_SIZE(ParticleSys); i++) {
 		ParticleSys[i] = NULL;
 	}
 	SoundRandomSeed = Scen->RandomNumber();
+}
+
+
+/// <summary>
+/// Moves this object and keeps its place in the spatial grid current.
+/// </summary>
+void TechnoClass::Set_Coord(Coord const & coord)
+{
+	BASECLASS::Set_Coord(coord);
+	TechnoGrid.Move(this, coord.X, coord.Y);
+}
+
+
+/// <summary>
+/// Files a loaded object under the position its record carried.
+/// </summary>
+void TechnoClass::Post_Load(void)
+{
+	BASECLASS::Post_Load();
+	TechnoGrid.Move(this, PositionCoord.X, PositionCoord.Y);
 }
 
 
@@ -942,6 +965,7 @@ TechnoClass::~TechnoClass(void)
 {
 	House=0;
 	Technos.Delete(this);
+	TechnoGrid.Remove(this);
 	HousePtrTracker.Delete(this);
 	ControlGroups.Remove(this);
 }
@@ -4072,7 +4096,7 @@ void TechnoClass::Laser_Zap(AbstractClass * target, int which, WeaponTypeClass c
 	}
 
 	new LaserDrawClass(source, dest, zadjust, weapon->LaserInnerColor, weapon->LaserOuterColor, weapon->LaserOuterSpread, duration, false, false, 1.0, 0.0);
-	new WaveClass(source, dest, this, weapon->IsBigLaser ? WAVE_BIG_LASER : WAVE_LASER, (TechnoClass *)target);
+	new WaveClass(source, dest, this, weapon->Wave_Or(weapon->IsBigLaser ? WAVE_BIG_LASER : WAVE_LASER), (TechnoClass *)target);
 }
 
 
@@ -4380,7 +4404,9 @@ BulletClass * TechnoClass::Fire_At(AbstractClass * target, int which)
 				}
 
 				if (weapon->IsSonic) {
-					Wave = new WaveClass(Fire_Coord(which), target_coord, this, WAVE_SONIC, (TechnoClass *)target);
+					Wave = new WaveClass(Fire_Coord(which), target_coord, this, weapon->Wave_Or(WAVE_SONIC), (TechnoClass *)target);
+				} else if (weapon->IsMagBeam && Wave == NULL) {
+					Wave = new WaveClass(Fire_Coord(which), target_coord, this, weapon->Wave_Or(WAVE_MAGNETRON), (TechnoClass *)target);
 				}
 
 				if (TClass->IsTargetLaser && House->Is_Player_Control()) {
@@ -8520,6 +8546,7 @@ bool TechnoClass::Should_Self_Heal_Now(void) const
 void TechnoClass::Serialize(SaveStreamClass & stream)
 {
 	BASECLASS::Serialize(stream);
+	stream.Serialize_Version(1);
 	FlasherClass::Serialize(stream);
 	StageClass::Serialize(stream);
 

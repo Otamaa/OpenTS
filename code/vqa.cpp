@@ -20,6 +20,7 @@
 #include "globals.h"
 #include "goptions.h"
 #include "mixfile.h"
+#include "pakfile.h"
 #include "movies.h"
 #include "sdl/sdlwindow.h"
 #include "session.h"
@@ -931,7 +932,10 @@ long VQAClass::MixFileHandler(long action, void * buffer, long nbytes)
 		case VQACMD_OPEN: {
 			int offset = 0;
 			MixFileClass * mixfile = NULL;
-			if (MixFileClass::Offset(Filename, NULL, &mixfile, &offset)) {
+			if (PakStore::Contains(Filename)) {
+				IsFileOpen = FileHandle.Open(Filename, FileClass::READ) != 0;
+				error = !IsFileOpen;
+			} else if (MixFileClass::Offset(Filename, NULL, &mixfile, &offset)) {
 				IsFileOpen = FileHandle.Open(mixfile->Filename, FileClass::READ) != 0;
 				error = FileHandle.Seek(offset, SEEK_CUR) == 0;
 			} else {

@@ -13,6 +13,8 @@
 
 #include "always.h"
 
+#include "nameindex.h"
+
 #include "objtype.h"
 
 #include "sun.h"
@@ -804,12 +806,9 @@ void ObjectTypeClass::Post_Load(void)
  *=============================================================================================*/
 ObjectTypeClass const * ObjectTypeClass::From_Name(char const * name)
 {
-	for (int classid = 0; classid < ObjectTypes.Count(); classid++) {
-		if (stricmp(ObjectTypes[classid]->IniName, name) == 0) {
-			return(ObjectTypes[classid]);
-		}
-	}
-	return(NULL);
+	static NameIndexClass index;
+	int const found = index.Find(ObjectTypes, name);
+	return(found < 0 ? NULL : ObjectTypes[found]);
 }
 
 

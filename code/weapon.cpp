@@ -41,6 +41,8 @@
 
 #include "always.h"
 
+#include "nameindex.h"
+
 #include "weapon.h"
 
 #include "_rules.h"
@@ -58,6 +60,8 @@
 #include "swizzle.h"
 #include "tracker.h"
 #include "warhead.h"
+#include "wavetype.h"
+#include "dbgprint.h"
 
 #include <cstring>
 
@@ -107,6 +111,8 @@ WeaponTypeClass::WeaponTypeClass(char const * ininame) :
 	LaserDuration(10),
 	IsBigLaser(false),
 	IsSonic(false),
+	IsMagBeam(false),
+	Wave(WAVE_NONE),
 	IsTurboBoosted(false),
 	Sound(),
 	Anim(),
@@ -170,6 +176,15 @@ bool WeaponTypeClass::Read_INI(CCINIClass const & ini)
 	if (ini.Is_Present(IniName)) {
 		AmbientDamage = ini.Get_Int(IniName, "AmbientDamage", AmbientDamage);
 		IsSonic = ini.Get_Bool(IniName, "IsSonic", IsSonic);
+		IsMagBeam = ini.Get_Bool(IniName, "IsMagBeam", IsMagBeam);
+
+		std::string const wave = ini.Get_String(IniName, "Wave");
+		if (!wave.empty()) {
+			Wave = WaveTypeClass::From_Name(wave.c_str());
+			if (Wave == WAVE_NONE) {
+				DebugString("[%s] Wave=%s is not a wave type; ignored.\n", (char const *)IniName, wave.c_str());
+			}
+		}
 		IsSupressed = ini.Get_Bool(IniName, "Supress", IsSupressed);
 		Burst = ini.Get_Int(IniName, "Burst", Burst);
 		if (Burst < 1) {
@@ -361,6 +376,8 @@ void WeaponTypeClass::Compute_CRC(CRCEngine &crc) const
 	crc((char)LaserDuration);
 	crc(IsBigLaser);
 	crc(IsSonic);
+	crc(IsMagBeam);
+	crc((int)Wave);
 	crc(IsTurboBoosted);
 	crc(IsSupressed);
 	crc(IsCamera);
@@ -413,6 +430,8 @@ void WeaponTypeClass::Serialize(SaveStreamClass & stream)
 	stream.Serialize(LaserDuration);
 	stream.Serialize(IsBigLaser);
 	stream.Serialize(IsSonic);
+	stream.Serialize(IsMagBeam);
+	stream.Serialize(Wave);
 	stream.Serialize(IsTurboBoosted);
 	stream.Serialize(IsSupressed);
 	stream.Serialize(IsCamera);
@@ -457,10 +476,19 @@ WeaponTypeClass * WeaponTypeClass::Find_Or_Make(const char *name)
  *=============================================================================================*/
 WeaponType WeaponTypeClass::From_Name(char const * name)
 {
-	for (int index = 0; index < Weapons.Count(); index++) {
-		if (stricmp(Weapons[index]->IniName, name) == 0) {
-			return(WeaponType(index));
-		}
+	static NameIndexClass index;
+	int const found = index.Find(Weapons, name);
+	return(found < 0 ? WEAPON_NONE : WeaponType(found));
+}
+
+/// <summary>
+/// Picks the wave this weapon draws where the game would use a built-in one.
+/// </summary>
+/// <returns>The weapon's Wave if it behaves as the built-in does, or else the built-in.</returns>
+WaveType WeaponTypeClass::Wave_Or(WaveType builtin) const
+{
+	if (Wave != WAVE_NONE && WaveTypes[Wave]->Behavior == WaveTypes[builtin]->Behavior) {
+		return(Wave);
 	}
-	return(WEAPON_NONE);
+	return(builtin);
 }

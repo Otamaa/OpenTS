@@ -46,6 +46,8 @@
 
 #include "always.h"
 
+#include "nameindex.h"
+
 #include "terrtype.h"
 
 #include "_map.h"
@@ -212,16 +214,9 @@ void TerrainTypeClass::Init(TheaterType theater)
  *=============================================================================================*/
 TerrainType TerrainTypeClass::From_Name(char const * name)
 {
-	TerrainType	index;
-
-	if (name != NULL) {
-		for (index = TERRAIN_FIRST; index < TerrainTypes.Count(); index++) {
-			if (stricmp(name, TerrainTypes[index]->Name()) == 0) {
-				return(index);
-			}
-		}
-	}
-	return(TERRAIN_NONE);
+	static NameIndexClass index;
+	int const found = index.Find(TerrainTypes, name);
+	return(found < 0 ? TERRAIN_NONE : TerrainType(found));
 }
 
 

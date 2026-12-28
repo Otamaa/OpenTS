@@ -48,6 +48,8 @@
 
 #include "always.h"
 
+#include "nameindex.h"
+
 #include "overtype.h"
 
 #include "_convert.h"
@@ -169,14 +171,9 @@ OverlayTypeClass::~OverlayTypeClass(void)
  *=============================================================================================*/
 OverlayType OverlayTypeClass::From_Name(char const * name)
 {
-	if (name != NULL) {
-		for (int index = 0; index < OverlayTypes.Count(); index++) {
-			if (stricmp(OverlayTypes[index]->IniName, name) == 0) {
-				return(OverlayType(index));
-			}
-		}
-	}
-	return(OVERLAY_NONE);
+	static NameIndexClass index;
+	int const found = index.Find(OverlayTypes, name);
+	return(found < 0 ? OVERLAY_NONE : OverlayType(found));
 }
 
 

@@ -46,6 +46,8 @@
 
 #include "always.h"
 
+#include "nameindex.h"
+
 #include "smudtype.h"
 
 #include "_map.h"
@@ -138,14 +140,9 @@ SmudgeTypeClass::~SmudgeTypeClass(void)
  *=============================================================================================*/
 SmudgeType SmudgeTypeClass::From_Name(char const * name)
 {
-	if (name != NULL) {
-		for (int index = SMUDGE_FIRST; index < SmudgeTypes.Count(); index++) {
-			if (stricmp(SmudgeTypes[index]->Name(), name) == 0) {
-				return(SmudgeType(index));
-			}
-		}
-	}
-	return(SMUDGE_NONE);
+	static NameIndexClass index;
+	int const found = index.Find(SmudgeTypes, name);
+	return(found < 0 ? SMUDGE_NONE : SmudgeType(found));
 }
 
 

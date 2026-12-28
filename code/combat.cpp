@@ -36,6 +36,8 @@
 
 #include "always.h"
 
+#include "_technogrid.h"
+
 #include "combat.h"
 
 #include "_map.h"
@@ -291,10 +293,12 @@ void Explosion_Damage(Coord const & coord, int strength, TechnoClass * source, W
 	CellClass * cellptr = &Map[cell];
 
 	if (Map.Get_Height_GL(cell) < coord.Z) {
-		int index;
+		std::vector<TechnoClass *> nearby;
+		Technos_Near(coord, CELL_LEPTON_W, nearby);
 
-		for (index = 0; index < Aircraft.Count(); index++) {
-			AircraftClass * aircraft = Aircraft[index];
+		for (TechnoClass * techno : nearby) {
+			if (techno->RTTI != RTTI_AIRCRAFT) continue;
+			AircraftClass * aircraft = (AircraftClass *)techno;
 
 			if (aircraft->IsActive) {
 				if (aircraft->IsDown && aircraft->Strength > 0) {
@@ -307,8 +311,9 @@ void Explosion_Damage(Coord const & coord, int strength, TechnoClass * source, W
 			}
 		}
 
-		for (index = 0; index < Infantry.Count(); index++) {
-			InfantryClass * infantry = Infantry[index];
+		for (TechnoClass * techno : nearby) {
+			if (techno->RTTI != RTTI_INFANTRY) continue;
+			InfantryClass * infantry = (InfantryClass *)techno;
 
 			if (infantry->IsActive && infantry->Class->IsJumpJet) {
 				if (infantry->IsDown && infantry->Strength > 0) {
@@ -321,8 +326,9 @@ void Explosion_Damage(Coord const & coord, int strength, TechnoClass * source, W
 			}
 		}
 
-		for (index = 0; index < Units.Count(); index++) {
-			UnitClass * unit = Units[index];
+		for (TechnoClass * techno : nearby) {
+			if (techno->RTTI != RTTI_UNIT) continue;
+			UnitClass * unit = (UnitClass *)techno;
 
 			if (unit->IsActive && unit->Class->IsJellyfish) {
 				if (unit->IsDown && unit->Strength > 0) {

@@ -152,6 +152,7 @@ DynamicVectorClass<FactoryClass *>				Factories;
 DynamicVectorClass<CampaignClass *>				Campaigns;
 DynamicVectorClass<SideClass *>					Sides;
 DynamicVectorClass<ArmorTypeClass *>			ArmorTypes;
+DynamicVectorClass<WaveTypeClass *>				WaveTypes;
 DynamicVectorClass<HouseTypeClass *>			HouseTypes;
 DynamicVectorClass<TaskForceClass *>			TaskForces;
 DynamicVectorClass<TeamTypeClass *>				TeamTypes;

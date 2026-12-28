@@ -359,6 +359,8 @@ void LogicClass::AI(void)
 	for (index = 0; index < Count(); index++) {
 		ObjectClass * obj = (*this)[index];
 
+		if (!obj->Ready_For_AI(Frame)) continue;
+
 		BStart(BENCH_AI);
 		obj->AI();
 		BEnd(BENCH_AI);

@@ -48,6 +48,7 @@
 #include "_mixfile.h"
 #include "asset/assethooks.h"
 #include "mixfile.h"
+#include "pakfile.h"
 
 #include <cassert>
 #include <cstring>
@@ -305,7 +306,11 @@ int CCFileClass::Size(void)
 	**	mixfiles in order to get its size.
 	*/
 	if (!BASECLASS::Is_Available()) {
+		void const * data = nullptr;
 		int length = 0;
+		if (PakStore::Find(File_Name(), &data, &length)) {
+			return(length);
+		}
 		MFCD::Offset(File_Name(), NULL, NULL, NULL, &length);
 		return(length);
 	}
@@ -339,7 +344,7 @@ bool CCFileClass::Is_Available(int )
 	/*
 	**	A file that is part of a mixfile is also presumed available.
 	*/
-	if (MFCD::Offset(File_Name())) {
+	if (PakStore::Contains(File_Name()) || MFCD::Offset(File_Name())) {
 		return(true);
 	}
 
@@ -474,6 +479,16 @@ int CCFileClass::Open(int rights)
 			Report_Open(*this, nullptr);
 		}
 		return(opened);
+	}
+
+	// A pak entry is read from memory, like a file in a cached mix.
+	void const * data = nullptr;
+	int size = 0;
+	if (PakStore::Find(File_Name(), &data, &size)) {
+		new (&Data) ::Buffer(const_cast<void *>(data), size);
+		Position = 0;
+		Report_Open(*this, nullptr);
+		return(true);
 	}
 
 	/*

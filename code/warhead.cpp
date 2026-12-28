@@ -37,6 +37,8 @@
 
 #include "always.h"
 
+#include "nameindex.h"
+
 #include "warhead.h"
 
 #include "_warhead.h"
@@ -397,12 +399,9 @@ void WarheadTypeClass::Detach(AbstractClass const * target, bool all)
 /// <returns>Returns with a pointer to the warhead type. Otherwise, NULL is returned.</returns>
 WarheadTypeClass *WarheadTypeClass::From_Name(char const * name)
 {
-	for (int index = 0; index < Warheads.Count(); index++) {
-		if (stricmp(Warheads[index]->Name(), name) == 0) {
-			return(Warheads[index]);
-		}
-	}
-	return(NULL);
+	static NameIndexClass index;
+	int const found = index.Find(Warheads, name);
+	return(found < 0 ? NULL : Warheads[found]);
 }
 
 

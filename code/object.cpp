@@ -97,6 +97,8 @@
 
 #include "always.h"
 
+#include "dbgprint.h"
+
 #include "object.h"
 
 #include "_logic.h"
@@ -336,6 +338,7 @@ void ObjectClass::Fall_From_Height(void)
 
 	IsFalling = true;
 	IsToExplode = true;
+	Wake_Up();
 
 	Mark(MARK_UP);
 	Map.Remove(this);
@@ -1899,6 +1902,7 @@ bool ObjectClass::Paradrop(Coord const & coord)
 	assert(this != NULL);
 
 	IsFalling = true;
+	Wake_Up();
 	if (Unlimbo(coord, DIR_S)) {
 		AnimClass * anim = NULL;
 
@@ -2526,6 +2530,32 @@ ObjectClass * Vector_Closest_Object(DynamicVectorClass<ObjectClass *> const & li
 		}
 	}
 	return(closest);
+}
+
+
+/// <summary>
+/// Is this object due for its AI on this frame?
+/// An object that reports a sleep time is put to sleep here, without its AI running.
+/// </summary>
+bool ObjectClass::Ready_For_AI(unsigned int frame)
+{
+	if (frame < WakeFrame) {
+#ifdef _DEBUG
+		if (WakeFrame == UPDATE_SLEEP_FOREVER && Sleep_Time() == UPDATE_SLEEP_NONE) {
+			DebugString("SLEEP: object %d changed without Wake_Up.\n", Fetch_ID());
+			assert(false);
+		}
+#endif
+		return(false);
+	}
+
+	UpdateSleepTime const sleep = Sleep_Time();
+	if (sleep == UPDATE_SLEEP_NONE) {
+		return(true);
+	}
+
+	WakeFrame = (sleep == UPDATE_SLEEP_FOREVER) ? sleep : frame + sleep;
+	return(false);
 }
 
 

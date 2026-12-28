@@ -18,6 +18,7 @@
 #include "crc.h"
 #include "dbgprint.h"
 #include "mixfile.h"
+#include "pakfile.h"
 
 #include <algorithm>
 #include <cctype>
@@ -110,6 +111,25 @@ static std::string Remember(char const * name)
 		AssetManager::Data().Names.try_emplace(AssetManager::Crc(key), key);
 	}
 	return(key);
+}
+
+
+// The file name of the pak that holds a name, or empty.
+static std::string Pak_Serving(char const * name)
+{
+	int const source = PakStore::Source_Of(name);
+	return(source < 0 ? std::string() : PakStore::Archives()[source].Name);
+}
+
+
+// Gives pak names to the hash table, so that mix entries they replace are labelled.
+static void Learn_Pak_Names(void)
+{
+	for (PakInfoStruct const & pak : PakStore::Archives()) {
+		for (PakFileStruct const & file : pak.Files) {
+			Remember(file.Key.c_str());
+		}
+	}
 }
 
 
@@ -375,6 +395,7 @@ void AssetManager::Rescan(void)
 	std::lock_guard lock(state.Lock);
 
 	Index_Overrides();
+	Learn_Pak_Names();
 	Learn_Name_File(state.Root + "names.txt");
 	state.Disk.clear();
 
@@ -430,6 +451,11 @@ void AssetManager::Install(char const * root)
 	}
 	Index_Overrides();
 
+	// Mounted before anything is read, so that an early file can be overridden too.
+	std::filesystem::create_directories(state.Root + "pak", error);
+	PakStore::Report = [](char const * text) { DebugString("%s", text); };
+	PakStore::Mount_Folder(state.Root + "pak");
+
 	AssetHooks::FileOpened = [](void const * file, char const * name, MixFileClass const * mix) {
 		if (_Quiet) {
 			return;
@@ -443,6 +469,8 @@ void AssetManager::Install(char const * root)
 		usage.Live++;
 		usage.Opens++;
 		usage.Mix = mix;
+		// Only a pak entry is in memory without a mix. The file layer reports CCFileClass alone.
+		usage.Pak = (mix == nullptr && static_cast<CCFileClass const *>(file)->Is_Resident()) ? Pak_Serving(name) : std::string();
 		state.OpenFiles[file] = std::move(key);
 	};
 
@@ -480,6 +508,7 @@ void AssetManager::Install(char const * root)
 		Usage & usage = state.Used[key];
 		usage.Pointers++;
 		usage.Mix = nullptr;
+		usage.Pak.clear();
 		return(loaded->second->data());
 	};
 
@@ -490,6 +519,7 @@ void AssetManager::Install(char const * root)
 		Usage & usage = state.Used[Remember(name)];
 		usage.Pointers++;
 		usage.Mix = mix;
+		usage.Pak = (mix == nullptr) ? Pak_Serving(name) : std::string();
 	};
 
 	AssetHooks::MixMounted = [](MixFileClass const * mix) {

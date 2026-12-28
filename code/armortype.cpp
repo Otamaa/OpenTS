@@ -9,6 +9,8 @@
 
 #include "always.h"
 
+#include "nameindex.h"
+
 #include "armortype.h"
 
 #include "ccini.h"
@@ -89,12 +91,9 @@ ArmorTypeClass * ArmorTypeClass::Find_Or_Make(char const * name)
 
 ArmorType ArmorTypeClass::From_Name(char const * name)
 {
-	for (int index = 0; index < ArmorTypes.Count(); index++) {
-		if (stricmp(ArmorTypes[index]->Name(), name) == 0) {
-			return(ArmorType(index));
-		}
-	}
-	return(ARMOR_INVALID);
+	static NameIndexClass index;
+	int const found = index.Find(ArmorTypes, name);
+	return(found < 0 ? ARMOR_INVALID : ArmorType(found));
 }
 
 

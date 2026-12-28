@@ -148,6 +148,7 @@ add_dependencies(OpenTS OpenTSBuildStamp)
 # renderer and the UI overlay renderer.
 set(OPENTS_BGFX_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/bgfxbackend.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/gpuscaler.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/ui/rml/rmlrender.cpp"
 )
 set_source_files_properties(${OPENTS_BGFX_SOURCES} PROPERTIES
@@ -166,6 +167,51 @@ set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/bgfxbackend.cpp" APPEND PROPERT
 )
 set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/ui/rml/rmlrender.cpp" APPEND PROPERTY
     INCLUDE_DIRECTORIES "${OPENTS_BGFX_DIR}/examples/common/debugdraw"
+)
+
+# The scale filter shaders are compiled to C headers with bgfx's shaderc, which compiles
+# Direct3D bytecode on Windows only.
+set(OPENTS_SHADER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/shaders")
+set(OPENTS_SHADER_OUT "${OPENTS_GENERATED_DIR}/shaders")
+set(OPENTS_SHADER_HEADERS)
+foreach(shader vs_scaler fs_scaler_basic fs_scaler_xbr fs_scaler_xbrz)
+    if(shader MATCHES "^vs_")
+        set(type vertex)
+    else()
+        set(type fragment)
+    endif()
+
+    # <output folder and name suffix>|<shaderc profile>|<shaderc platform>
+    foreach(variant "dxbc|s_5_0|windows" "spirv|spirv|linux" "glsl|430|linux")
+        string(REPLACE "|" ";" variant "${variant}")
+        list(GET variant 0 folder)
+        list(GET variant 1 profile)
+        list(GET variant 2 platform)
+        string(REPLACE "spirv" "spv" suffix "${folder}")
+        set(output "${OPENTS_SHADER_OUT}/${folder}/${shader}.sc.bin.h")
+        add_custom_command(
+            OUTPUT "${output}"
+            COMMAND "${CMAKE_COMMAND}" -E make_directory "${OPENTS_SHADER_OUT}/${folder}"
+            COMMAND bgfx::shaderc
+                -f "${OPENTS_SHADER_DIR}/${shader}.sc" -o "${output}"
+                --type ${type} --platform ${platform} --profile ${profile} -O 3
+                --varyingdef "${OPENTS_SHADER_DIR}/varying_scaler.def.sc"
+                -i "${OPENTS_BGFX_DIR}/src" -i "${OPENTS_SHADER_DIR}"
+                --bin2c ${shader}_${suffix}
+            DEPENDS
+                "${OPENTS_SHADER_DIR}/${shader}.sc"
+                "${OPENTS_SHADER_DIR}/scaler_common.sh"
+                "${OPENTS_SHADER_DIR}/varying_scaler.def.sc"
+                bgfx::shaderc
+            VERBATIM
+        )
+        list(APPEND OPENTS_SHADER_HEADERS "${output}")
+    endforeach()
+endforeach()
+add_custom_target(OpenTSShaders DEPENDS ${OPENTS_SHADER_HEADERS})
+add_dependencies(OpenTS OpenTSShaders)
+set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/gpuscaler.cpp" APPEND PROPERTY
+    INCLUDE_DIRECTORIES "${OPENTS_SHADER_OUT}"
 )
 
 # bx rewrites __stdcall while its headers are being parsed by clang-cl.  Force the

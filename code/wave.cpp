@@ -36,6 +36,7 @@
 #include "tracker.h"
 #include "vector.h"
 #include "warhead.h"
+#include "wavetype.h"
 #include "weapon.h"
 #include "zbuffer.h"
 
@@ -53,6 +54,7 @@ enum {
 
 unsigned short RadiusTable[_RADIUS_TABLE_SIZE][_RADIUS_TABLE_SIZE];
 short SineTable[_SINE_TABLE_SIZE];
+short MagneticSineTable[_SINE_TABLE_SIZE];
 int IntensityTable[_INTENSITY_TABLE_SIZE];
 
 // How many whole strides the distortion lifts its replacement from, by ripple
@@ -64,6 +66,9 @@ int const _facing_col_steps[FACING_COUNT] = {0, 1, 1, 1, 0, -1, -1, -1};
 bool _tables_calculated = false;
 
 const float WaveStep = 0.05f;
+
+// A sonic wave breaks off, and a magnetic one starts its ripple over, on this frame.
+static const int WaveBreakFrame = (int)(1.0 / WaveStep);
 
 
 /// <summary>
@@ -79,7 +84,7 @@ WaveClass::WaveClass(Coord const & source_coord, Coord const & target_coord, Tec
 	Target(target),
 	Type(type),
 	IsWaveActive(true),
-	WaveEC(100),
+	WaveEC(WaveTypes[type]->Duration),
 	WaveProgress(0),
 	FadeProgress(0),
 	LaserEC(0),
@@ -93,23 +98,17 @@ WaveClass::WaveClass(Coord const & source_coord, Coord const & target_coord, Tec
 		Init_Statics();
 	}
 
-	Build_Wave_Shape(source_coord, target_coord);
+	Rebuild_Wave_Shape(source_coord, target_coord);
 	DrawData.Points = NULL;
 	Direction = Facing_Between_Points(WaveStartMiddle, WaveEndRight);
 	Unlimbo(StartCoord);
 
-	switch (Type) {
-		case WAVE_SONIC:
-			break;
-
-		case WAVE_BIG_LASER:
-		case WAVE_LASER:
-			WaveProgress = 1.0;
-			LaserEC = 160;
-			WaveShape.Vertices[PolygonShapeStruct::END_LEFT] = WaveEndLeft;
-			WaveShape.Vertices[PolygonShapeStruct::END_MIDDLE] = WaveEndMiddle;
-			WaveShape.Vertices[PolygonShapeStruct::END_RIGHT] = WaveEndRight;
-			break;
+	if (Type_Data().Behavior == WAVE_BEHAVIOR_LASER) {
+		WaveProgress = 1.0;
+		LaserEC = Type_Data().Intensity;
+		WaveShape.Vertices[PolygonShapeStruct::END_LEFT] = WaveEndLeft;
+		WaveShape.Vertices[PolygonShapeStruct::END_MIDDLE] = WaveEndMiddle;
+		WaveShape.Vertices[PolygonShapeStruct::END_RIGHT] = WaveEndRight;
 	}
 
 	Wave_Shape_AI();
@@ -165,8 +164,11 @@ WaveClass::~WaveClass(void)
 /// <param name="cliprect">The clipping rectangle the replacement may be lifted from.</param>
 void WaveClass::Set_Sonic_Pixel(int x, int xoff, int y, int yscreen, unsigned short * buffer, Rect const & cliprect) const
 {
-	int radius = RadiusTable[y][abs(x - WaveStartMiddle.X - xoff)];
-	int amplitude = abs(SineTable[WaveEC + radius]);
+	WaveTypeClass const & type = Type_Data();
+
+	int radius = RadiusTable[std::min(y, _RADIUS_TABLE_SIZE - 1)][std::min(abs(x - WaveStartMiddle.X - xoff), _RADIUS_TABLE_SIZE - 1)];
+	int phase = std::min(WaveEC + radius, _SINE_TABLE_SIZE - 1);
+	int amplitude = type.Behavior == WAVE_BEHAVIOR_MAGNETIC ? std::min(abs(MagneticSineTable[phase]), 9) : abs(SineTable[phase]);
 
 	// A replacement lifted from outside the view would carry interface pixels or memory
 	// past the frame into the wave, so such a pixel keeps its own color and only tints.
@@ -184,10 +186,11 @@ void WaveClass::Set_Sonic_Pixel(int x, int xoff, int y, int yscreen, unsigned sh
 	int red = rgb.Get_Red();
 	int green = rgb.Get_Green();
 	int blue = rgb.Get_Blue();
-	green += ((green * mult) >> 8);
-	blue += ((blue * mult) >> 8);
+	red += ((red * mult * type.TintRed / 100) >> 8);
+	green += ((green * mult * type.TintGreen / 100) >> 8);
+	blue += ((blue * mult * type.TintBlue / 100) >> 8);
 
-	*buffer = DSurface::Build_Hicolor_Pixel(red, std::min(255, green), std::min(255, blue));
+	*buffer = DSurface::Build_Hicolor_Pixel(std::min(255, red), std::min(255, green), std::min(255, blue));
 }
 
 
@@ -205,8 +208,11 @@ void WaveClass::Set_Laser_Pixel(unsigned short * buffer, int mult) const
 	int red = rgb.Get_Red();
 	int green = rgb.Get_Green();
 	int blue = rgb.Get_Blue();
-	red += ((red * mult) >> 8);
-	*buffer = DSurface::Build_Hicolor_Pixel(std::min(255, red), green, blue);
+	WaveTypeClass const & type = Type_Data();
+	red += ((red * mult * type.TintRed / 100) >> 8);
+	green += ((green * mult * type.TintGreen / 100) >> 8);
+	blue += ((blue * mult * type.TintBlue / 100) >> 8);
+	*buffer = DSurface::Build_Hicolor_Pixel(std::min(255, red), std::min(255, green), std::min(255, blue));
 }
 
 
@@ -232,6 +238,7 @@ void WaveClass::Init_Statics(void)
 	int i;
 	for (i = 0; i < _SINE_TABLE_SIZE; i++) {
 		SineTable[i] = (short)(DetMath::sin(i * _sine_duration) * _sine_amplitude + _offset);
+		MagneticSineTable[i] = (short)(DetMath::sin(i * 0.1) * _sine_amplitude + _offset);
 	}
 
 	for (i = 0; i < _INTENSITY_TABLE_SIZE; i++) {
@@ -562,14 +569,10 @@ void WaveClass::Draw_It(Point2D const & point, Rect const & cliprect) const
 {
 	if (Scen->Special.IsFogOfWar && Map.Is_Fogged(StartCoord) && Map.Is_Fogged(EndCoord)) return;
 
-	switch (Type) {
-		case WAVE_SONIC:
-			((WaveClass *)this)->Draw_Sonic(point, cliprect);
-			break;
-		case WAVE_BIG_LASER:
-		case WAVE_LASER:
-			((WaveClass *)this)->Draw_Laser(point, cliprect);
-			break;
+	if (Type_Data().Behavior == WAVE_BEHAVIOR_LASER) {
+		((WaveClass *)this)->Draw_Laser(point, cliprect);
+	} else {
+		((WaveClass *)this)->Draw_Sonic(point, cliprect);
 	}
 }
 
@@ -913,13 +916,15 @@ void WaveClass::Draw_Laser(Point2D const & point, Rect const & cliprect)
 /// </summary>
 void WaveClass::AI(void)
 {
-	switch (Type) {
-		case WAVE_SONIC:
+	switch (Type_Data().Behavior) {
+		case WAVE_BEHAVIOR_SONIC:
 			Sonic_AI();
 			break;
-		case WAVE_BIG_LASER:
-		case WAVE_LASER:
+		case WAVE_BEHAVIOR_LASER:
 			Laser_AI();
+			break;
+		case WAVE_BEHAVIOR_MAGNETIC:
+			Magnetic_AI();
 			break;
 	}
 }
@@ -952,9 +957,47 @@ void WaveClass::Sonic_AI(void)
 /// </summary>
 void WaveClass::Laser_AI(void)
 {
-	LaserEC -= 6;
-	if (LaserEC < 32) {
+	LaserEC -= Type_Data().FadeRate;
+	if (LaserEC < Type_Data().Cutoff) {
 		Delete_Me();
+	}
+}
+
+
+/// <summary>
+/// Handles the per frame logic for a magnetic wave, which harms nothing and lasts while the
+/// firer keeps its target.
+/// </summary>
+void WaveClass::Magnetic_AI(void)
+{
+	Wave_Shape_AI();
+	WaveEC -= 1;
+	if (WaveEC < 0) {
+		Delete_Me();
+	} else {
+		BASECLASS::AI();
+	}
+}
+
+
+/// <summary>
+/// Fetches the shape, timing and color this wave was made with.
+/// </summary>
+WaveTypeClass const & WaveClass::Type_Data(void) const
+{
+	return(*WaveTypes[Type]);
+}
+
+
+/// <summary>
+/// Builds the wave's geometry. A magnetic wave on a vehicle runs from the vehicle to the firer.
+/// </summary>
+void WaveClass::Rebuild_Wave_Shape(Coord const & source_coord, Coord const & target_coord)
+{
+	if (Type_Data().Behavior == WAVE_BEHAVIOR_MAGNETIC && Target != NULL && Target->Fetch_RTTI() == RTTI_UNIT) {
+		Build_Wave_Shape(target_coord, source_coord);
+	} else {
+		Build_Wave_Shape(source_coord, target_coord);
 	}
 }
 
@@ -1013,9 +1056,6 @@ void WaveClass::Wave_Recalc_Affected_Cells(void)
 }
 
 
-static const float WaveLengthFactor[] = { 1.0f, 1.05f, 1.05f };
-
-
 /// <summary>
 /// Builds the geometry of the wave.
 /// This routine spans the wave between the firing point and the target, sizing it from the
@@ -1024,34 +1064,14 @@ static const float WaveLengthFactor[] = { 1.0f, 1.05f, 1.05f };
 /// </summary>
 void WaveClass::Build_Wave_Shape(Coord const & source_coord, Coord const & target_coord)
 {
-	static Vector3 WaveSize[WAVE_COUNT][4] = {
-		{
-			Vector3(-30.0, -100.0, 0.0),	/// END_LEFT
-			Vector3(-30.0, 100.0, 0.0),		/// END_RIGHT
-			Vector3(30.0, -100.0, 0.0),		/// START_LEFT
-			Vector3(30.0, 100.0, 0.0)		/// START_RIGHT
-		},
-		{
-			Vector3(-34.0, -44.0, 0.0),		/// END_LEFT
-			Vector3(-34.0, 44.0, 0.0),		/// END_RIGHT
-			Vector3(34.0, -44.0, 0.0),		/// START_LEFT
-			Vector3(34.0, 44.0, 0.0)		/// START_RIGHT
-		},
-		{
-			Vector3(-27.0, -34.0, 0.0),		/// END_LEFT
-			Vector3(-27.0, 34.0, 0.0),		/// END_RIGHT
-			Vector3(27.0, -34.0, 0.0),		/// START_LEFT
-			Vector3(27.0, 34.0, 0.0)		/// START_RIGHT
-		}
-	};
+	WaveTypeClass const & type = Type_Data();
+	bool const magnetic = type.Behavior == WAVE_BEHAVIOR_MAGNETIC;
 
 	Coord start_coord = source_coord;
-	Coord end_coord = Lerp(start_coord, target_coord, WaveLengthFactor[Type]);
-	if (Type == WAVE_SONIC) {
-		end_coord.Z += 50;
-	}
+	Coord end_coord = Lerp(start_coord, target_coord, (float)type.LengthFactor);
+	end_coord.Z += type.TargetHeight;
 
-	start_coord = Lerp(target_coord, start_coord, WaveLengthFactor[Type]);
+	start_coord = Lerp(target_coord, start_coord, (float)type.LengthFactor);
 
 	int distance2d = ((TPoint2D<int> &)start_coord - (TPoint2D<int> &)end_coord).Length(); /// 2D distance (X,Y only)
 
@@ -1060,22 +1080,25 @@ void WaveClass::Build_Wave_Shape(Coord const & source_coord, Coord const & targe
 	PositionCoord = StartCoord;
 	EndCoord = end_coord;
 
-	WaveShape.Count = 6;
+	WaveShape.Count = magnetic ? 4 : 6;
 	WaveShape.Vertices = &ActiveWaveStartMiddle;
 
 	/// Calculate wave points
 	TacticalMap->Coord_To_Pixel(start_coord, WaveStartMiddle);
 	TacticalMap->Coord_To_Pixel(end_coord, WaveEndMiddle);
 
-	WaveShape.Vertices[PolygonShapeStruct::END_MIDDLE]   = WaveEndMiddle;
-	WaveShape.Vertices[PolygonShapeStruct::START_MIDDLE] = WaveStartMiddle;
+	if (!magnetic) {
+		WaveShape.Vertices[PolygonShapeStruct::END_MIDDLE]   = WaveEndMiddle;
+		WaveShape.Vertices[PolygonShapeStruct::START_MIDDLE] = WaveStartMiddle;
+	}
 
-	double distance2d_f = distance2d;
+	// The geometry divides by the distance, which is nothing when the target shares the spot.
+	double distance2d_f = std::max(distance2d, 1);
 
-	Vector3 end_left 	= WaveSize[Type][0] + Vector3(distance2d_f, 0, 0);
-	Vector3 end_right 	= WaveSize[Type][1] + Vector3(distance2d_f, 0, 0);
-	Vector3 start_left 	= WaveSize[Type][2] + Vector3(0, 0, 0);
-	Vector3 start_right = WaveSize[Type][3] + Vector3(0, 0, 0);
+	Vector3 end_left 	= Vector3(-type.HalfLength + distance2d_f, -type.HalfWidth, 0);
+	Vector3 end_right 	= Vector3(-type.HalfLength + distance2d_f, type.HalfWidth, 0);
+	Vector3 start_left 	= Vector3(type.HalfLength, -type.HalfWidth, 0);
+	Vector3 start_right = Vector3(type.HalfLength, type.HalfWidth, 0);
 
 	double dz = end_coord.Z - start_coord.Z;
 
@@ -1087,7 +1110,7 @@ void WaveClass::Build_Wave_Shape(Coord const & source_coord, Coord const & targe
 	double dx = end_coord.X - start_coord.X;
 	double dy = end_coord.Y - start_coord.Y;
 	float dx_f = dx;
-	double dist = std::sqrt(dy * dy + dx_f * dx_f);
+	double dist = std::max(std::sqrt(dy * dy + dx_f * dx_f), 1.0);
 
 	if (dist < dx) dx = dist;
 	if (-dx > dist) dx = -dist;
@@ -1120,10 +1143,18 @@ void WaveClass::Build_Wave_Shape(Coord const & source_coord, Coord const & targe
 	TacticalMap->Coord_To_Pixel(WaveStartRightCoord, WaveStartRight);
 
 	/// Set wave points
-	WaveShape.Vertices[PolygonShapeStruct::END_LEFT] = WaveEndLeft;
-	WaveShape.Vertices[PolygonShapeStruct::END_RIGHT] = WaveEndRight;
-	WaveShape.Vertices[PolygonShapeStruct::START_RIGHT] = WaveStartRight;
-	WaveShape.Vertices[PolygonShapeStruct::START_LEFT] = WaveStartLeft;
+	if (magnetic) {
+		// A plain quadrilateral, in the order its corners close the outline.
+		WaveShape.Vertices[0] = WaveEndLeft;
+		WaveShape.Vertices[1] = WaveEndRight;
+		WaveShape.Vertices[2] = WaveStartRight;
+		WaveShape.Vertices[3] = WaveStartLeft;
+	} else {
+		WaveShape.Vertices[PolygonShapeStruct::END_LEFT] = WaveEndLeft;
+		WaveShape.Vertices[PolygonShapeStruct::END_RIGHT] = WaveEndRight;
+		WaveShape.Vertices[PolygonShapeStruct::START_RIGHT] = WaveStartRight;
+		WaveShape.Vertices[PolygonShapeStruct::START_LEFT] = WaveStartLeft;
+	}
 
 	/// Copy facing
 	Facing = Source->SecondaryFacing;
@@ -1140,8 +1171,15 @@ void WaveClass::Build_Wave_Shape(Coord const & source_coord, Coord const & targe
 /// </summary>
 void WaveClass::Wave_Shape_AI(void)
 {
-	if (Target != NULL && Source != NULL && WaveEC != (int)(1.0 / WaveStep) && Source->TarCom == Target) {
-		if ((Source->PositionCoord - Target->As_Coord()).Length() > CELL_LEPTON_DIAG * 6.0) {
+	WaveTypeClass const & type = Type_Data();
+	bool const magnetic = type.Behavior == WAVE_BEHAVIOR_MAGNETIC;
+
+	if (magnetic && WaveEC == WaveBreakFrame) {
+		WaveEC = 64;
+	}
+
+	if (Target != NULL && Source != NULL && WaveEC != WaveBreakFrame && Source->TarCom == Target) {
+		if (!magnetic && (Source->PositionCoord - Target->As_Coord()).Length() > CELL_LEPTON_DIAG * type.Range) {
 			IsWaveActive = false;
 		}
 	} else {
@@ -1149,17 +1187,25 @@ void WaveClass::Wave_Shape_AI(void)
 	}
 
 	if (IsWaveActive) {
-		Build_Wave_Shape(Source->Fire_Coord(0), Target->As_Coord());
+		Rebuild_Wave_Shape(Source->Fire_Coord(0), Target->As_Coord());
 	}
+
+	// Where the leading and trailing corners sit in the outline depends on its shape.
+	int const end_left = magnetic ? 0 : (int)PolygonShapeStruct::END_LEFT;
+	int const end_right = magnetic ? 1 : (int)PolygonShapeStruct::END_RIGHT;
+	int const start_right = magnetic ? 2 : (int)PolygonShapeStruct::START_RIGHT;
+	int const start_left = magnetic ? 3 : (int)PolygonShapeStruct::START_LEFT;
 
 	if (WaveProgress < 1.0 && IsWaveActive) {
 		WaveProgress += WaveStep;
 		if (WaveProgress > 0.98) {
 			WaveProgress = 1.0;
 		}
-		WaveShape.Vertices[PolygonShapeStruct::END_LEFT] = Lerp(WaveStartLeft, WaveEndLeft, WaveProgress);
-		WaveShape.Vertices[PolygonShapeStruct::END_MIDDLE] = Lerp(WaveStartMiddle, WaveEndMiddle, WaveProgress);
-		WaveShape.Vertices[PolygonShapeStruct::END_RIGHT] = Lerp(WaveStartRight, WaveEndRight, WaveProgress);
+		WaveShape.Vertices[end_left] = Lerp(WaveStartLeft, WaveEndLeft, WaveProgress);
+		if (!magnetic) {
+			WaveShape.Vertices[PolygonShapeStruct::END_MIDDLE] = Lerp(WaveStartMiddle, WaveEndMiddle, WaveProgress);
+		}
+		WaveShape.Vertices[end_right] = Lerp(WaveStartRight, WaveEndRight, WaveProgress);
 	} else if (!IsWaveActive) {
 		if (WaveStep * 0.5 + WaveProgress >= FadeProgress) {
 			FadeProgress += WaveStep;
@@ -1167,9 +1213,11 @@ void WaveClass::Wave_Shape_AI(void)
 				Delete_Me();
 				return;
 			} else {
-				WaveShape.Vertices[PolygonShapeStruct::START_RIGHT] = Lerp(WaveStartRight, WaveEndRight, FadeProgress);
-				WaveShape.Vertices[PolygonShapeStruct::START_MIDDLE] = Lerp(WaveStartMiddle, WaveEndMiddle, FadeProgress);
-				WaveShape.Vertices[PolygonShapeStruct::START_LEFT] = Lerp(WaveStartLeft, WaveEndLeft, FadeProgress);
+				WaveShape.Vertices[start_right] = Lerp(WaveStartRight, WaveEndRight, FadeProgress);
+				if (!magnetic) {
+					WaveShape.Vertices[PolygonShapeStruct::START_MIDDLE] = Lerp(WaveStartMiddle, WaveEndMiddle, FadeProgress);
+				}
+				WaveShape.Vertices[start_left] = Lerp(WaveStartLeft, WaveEndLeft, FadeProgress);
 			}
 		}
 	}

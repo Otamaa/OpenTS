@@ -32,6 +32,7 @@
 
 #pragma once
 
+#include "wave.hh"
 #include "abstype.h"
 #include "rgb.h"
 #include "targetkind.h"
@@ -244,6 +245,14 @@ class WeaponTypeClass : public AbstractTypeClass
 		 * the firer cannot fire again until it has arrived.
 		 */
 		bool IsSonic;
+
+		// Creates a magnetic wave between the firer and its target, as RA2's Magnetron does.
+		bool IsMagBeam;
+
+		// The wave type Wave= names, used in place of the built-in one that behaves the same way.
+		WaveType Wave;
+
+		WaveType Wave_Or(WaveType builtin) const;
 
 		/*
 		**	Increase the weapon speed if the target is flying.

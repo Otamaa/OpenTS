@@ -16,6 +16,8 @@
 
 #include "wave.hh"
 
+class WaveTypeClass;
+
 class WaveClass : public ObjectClass
 {
 	MEMORY_POOL_GLUE(WaveClass)
@@ -45,6 +47,8 @@ class WaveClass : public ObjectClass
 		void Draw_Sonic(Point2D const & point, Rect const & cliprect);
 		void Draw_Laser(Point2D const & point, Rect const & cliprect);
 
+		WaveTypeClass const & Type_Data(void) const;
+
 		virtual void AI(void) override;
 
 		static void Init_Statics(void);
@@ -56,6 +60,8 @@ class WaveClass : public ObjectClass
 		void Laser_AI(void);
 
 		void Sonic_AI(void);
+		void Magnetic_AI(void);
+		void Rebuild_Wave_Shape(Coord const & source_coord, Coord const & target_coord);
 		void Wave_Recalc_Affected_Cells(void);
 		void Build_Wave_Shape(Coord const & coord1, Coord const & coord2);
 		void Wave_Shape_AI(void);

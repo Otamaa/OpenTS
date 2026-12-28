@@ -47,6 +47,8 @@
 
 #include "always.h"
 
+#include "nameindex.h"
+
 #include "infatype.h"
 
 #include "_map.h"
@@ -246,14 +248,13 @@ Cell const * InfantryTypeClass::Occupy_List(bool) const
  *=============================================================================================*/
 InfantryType InfantryTypeClass::From_Name(char const * name)
 {
-	if (name != NULL && strcmpi(name, "<none>") != 0 && strcmpi(name, "none") != 0) {
-		for (int classid = INFANTRY_FIRST; classid < InfantryTypes.Count(); classid++) {
-			if (stricmp(InfantryTypes[classid]->Name(), name) == 0) {
-				return((InfantryType)classid);
-			}
-		}
+	if (name == NULL || strcmpi(name, "<none>") == 0 || strcmpi(name, "none") == 0) {
+		return(INFANTRY_NONE);
 	}
-	return(INFANTRY_NONE);
+
+	static NameIndexClass index;
+	int const found = index.Find(InfantryTypes, name);
+	return(found < 0 ? INFANTRY_NONE : InfantryType(found));
 }
 
 

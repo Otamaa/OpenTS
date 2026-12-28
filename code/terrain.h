@@ -66,6 +66,7 @@ class TerrainClass : public ObjectClass, public StageClass
 
 		virtual void Serialize(SaveStreamClass & stream) override;
 		virtual void Post_Load(void) override;
+		virtual UpdateSleepTime Sleep_Time(void) const override;
 
 		/*
 		**	Terrain specific support functions.

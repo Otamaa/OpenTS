@@ -40,6 +40,8 @@
 
 #include "always.h"
 
+#include "nameindex.h"
+
 #include "bullettype.h"
 
 #include "_map.h"
@@ -225,17 +227,18 @@ bool BulletTypeClass::Read_INI(CCINIClass const & ini)
 /// name is the "none" placeholder, then BULLET_NONE is returned.</returns>
 BulletType BulletTypeClass::From_Name(char const * name)
 {
-	if (name != NULL && stricmp(name, "<none>")) {
-		for (int index = BULLET_FIRST; index < BulletTypes.Count(); index++) {
-			if (stricmp(name, BulletTypes[index]->Name()) == 0) {
-				return(BulletType(index));
-			}
-		}
-		BulletTypeClass *ptr = new BulletTypeClass(name);
-		return(BulletType(BulletTypes.ID(ptr)));
-
+	if (name == NULL || stricmp(name, "<none>") == 0) {
+		return(BULLET_NONE);
 	}
-	return(BULLET_NONE);
+
+	static NameIndexClass index;
+	int const found = index.Find(BulletTypes, name);
+	if (found >= 0) {
+		return(BulletType(found));
+	}
+
+	BulletTypeClass * const created = new BulletTypeClass(name);
+	return(BulletType(BulletTypes.ID(created)));
 }
 
 

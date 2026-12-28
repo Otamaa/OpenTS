@@ -40,6 +40,8 @@
 
 #include "always.h"
 
+#include "nameindex.h"
+
 #include "animtype.h"
 
 #include "_mixfile.h"
@@ -367,14 +369,9 @@ char const * AnimTypeClass::Name_From(AnimType anim)
 /// </returns>
 AnimType AnimTypeClass::From_Name(char const * name)
 {
-	if (name != NULL) {
-		for (int classid = ANIM_FIRST; classid < AnimTypes.Count(); classid++) {
-			if (stricmp(AnimTypes[classid]->Name(), name) == 0) {
-				return(AnimType)classid;
-			}
-		}
-	}
-	return(ANIM_NONE);
+	static NameIndexClass index;
+	int const found = index.Find(AnimTypes, name);
+	return(found < 0 ? ANIM_NONE : AnimType(found));
 }
 
 

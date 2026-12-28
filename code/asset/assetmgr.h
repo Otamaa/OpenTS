@@ -29,7 +29,8 @@ struct AssetManager
 		int Live = 0;							// File objects open on it now.
 		unsigned Opens = 0;
 		unsigned Pointers = 0;					// Raw pointers handed out; their release cannot be observed.
-		MixFileClass const * Mix = nullptr;		// Null for a loose file.
+		MixFileClass const * Mix = nullptr;		// Null for a loose file or a pak entry.
+		std::string Pak;						// Archive file name, when a pak served it.
 	};
 
 	struct Entry

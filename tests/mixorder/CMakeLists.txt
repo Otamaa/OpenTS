@@ -7,6 +7,8 @@ opents_add_test(MixOrder
     SOURCES mixorder.cpp
     ENGINE
         mixfile.cpp
+        pakfile.cpp
+        pakmanifest.cpp
         ccfile.cpp
         cdfile.cpp
         bfiofile.cpp
@@ -35,4 +37,6 @@ opents_add_test(MixOrder
     DEFINITIONS WIN32 _WINDOWS _MBCS NOMINMAX
     UTF8
     DOCTEST
+    LIBRARIES
+        opents_miniz
 )

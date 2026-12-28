@@ -10,6 +10,7 @@ The game creates these folders under the data directory at startup.
 | Folder            | Contents                                        |
 |-------------------|-------------------------------------------------|
 | `assets/mix`      | Extra `.MIX` archives, mounted at startup       |
+| `assets/pak`      | `.otspak` archives, mounted at startup          |
 | `assets/rules`    | Rules, art and other INI files                  |
 | `assets/maps`     | Maps                                            |
 | `assets/shapes`   | `.SHP`, theater tiles                           |
@@ -28,6 +29,20 @@ The game creates these folders under the data directory at startup.
   streamed reads, while `assets/` wins for data the game takes by pointer.
 - Restart after replacing a file the game has already loaded.
 - Every multiplayer participant needs the same files, or the match can desync.
+
+## Pak archives
+
+An `.otspak` is a zip file with another extension. Stored and deflated entries work;
+encrypted ones do not.
+
+- The search order is loose files, then paks, then mixes.
+- The pak whose name sorts last wins.
+- Folders inside a pak only organize files. A file is found by name.
+- A `.MIX` inside a pak is skipped.
+- A file is unpacked when first used and stays in memory.
+- An `otspak.json` at the root of the zip may give a version: `{ "version": "1.2.0" }`.
+  The version is shown, not compared. A missing or bad manifest does not stop the mount.
+- The Paks tab lists each pak, newest first, previews its files and shows which copy wins.
 
 ## Markers
 

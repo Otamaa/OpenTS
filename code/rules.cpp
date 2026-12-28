@@ -101,6 +101,7 @@
 #include "vanimtype.h"
 #include "vector.h"
 #include "warhead.h"
+#include "wavetype.h"
 #include "weapon.h"
 
 #include "bench.hh"
@@ -756,6 +757,9 @@ void RulesClass::Initialize(CCINIClass const & ini)
 	while (ArmorTypes.Count()) {
 		delete ArmorTypes[0];
 	}
+	while (WaveTypes.Count()) {
+		delete WaveTypes[0];
+	}
 	while (VoxelAnimTypes.Count()) {
 		delete VoxelAnimTypes[0];
 	}
@@ -847,6 +851,7 @@ bool RulesClass::Addition(CCINIClass const & ini)
 	Do_HouseTypes(ini);
 	Do_Sides(ini);
 	Do_OverlayTypes(ini);
+	Do_WaveTypes(ini);
 	Do_WeaponTypes(ini);
 	Do_SuperWeaponTypes(ini);
 	Do_ArmorTypes(ini);
@@ -1823,6 +1828,28 @@ bool RulesClass::Do_WeaponTypes(CCINIClass const & ini)
 	for (int i = 0; i < count; i++) {
 		if (ini.Get_String(WEAPONS, ini.Get_Entry(WEAPONS, i), "", buffer, sizeof(buffer))) {
 			WeaponTypeClass::Find_Or_Make(buffer);
+		}
+	}
+	return(count > 0);
+}
+
+
+/// <summary>
+/// Adds the waves that [WaveTypes] lists after the ones already known, creating the built-in
+/// waves first when there are none.
+/// </summary>
+/// <returns>bool; Were any waves declared?</returns>
+bool RulesClass::Do_WaveTypes(CCINIClass const & ini)
+{
+	if (WaveTypes.Count() == 0) {
+		WaveTypeClass::Create_Builtin();
+	}
+
+	char buffer[32];
+	int count = ini.Entry_Count("WaveTypes");
+	for (int i = 0; i < count; i++) {
+		if (ini.Get_String("WaveTypes", ini.Get_Entry("WaveTypes", i), "", buffer, sizeof(buffer))) {
+			WaveTypeClass::Find_Or_Make(buffer);
 		}
 	}
 	return(count > 0);
@@ -3721,6 +3748,10 @@ bool RulesClass::Objects(CCINIClass const & ini)
 	for (int iindex = 0; iindex < InfantryTypes.Count(); iindex++) {
 		stricmp(InfantryTypes[iindex]->IniName, "MUTANT"); /// the result of this comparison is discarded
 		InfantryTypes[iindex]->Read_INI(ini);
+	}
+
+	for (int wave = 0; wave < WaveTypes.Count(); wave++) {
+		WaveTypes[wave]->Read_INI(ini);
 	}
 
 	int windex;

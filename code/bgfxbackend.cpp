@@ -14,6 +14,7 @@
 
 #include "dbgprint.h"
 #include "except.h"
+#include "gpuscaler.h"
 
 #include "bgfxviews.hh"
 
@@ -48,6 +49,10 @@ static int _FrameWidth = 0;
 static int _FrameHeight = 0;
 
 static bool _FrameUploaded = false;
+
+static GpuScalerClass _Scaler;
+static ScaleFilter::Type _ScaleFilter = ScaleFilter::SCALE_FILTER_NONE;
+static int _Sharpness = 0;
 
 static bool _FramePending = false;
 static bool _FramePointSampled = false;
@@ -163,7 +168,7 @@ static void Build_Convert_Table(void)
 /// Submits one textured rectangle covering the given destination. False means the
 /// transient vertex memory ran out and nothing was submitted.
 /// </summary>
-static bool Submit_Quad(bgfx::ViewId view, bgfx::TextureHandle texture, float x, float y, float width, float height, unsigned int samplerflags, bool flipv = false)
+static bool Submit_Quad(bgfx::ViewId view, bgfx::TextureHandle texture, float x, float y, float width, float height, unsigned int samplerflags, bool flipv = false, bgfx::ProgramHandle program = BGFX_INVALID_HANDLE)
 {
 	bgfx::TransientVertexBuffer buffer;
 
@@ -189,7 +194,7 @@ static bool Submit_Quad(bgfx::ViewId view, bgfx::TextureHandle texture, float x,
 	bgfx::setVertexBuffer(0, &buffer);
 	bgfx::setTexture(0, _TextureSampler, texture, samplerflags);
 	bgfx::setState(BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A);
-	bgfx::submit(view, _Program);
+	bgfx::submit(view, bgfx::isValid(program) ? program : _Program);
 	return(true);
 }
 
@@ -352,6 +357,8 @@ bool Backend_Init(NativeWindow const & window, int drawablewidth, int drawablehe
 		return(false);
 	}
 
+	_Scaler.Init(type);
+
 	_Initialized = true;
 	return(true);
 }
@@ -367,6 +374,7 @@ void Backend_Shutdown(void)
 	}
 
 	Destroy_Prescale_Target();
+	_Scaler.Shutdown();
 
 	if (bgfx::isValid(_FrameTexture)) {
 		bgfx::destroy(_FrameTexture);
@@ -463,6 +471,43 @@ void Backend_On_Resize(int drawablewidth, int drawableheight)
 }
 
 
+void Backend_Set_Scale_Filter(ScaleFilter::Type filter, int sharpness)
+{
+	_ScaleFilter = filter;
+	_Sharpness = ScaleFilter::Clamp_Sharpness(sharpness);
+}
+
+
+/// <summary>
+/// Draws the uploaded frame into the window through the configured scale filter.
+/// </summary>
+/// <returns>bool; Was it submitted? When not, nothing was drawn and the frame still needs
+/// presenting.</returns>
+static bool Present_Filtered(int destx, int desty, int destwidth, int destheight, BackendScaleMode mode)
+{
+	// Sharpening alone keeps the look of ScaleMode: the ramp between two texels is one
+	// window pixel wide for PixelArt, a whole texel for Linear, and nothing for Nearest.
+	float ramp = std::max(1.0f, (float)destwidth / (float)_FrameWidth);
+	if (mode == BACKEND_SCALE_LINEAR) {
+		ramp = 1.0f;
+	} else if (mode == BACKEND_SCALE_NEAREST) {
+		ramp = 65536.0f;
+	}
+
+	GpuScalerClass::RequestType const request = {
+		_ScaleFilter, _Sharpness, ramp, _FrameWidth, _FrameHeight, destwidth, destheight,
+	};
+	bgfx::ProgramHandle const program = _Scaler.Prepare(request);
+	if (!bgfx::isValid(program)) {
+		return(false);
+	}
+
+	_FramePointSampled = false;
+	return(Submit_Quad(VIEW_PRESENT, _FrameTexture, (float)destx, (float)desty, (float)destwidth, (float)destheight,
+		BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP | BGFX_SAMPLER_POINT, false, program));
+}
+
+
 /// <summary>
 /// Submits the frame to the window, uploading new pixels first when given any.
 /// The frame reaches the screen when Backend_End_Frame runs; whatever is submitted in
@@ -512,6 +557,16 @@ bool Backend_Present(void const * pixels, int pitch, int destx, int desty, int d
 		}
 	}
 
+	// Clearing the whole window is what paints the bars beside a frame that does not
+	// share the window's shape.
+	bgfx::setViewFrameBuffer(VIEW_PRESENT, BGFX_INVALID_HANDLE);
+	bgfx::setViewClear(VIEW_PRESENT, BGFX_CLEAR_COLOR, 0x000000FF);
+	Set_View_Transform(VIEW_PRESENT, _DrawableWidth, _DrawableHeight);
+
+	if (Present_Filtered(destx, desty, destwidth, destheight, mode)) {
+		return(true);
+	}
+
 	bgfx::TextureHandle source = _FrameTexture;
 	unsigned int samplerflags = BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP;
 	bool from_prescale = false;
@@ -545,12 +600,6 @@ bool Backend_Present(void const * pixels, int pitch, int destx, int desty, int d
 			}
 		}
 	}
-
-	// Clearing the whole window is what paints the bars beside a frame that does not
-	// share the window's shape.
-	bgfx::setViewFrameBuffer(VIEW_PRESENT, BGFX_INVALID_HANDLE);
-	bgfx::setViewClear(VIEW_PRESENT, BGFX_CLEAR_COLOR, 0x000000FF);
-	Set_View_Transform(VIEW_PRESENT, _DrawableWidth, _DrawableHeight);
 
 	_FramePointSampled = (samplerflags & BGFX_SAMPLER_POINT) != 0;
 

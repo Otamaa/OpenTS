@@ -57,6 +57,8 @@
 
 #include "always.h"
 
+#include "nameindex.h"
+
 #include "builtype.h"
 
 #include "_map.h"
@@ -461,14 +463,9 @@ StructType BuildingTypeClass::From_Given_Name(char const * name)
  *=============================================================================================*/
 StructType BuildingTypeClass::From_Name(char const * name)
 {
-	if (name != NULL) {
-		for (StructType classid = STRUCT_FIRST; classid < BuildingTypes.Count(); classid++) {
-			if (stricmp(BuildingTypes[classid]->Name(), name) == 0) {
-				return(classid);
-			}
-		}
-	}
-	return(STRUCT_NONE);
+	static NameIndexClass index;
+	int const found = index.Find(BuildingTypes, name);
+	return(found < 0 ? STRUCT_NONE : StructType(found));
 }
 
 

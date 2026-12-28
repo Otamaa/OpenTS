@@ -182,6 +182,7 @@ bool Video_Init(NativeWindow const & window, int drawablewidth, int drawableheig
 	}
 
 	DebugString("Video: renderer is %s\n", Backend_Renderer_Name());
+	Backend_Set_Scale_Filter(static_cast<ScaleFilter::Type>(Options.ScaleFilterType), Options.Sharpness);
 
 	_Initialized = true;
 

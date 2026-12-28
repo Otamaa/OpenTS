@@ -13,6 +13,8 @@
 
 #include "always.h"
 
+#include "nameindex.h"
+
 #include "isotype.h"
 
 #include "_alpha.h"
@@ -434,14 +436,9 @@ void const * IsometricTileTypeClass::Get_Image_Data(void) const
  *=============================================================================================*/
 IsometricTileType IsometricTileTypeClass::From_Name(char const * name)
 {
-	if (name != NULL) {
-		for (int index = ISOTILE_FIRST; index < IsometricTileTypes.Count(); index++) {
-			if (stricmp(IsometricTileTypes[index]->IniName, name) == 0) {
-				return(IsometricTileType(index));
-			}
-		}
-	}
-	return(ISOTILE_NONE);
+	static NameIndexClass index;
+	int const found = index.Find(IsometricTileTypes, name);
+	return(found < 0 ? ISOTILE_NONE : IsometricTileType(found));
 }
 
 

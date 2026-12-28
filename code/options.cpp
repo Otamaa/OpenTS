@@ -59,6 +59,7 @@
 #include "always.h"
 
 #include "options.h"
+#include "scalefilter.h"
 
 #include "_command.h"
 #include "_deploymentconfig.h"
@@ -139,6 +140,8 @@ OptionsClass::OptionsClass(void) :
 	WindowWidth(-1),
 	WindowHeight(-1),
 	ScaleMode(VIDEO_SCALE_PIXELART),
+	ScaleFilterType(ScaleFilter::SCALE_FILTER_NONE),
+	Sharpness(0),
 	IntegerScaling(false),
 	VSync(false),
 	Renderer(0),
@@ -434,6 +437,13 @@ void OptionsClass::Load_Settings(void)
 	ScaleMode = Scale_Mode_From_Name(scalename, ScaleMode);
 	DebugString("ScaleMode is %d, IntegerScaling is %s\n", ScaleMode, IntegerScaling == true ? "ON" : "OFF");
 
+	char filtername[32];
+	ScaleFilter::Type const filter = static_cast<ScaleFilter::Type>(ScaleFilterType);
+	ConfigINI.Get_String("Video", "ScaleFilter", (char *)ScaleFilter::Name(filter), filtername, sizeof(filtername));
+	ScaleFilterType = ScaleFilter::From_Name(filtername, filter);
+	Sharpness = ScaleFilter::Clamp_Sharpness(ConfigINI.Get_Int("Video", "Sharpness", Sharpness));
+	DebugString("ScaleFilter is %s, Sharpness = %d\n", ScaleFilter::Name(static_cast<ScaleFilter::Type>(ScaleFilterType)), Sharpness);
+
 	CursorScale = ConfigINI.Get_Int("Video", "CursorScale", CursorScale);
 	SystemCursor = ConfigINI.Get_Bool("Video", "SystemCursor", SystemCursor);
 
@@ -502,6 +512,8 @@ void OptionsClass::Save_Settings (void)
 	ConfigINI.Put_Int("Video", "WindowWidth", WindowWidth);
 	ConfigINI.Put_Int("Video", "WindowHeight", WindowHeight);
 	ConfigINI.Put_String("Video", "ScaleMode", (char *)Scale_Mode_Name(ScaleMode));
+	ConfigINI.Put_String("Video", "ScaleFilter", (char *)ScaleFilter::Name(static_cast<ScaleFilter::Type>(ScaleFilterType)));
+	ConfigINI.Put_Int("Video", "Sharpness", Sharpness);
 	ConfigINI.Put_Bool("Video", "IntegerScaling", IntegerScaling);
 	ConfigINI.Put_Bool("Video", "VSync", VSync);
 	ConfigINI.Put_Int("Video", "Renderer", Renderer);
