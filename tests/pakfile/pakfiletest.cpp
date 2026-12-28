@@ -1,5 +1,7 @@
 #include "pakfile.h"
+#include "asset/assetdecode.h"
 #include "pakmanifest.h"
+#include "pngart.h"
 
 #include <doctest/doctest.h>
 #include <miniz/miniz.h>
@@ -160,5 +162,149 @@ TEST_CASE("mounting reads the root manifest and does not serve it")
 	CHECK(PakStore::Archives()[0].Files.size() == 1);
 	CHECK(PakStore::Archives()[1].Version.empty());
 	CHECK(Read("otspak.json") == "plain file");
+	PakStore::Unmount_All();
+}
+
+
+//----------------------------------------------------------------------------
+// PNG art
+//----------------------------------------------------------------------------
+static void Add_Chunk(std::string & png, char const * type, std::string const & data)
+{
+	auto put = [&](unsigned long value) {
+		for (int shift = 24; shift >= 0; shift -= 8) {
+			png += static_cast<char>((value >> shift) & 0xFF);
+		}
+	};
+	std::string const body = type + data;
+	put(static_cast<unsigned long>(data.size()));
+	png += body;
+	put(mz_crc32(MZ_CRC32_INIT, reinterpret_cast<unsigned char const *>(body.data()), body.size()));
+}
+
+
+// Unfiltered rows. Colour type 3 takes a palette where entry n is (n, n, n).
+static std::string Make_Png(int width, int height, int colour, std::vector<unsigned char> const & pixels)
+{
+	std::string header(13, '\0');
+	header[3] = static_cast<char>(width);
+	header[7] = static_cast<char>(height);
+	header[8] = 8;
+	header[9] = static_cast<char>(colour);
+
+	std::size_t const row = pixels.size() / height;
+	std::string raw;
+	for (int y = 0; y < height; y++) {
+		raw += '\0';
+		raw.append(reinterpret_cast<char const *>(pixels.data()) + y * row, row);
+	}
+
+	mz_ulong length = mz_compressBound(static_cast<mz_ulong>(raw.size()));
+	std::string packed(length, '\0');
+	mz_compress(reinterpret_cast<unsigned char *>(packed.data()), &length, reinterpret_cast<unsigned char const *>(raw.data()), static_cast<mz_ulong>(raw.size()));
+	packed.resize(length);
+
+	std::string png = "\x89PNG\r\n\x1a\n";
+	Add_Chunk(png, "IHDR", header);
+	if (colour == 3) {
+		std::string palette;
+		for (int index = 0; index < 256; index++) {
+			palette.append(3, static_cast<char>(index));
+		}
+		Add_Chunk(png, "PLTE", palette);
+	}
+	Add_Chunk(png, "IDAT", packed);
+	Add_Chunk(png, "IEND", "");
+	return(png);
+}
+
+
+static std::vector<std::uint8_t> Bytes_Of(char const * name)
+{
+	std::string const text = Read(name);
+	return(std::vector<std::uint8_t>(text.begin(), text.end()));
+}
+
+
+static AssetDecode::Palette Index_Palette(void)
+{
+	AssetDecode::Palette palette = {};
+	for (std::uint32_t index = 0; index < 256; index++) {
+		palette[index] = 0xFF000000u | index;
+	}
+	return(palette);
+}
+
+
+TEST_CASE("numbered frames become a SHP that decodes to the same indices")
+{
+	// Index 200 sits in the range a RLE reader could confuse with a count.
+	std::vector<unsigned char> const first = {0, 0, 0, 0, 0, 16, 0, 200, 0, 0, 255, 0};
+	std::vector<unsigned char> const empty(12, 0);
+	std::filesystem::path const folder = Fresh_Folder("opents_png_shp");
+	Write_Pak(folder / "a.otspak", {{"e1_0000.png", Make_Png(4, 3, 3, first)}, {"e1_0001.png", Make_Png(4, 3, 3, empty)},
+		{"e1.shp", "native"}, {"gapowr.tem_0000.png", Make_Png(4, 3, 3, first)}});
+	REQUIRE(PakStore::Mount_Folder(folder.string()) == 1);
+
+	std::vector<std::uint8_t> const shp = Bytes_Of("E1.SHP");
+	REQUIRE(AssetDecode::Shp_Frames(shp) == 2);
+	CHECK(PakStore::Contains("gapowr.tem"));
+
+	AssetDecode::Picture const picture = AssetDecode::Shp(shp, 0, Index_Palette());
+	REQUIRE(picture.Pixels.size() == 12);
+	for (std::size_t at = 0; at < 12; at++) {
+		CHECK((picture.Pixels[at] & 0xFF) == first[at]);
+	}
+	PakStore::Unmount_All();
+}
+
+
+TEST_CASE("a picture becomes a PCX with the same pixels")
+{
+	std::vector<unsigned char> const grey = {0, 1, 200, 255, 255, 255};
+	std::vector<unsigned char> const colour = {10, 20, 30, 250, 250, 250, 1, 2, 3, 4, 5, 6};
+	std::filesystem::path const folder = Fresh_Folder("opents_png_pcx");
+	Write_Pak(folder / "a.otspak", {{"eight.png", Make_Png(3, 2, 3, grey)}, {"full.png", Make_Png(2, 2, 2, colour)}});
+	REQUIRE(PakStore::Mount_Folder(folder.string()) == 1);
+
+	AssetDecode::Picture const eight = AssetDecode::Pcx(Bytes_Of("EIGHT.PCX"));
+	REQUIRE(eight.Pixels.size() == 6);
+	for (std::size_t at = 0; at < 6; at++) {
+		CHECK((eight.Pixels[at] & 0xFF) == grey[at]);
+	}
+	CHECK(AssetDecode::Pcx(Bytes_Of("FULL.PCX")).Pixels.size() == 4);
+	CHECK_FALSE(Read("eight.png") == "<none>");
+	PakStore::Unmount_All();
+}
+
+
+TEST_CASE("art that cannot be built falls back to what was there")
+{
+	std::vector<unsigned char> const rgb(12, 9);
+	std::filesystem::path const folder = Fresh_Folder("opents_png_fallback");
+	Write_Pak(folder / "a.otspak", {{"x.shp", "older"}, {"y.shp", "kept"}});
+	Write_Pak(folder / "b.otspak", {{"x_0000.png", Make_Png(2, 2, 2, rgb)}, {"y_0001.png", "gap"}, {"z.png", "broken"}});
+	REQUIRE(PakStore::Mount_Folder(folder.string()) == 2);
+
+	CHECK(Read("x.shp") == "older");
+	CHECK(PakStore::Source_Of("x.shp") == 0);
+	CHECK(Read("y.shp") == "kept");
+	CHECK(Read("z.pcx") == "<none>");
+	CHECK_FALSE(PakStore::Contains("z.pcx"));
+	PakStore::Unmount_All();
+}
+
+
+TEST_CASE("loose PNG art beats a pak")
+{
+	std::filesystem::path const folder = Fresh_Folder("opents_png_loose");
+	std::filesystem::create_directories(folder / "shapes" / "infantry");
+	Write_Pak(folder / "a.otspak", {{"e2.shp", "packed"}});
+	std::ofstream(folder / "shapes" / "infantry" / "e2_0000.png", std::ios::binary) << Make_Png(2, 2, 3, {1, 2, 3, 4});
+
+	REQUIRE(PakStore::Mount_Folder(folder.string()) == 1);
+	CHECK(PakStore::Mount_Loose({(folder / "shapes").string(), (folder / "missing").string()}) == 1);
+	CHECK(AssetDecode::Shp_Frames(Bytes_Of("e2.shp")) == 1);
+	CHECK(PakStore::Source_Of("e2.shp") == 1);
 	PakStore::Unmount_All();
 }

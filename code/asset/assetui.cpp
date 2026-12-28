@@ -675,15 +675,28 @@ static bool Has_Loose_Copy(std::string const & key)
 
 
 // Says whether this copy is the one the game gets, and what it replaces.
-static void Draw_Pak_Status(int archive, std::string const & key)
+static void Draw_Pak_Status(int archive, PakFileStruct const & file)
 {
+	std::string const & key = file.Key;
 	ImGui::SameLine();
+	if (file.Kind != PAK_FILE) {
+		ImGui::TextDisabled("from PNG");
+		ImGui::SameLine();
+	}
+	if (file.Replaced) {
+		ImGui::TextColored(ImVec4(1.0f, 0.6f, 0.2f, 1.0f), "the PNG wins");
+		return;
+	}
 	if (Has_Loose_Copy(key)) {
 		ImGui::TextColored(ImVec4(1.0f, 0.6f, 0.2f, 1.0f), "a loose file wins");
 		return;
 	}
 
 	int const source = PakStore::Source_Of(key.c_str());
+	if (source < 0) {
+		ImGui::TextColored(ImVec4(1.0f, 0.3f, 0.3f, 1.0f), "cannot be built, see the log");
+		return;
+	}
 	if (source != archive) {
 		ImGui::TextColored(ImVec4(1.0f, 0.6f, 0.2f, 1.0f), "%s wins", PakStore::Archives()[source].Name.c_str());
 		return;
@@ -699,9 +712,9 @@ static void Draw_Pak_Status(int archive, std::string const & key)
 static void Select_Pak_File(int archive, PakFileStruct const & file)
 {
 	auto bytes = std::make_shared<AssetManager::Bytes>();
-	if (PakStore::Read(archive, file, *bytes)) {
-		Select(file.Key, std::move(bytes));
-	}
+	// A conversion that fails shows as an empty preview. The log says why.
+	PakStore::Read(archive, file, *bytes);
+	Select(file.Key, std::move(bytes));
 }
 
 
@@ -721,12 +734,16 @@ static void Draw_Pak_Files(int archive)
 	while (clipper.Step()) {
 		for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; i++) {
 			PakFileStruct const & file = *rows[i];
-			ImGui::PushID((int)file.Index);
+			ImGui::PushID(i);
 			if (ImGui::Selectable(file.Key.c_str(), _View.Name == file.Key, ImGuiSelectableFlags_AllowOverlap, ImVec2(ImGui::CalcTextSize(file.Key.c_str()).x, 0))) {
 				Select_Pak_File(archive, file);
 			}
-			ImGui::SetItemTooltip("%s, %d bytes", file.Path.c_str(), file.Size);
-			Draw_Pak_Status(archive, file.Key);
+			if (file.Kind == PAK_FILE) {
+				ImGui::SetItemTooltip("%s, %d bytes", file.Path.c_str(), file.Size);
+			} else {
+				ImGui::SetItemTooltip("Built from %zu PNG, the first is %s", file.Parts.size(), file.Path.c_str());
+			}
+			Draw_Pak_Status(archive, file);
 			Draw_Marker(file.Key, nullptr, pak.Name);
 			ImGui::PopID();
 		}
@@ -739,7 +756,7 @@ static void Draw_Paks(void)
 {
 	std::vector<PakInfoStruct> const & paks = PakStore::Archives();
 	if (paks.empty()) {
-		ImGui::TextDisabled("No .otspak in assets/pak.");
+		ImGui::TextDisabled("No .otspak in assets/pak, and no loose PNG art.");
 		return;
 	}
 

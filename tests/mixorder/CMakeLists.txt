@@ -9,6 +9,7 @@ opents_add_test(MixOrder
         mixfile.cpp
         pakfile.cpp
         pakmanifest.cpp
+        pngart.cpp
         ccfile.cpp
         cdfile.cpp
         bfiofile.cpp

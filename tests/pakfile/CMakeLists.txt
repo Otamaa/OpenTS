@@ -4,6 +4,7 @@ opents_add_test(PakFileTest
     ENGINE
         pakfile.cpp
         pakmanifest.cpp
+        pngart.cpp
     LIBRARIES
         opents_miniz
     DOCTEST

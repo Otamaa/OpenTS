@@ -44,6 +44,26 @@ encrypted ones do not.
   The version is shown, not compared. A missing or bad manifest does not stop the mount.
 - The Paks tab lists each pak, newest first, previews its files and shows which copy wins.
 
+## PNG art
+
+PNG files in a pak, or loose in `assets/shapes` and `assets/images`, also stand in for
+the engine's own formats. They are converted when first used.
+
+| PNG files                               | Offered as      |
+|-----------------------------------------|-----------------|
+| `title.png`                             | `TITLE.PCX`     |
+| `e1_0000.png`, `e1_0001.png`, ...       | `E1.SHP`        |
+| `gapowr.tem_0000.png`, ...              | `GAPOWR.TEM`    |
+
+- SHP frames must be indexed PNGs of one size, numbered from `0000` without a gap.
+  The palette indices are used as they are and index 0 is transparent. The colors on
+  screen come from the game palette, not from the PNG. House color indices work.
+- Shadow frames are ordinary frames, placed where the original SHP has them.
+- An indexed `title.png` makes an 8 bit PCX. RGB or RGBA makes a 24 bit PCX, without alpha.
+- In one pak the PNG beats a native file of the same name. Across paks the newest wins.
+- Loose PNG art beats paks, and a loose native file beats loose PNG art.
+- Only SHP and PCX are produced. Isometric tiles and voxels have other layouts.
+
 ## Markers
 
 `[open N | held N | requests N | reads N]`. The Help button in the window explains them.
