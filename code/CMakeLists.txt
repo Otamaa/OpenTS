@@ -149,6 +149,7 @@ add_dependencies(OpenTS OpenTSBuildStamp)
 set(OPENTS_BGFX_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/bgfxbackend.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/gpuscaler.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/gputerrain.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/ui/rml/rmlrender.cpp"
 )
 set_source_files_properties(${OPENTS_BGFX_SOURCES} PROPERTIES
@@ -174,7 +175,12 @@ set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/ui/rml/rmlrender.cpp" APPEND PR
 set(OPENTS_SHADER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/shaders")
 set(OPENTS_SHADER_OUT "${OPENTS_GENERATED_DIR}/shaders")
 set(OPENTS_SHADER_HEADERS)
-foreach(shader vs_scaler fs_scaler_basic fs_scaler_xbr fs_scaler_xbrz)
+foreach(shader vs_scaler fs_scaler_basic fs_scaler_xbr fs_scaler_xbrz vs_terrain fs_terrain)
+    if(shader MATCHES "terrain")
+        set(varying varying_terrain.def.sc)
+    else()
+        set(varying varying_scaler.def.sc)
+    endif()
     if(shader MATCHES "^vs_")
         set(type vertex)
     else()
@@ -195,13 +201,13 @@ foreach(shader vs_scaler fs_scaler_basic fs_scaler_xbr fs_scaler_xbrz)
             COMMAND bgfx::shaderc
                 -f "${OPENTS_SHADER_DIR}/${shader}.sc" -o "${output}"
                 --type ${type} --platform ${platform} --profile ${profile} -O 3
-                --varyingdef "${OPENTS_SHADER_DIR}/varying_scaler.def.sc"
+                --varyingdef "${OPENTS_SHADER_DIR}/${varying}"
                 -i "${OPENTS_BGFX_DIR}/src" -i "${OPENTS_SHADER_DIR}"
                 --bin2c ${shader}_${suffix}
             DEPENDS
                 "${OPENTS_SHADER_DIR}/${shader}.sc"
                 "${OPENTS_SHADER_DIR}/scaler_common.sh"
-                "${OPENTS_SHADER_DIR}/varying_scaler.def.sc"
+                "${OPENTS_SHADER_DIR}/${varying}"
                 bgfx::shaderc
             VERBATIM
         )
@@ -210,7 +216,7 @@ foreach(shader vs_scaler fs_scaler_basic fs_scaler_xbr fs_scaler_xbrz)
 endforeach()
 add_custom_target(OpenTSShaders DEPENDS ${OPENTS_SHADER_HEADERS})
 add_dependencies(OpenTS OpenTSShaders)
-set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/gpuscaler.cpp" APPEND PROPERTY
+set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/gpuscaler.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/gputerrain.cpp" APPEND PROPERTY
     INCLUDE_DIRECTORIES "${OPENTS_SHADER_OUT}"
 )
 

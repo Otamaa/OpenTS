@@ -142,6 +142,8 @@ OptionsClass::OptionsClass(void) :
 	ScaleMode(VIDEO_SCALE_PIXELART),
 	ScaleFilterType(ScaleFilter::SCALE_FILTER_NONE),
 	Sharpness(0),
+	FilterBattlefieldOnly(true),
+	GPUTerrainPreview(false),
 	IntegerScaling(false),
 	VSync(false),
 	Renderer(0),
@@ -442,6 +444,8 @@ void OptionsClass::Load_Settings(void)
 	ConfigINI.Get_String("Video", "ScaleFilter", (char *)ScaleFilter::Name(filter), filtername, sizeof(filtername));
 	ScaleFilterType = ScaleFilter::From_Name(filtername, filter);
 	Sharpness = ScaleFilter::Clamp_Sharpness(ConfigINI.Get_Int("Video", "Sharpness", Sharpness));
+	FilterBattlefieldOnly = ConfigINI.Get_Bool("Video", "FilterBattlefieldOnly", FilterBattlefieldOnly);
+	GPUTerrainPreview = ConfigINI.Get_Bool("Video", "GPUTerrainPreview", GPUTerrainPreview);
 	DebugString("ScaleFilter is %s, Sharpness = %d\n", ScaleFilter::Name(static_cast<ScaleFilter::Type>(ScaleFilterType)), Sharpness);
 
 	CursorScale = ConfigINI.Get_Int("Video", "CursorScale", CursorScale);
@@ -514,6 +518,8 @@ void OptionsClass::Save_Settings (void)
 	ConfigINI.Put_String("Video", "ScaleMode", (char *)Scale_Mode_Name(ScaleMode));
 	ConfigINI.Put_String("Video", "ScaleFilter", (char *)ScaleFilter::Name(static_cast<ScaleFilter::Type>(ScaleFilterType)));
 	ConfigINI.Put_Int("Video", "Sharpness", Sharpness);
+	ConfigINI.Put_Bool("Video", "FilterBattlefieldOnly", FilterBattlefieldOnly);
+	ConfigINI.Put_Bool("Video", "GPUTerrainPreview", GPUTerrainPreview);
 	ConfigINI.Put_Bool("Video", "IntegerScaling", IntegerScaling);
 	ConfigINI.Put_Bool("Video", "VSync", VSync);
 	ConfigINI.Put_Int("Video", "Renderer", Renderer);

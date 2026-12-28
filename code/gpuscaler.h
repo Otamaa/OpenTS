@@ -27,6 +27,10 @@ class GpuScalerClass
 			int SourceHeight;
 			int DestWidth;
 			int DestHeight;
+			int WorldLeft;
+			int WorldTop;
+			int WorldRight;
+			int WorldBottom;
 		};
 
 		// Creates what the renderer in use has shaders for. A filter without a program
@@ -37,6 +41,10 @@ class GpuScalerClass
 		// Sets the uniforms for the next submit and returns its program. An invalid
 		// handle means the caller draws the frame without a filter.
 		bgfx::ProgramHandle Prepare(RequestType const & request) const;
+
+		// Binds the interface layer for the next submit, or an empty one when the
+		// handle is invalid.
+		void Bind_Layer(bgfx::TextureHandle layer) const;
 
 	private:
 		enum FamilyType {
@@ -49,4 +57,7 @@ class GpuScalerClass
 		bgfx::ProgramHandle Programs[FAMILY_COUNT] = {BGFX_INVALID_HANDLE, BGFX_INVALID_HANDLE, BGFX_INVALID_HANDLE};
 		bgfx::UniformHandle SizeUniform = BGFX_INVALID_HANDLE;
 		bgfx::UniformHandle ParamUniform = BGFX_INVALID_HANDLE;
+		bgfx::UniformHandle WorldUniform = BGFX_INVALID_HANDLE;
+		bgfx::UniformHandle LayerSampler = BGFX_INVALID_HANDLE;
+		bgfx::TextureHandle EmptyLayer = BGFX_INVALID_HANDLE;
 };

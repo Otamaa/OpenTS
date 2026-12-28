@@ -23,6 +23,9 @@
 #include "_rtti.h"
 #include "_rules.h"
 #include "_surface.h"
+#include "worldoverlay.h"
+#include "bgfxbackend.h"
+#include "terrainbatch.h"
 #include "_tactica.h"
 #include "_zbuffer.h"
 #include "alphashp.h"
@@ -1279,9 +1282,12 @@ void Tactical::Render(Surface & surface, bool fullredraw, int drawpass)
 		composite->Lock();
 		Surface * savedlogical = LogicalSurface;
 		LogicalSurface = composite;
-		Draw_Waypoints(false);
-		Draw_Rally_Points(false);
-		Draw_Placement(false);
+		{
+			OverlayScopeClass const overlay(composite);
+			Draw_Waypoints(false);
+			Draw_Rally_Points(false);
+			Draw_Placement(false);
+		}
 
 #ifdef _DEBUG
 		if (DrawOccupierLinks) Debug_Draw_Occupier_Links();
@@ -1294,23 +1300,27 @@ void Tactical::Render(Surface & surface, bool fullredraw, int drawpass)
 		SpotLightClass::Draw_All();
 		LaserDrawClass::Draw_All();
 
-		for (i = 0; i < CurrentObject.Count(); i++) {
-			ObjectClass * object = CurrentObject[i];
-			if (object->Class_Of() != NULL && object->Class_Of()->IsHasRadialIndicator) {
-				object->Draw_Radial_Indicator();
+		{
+			OverlayScopeClass const overlay(composite);
+
+			for (i = 0; i < CurrentObject.Count(); i++) {
+				ObjectClass * object = CurrentObject[i];
+				if (object->Class_Of() != NULL && object->Class_Of()->IsHasRadialIndicator) {
+					object->Draw_Radial_Indicator();
+				}
 			}
-		}
 
-		Draw_Rubber_Band();
-		Draw_Waypoints(true);
-		Draw_Rally_Points(true);
-		Draw_Placement(true);
+			Draw_Rubber_Band();
+			Draw_Waypoints(true);
+			Draw_Rally_Points(true);
+			Draw_Placement(true);
 
-		for (i = 0; i < CurrentObject.Count(); i++) {
-			ObjectClass * object = CurrentObject[i];
-			if (object->Is_Techno() && ((TechnoClass*)object)->IsSelected) {
-				if (TechnoClass::ActionLines == true && ((TechnoClass*)object)->House->Is_Player_Commanded()) {
-					((TechnoClass*)object)->Draw_Action_Line();
+			for (i = 0; i < CurrentObject.Count(); i++) {
+				ObjectClass * object = CurrentObject[i];
+				if (object->Is_Techno() && ((TechnoClass*)object)->IsSelected) {
+					if (TechnoClass::ActionLines == true && ((TechnoClass*)object)->House->Is_Player_Commanded()) {
+						((TechnoClass*)object)->Draw_Action_Line();
+					}
 				}
 			}
 		}
@@ -1319,7 +1329,10 @@ void Tactical::Render(Surface & surface, bool fullredraw, int drawpass)
 
 		LogicalSurface = savedlogical;
 		composite->Unlock();
-		Draw_Screen_Text(ScreenText);
+		{
+			OverlayScopeClass const overlay(composite);
+			Draw_Screen_Text(ScreenText);
+		}
 
 		IsFirstRender = false;
 		IsToRedraw = false;
@@ -2761,14 +2774,17 @@ void Tactical::Draw_Objects(bool forced)
 			Render_Move_Flashes((LayerType)layer);
 		}
 
-		for (int index = 0; index < DisplayClass::Layer[layer].Count(); index++) {
+		for (int index = 0; index < (int)DisplayClass::Layer[layer].size(); index++) {
 			ObjectClass * obj = DisplayClass::Layer[layer][index];
 			RTTIType rtti = obj->RTTI;
 
 			if (rtti == RTTI_BUILDING) {
 				Point2D pixel;
 				if (TacticalMap->Coord_To_Pixel(obj->Center_Coord(), pixel)) {
-					obj->Draw_Pre_Render(pixel, TacticalRect);
+					{
+						OverlayScopeClass const overlay(LogicalSurface, obj->IsSelected);
+						obj->Draw_Pre_Render(pixel, TacticalRect);
+					}
 					decorated.push_back({obj, pixel});
 				}
 				obj->Render(TacticalRect, forced, true);
@@ -2836,6 +2852,9 @@ void Tactical::Draw_Objects(bool forced)
 			Render_Move_Flashes((LayerType)layer);
 		}
 	}
+
+	// Selection boxes, health bars and the icons over buildings are interface.
+	OverlayScopeClass const overlay(LogicalSurface);
 
 	for (Decorated const & entry : decorated) {
 		entry.Object->Draw_Post_Render(entry.Pixel, TacticalRect);
@@ -3841,4 +3860,48 @@ void Tactical::Draw_Radial_Indicators(void)
 			obj->Draw_Radial_Indicator();
 		}
 	}
+}
+
+
+/// <summary>
+/// Gathers the explored ground in view and hands it to the renderer, to be drawn over the
+/// right half of the battlefield. dest and source are the rectangles the finished frame
+/// was just copied between.
+/// </summary>
+void Tactical::Preview_Terrain(Rect const & dest, Rect const & source)
+{
+	static TerrainBatchClass batch;
+	batch.Clear();
+
+	int const xoffset = dest.X - source.X;
+	int const yoffset = dest.Y - source.Y;
+
+	Coord lepton = Coord(Pixel_To_Lepton(Point2D(TacPixelX, TacPixelY)), 0);
+	Cell origin = lepton.As_Cell();
+	Cell base(origin.X - 2, origin.Y);
+
+	int const ycount = TacticalRect.Height / (ISO_TILE_PIXEL_H / 2) + 17;
+	int const xcount = TacticalRect.Width / ISO_TILE_PIXEL_W + 4;
+
+	for (int iy = 0; iy < ycount; iy++) {
+		Cell cell = base + Cell(iy / 2, (iy + 1) / 2);
+
+		for (int ix = xcount; ix > 0; ix--) {
+			if (Map.In_Radar(cell)) {
+				CellClass * cellptr = &Map[cell];
+				Rect const render = cellptr->Cell_Render_Rect();
+
+				// Unexplored ground stays black, so the preview reveals nothing.
+				if (render.Is_Valid() && Intersect(TacticalRect, render).Is_Valid() && !cellptr->Is_Shrouded()) {
+					Point2D pixel;
+					Coord_To_Pixel(Coord_Whole(Coord(cell)), pixel);
+					cellptr->Record_Ground(batch, pixel.X - ISO_TILE_PIXEL_W / 2 + xoffset, pixel.Y + TacticalRect.Y + yoffset);
+				}
+			}
+			cell += Cell(1, -1);
+		}
+	}
+
+	int const half = TacticalRect.Width / 2;
+	Backend_Set_Terrain(batch, {TacticalRect.X + half + xoffset, TacticalRect.Y + yoffset, TacticalRect.Width - half, TacticalRect.Height});
 }

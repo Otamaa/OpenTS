@@ -208,5 +208,5 @@ void main()
 		res = mix(res, blendPix, get_left_ratio(pos, origin, direction, scale));
 	}
 
-	gl_FragColor = vec4(res, 1.0);
+	gl_FragColor = wsCompose(v_texcoord0 * u_scaleSize.xy, res);
 }

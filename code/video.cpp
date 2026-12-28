@@ -28,6 +28,7 @@
 #include "surface.h"
 #include "ui/uishell.h"
 #include "videodirty.h"
+#include "worldoverlay.h"
 #include "wwmouse.h"
 
 #include <cstdint>
@@ -183,6 +184,9 @@ bool Video_Init(NativeWindow const & window, int drawablewidth, int drawableheig
 
 	DebugString("Video: renderer is %s\n", Backend_Renderer_Name());
 	Backend_Set_Scale_Filter(static_cast<ScaleFilter::Type>(Options.ScaleFilterType), Options.Sharpness);
+	bool const filtering = Options.ScaleFilterType != ScaleFilter::SCALE_FILTER_NONE || Options.Sharpness > 0;
+	WorldLayer.Set_Enabled(filtering && Options.FilterBattlefieldOnly);
+	Backend_Set_Layering(WorldLayer.Is_Enabled());
 
 	_Initialized = true;
 
@@ -339,8 +343,14 @@ static void Present(void)
 	_LastPresentTime = timeGetTime();
 
 	_Presenting = true;
+	if (pixels != NULL && WorldLayer.Is_Enabled()) {
+		static std::vector<std::uint32_t> layer;
+		LayerRectClass const world = WorldLayer.Build(pixels, surface->Stride(), VideoModeWidth, VideoModeHeight, layer);
+		Backend_Set_World_Layer(layer.data(), world);
+	}
 	bool presented = Backend_Present(pixels, surface->Stride(), _ScaleInfo.DestX, _ScaleInfo.DestY, _ScaleInfo.DestWidth, _ScaleInfo.DestHeight, Backend_Scale_Mode());
 	if (presented) {
+		Backend_Draw_Terrain(_ScaleInfo.DestX, _ScaleInfo.DestY, _ScaleInfo.DestWidth, _ScaleInfo.DestHeight);
 		if (snapshot.Upload) {
 			_Dirty.Upload_Completed();
 			_FrameUploadCount++;

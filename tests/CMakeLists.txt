@@ -180,6 +180,7 @@ add_subdirectory(scenfile)
 add_subdirectory(deploymentconfig)
 add_subdirectory(tutorial)
 add_subdirectory(utf8)
+add_subdirectory(veinspread)
 add_subdirectory(shapefacing)
 add_subdirectory(animstage)
 add_subdirectory(zbufring)
@@ -212,3 +213,6 @@ add_test(NAME toolkitheaders
     COMMAND "${CMAKE_COMMAND}" -DOPENTS_SOURCE_DIR=${CMAKE_SOURCE_DIR}
         -P "${CMAKE_SOURCE_DIR}/cmake/CheckToolkitHeaders.cmake"
 )
+add_subdirectory(scalefilter)
+add_subdirectory(worldlayer)
+add_subdirectory(terrainbatch)

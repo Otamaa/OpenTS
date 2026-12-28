@@ -190,6 +190,18 @@ class OptionsClass {
 		int Sharpness;
 
 		/*
+		 * If the filter and sharpening are to leave the interface alone, then this flag
+		 * will be true.
+		 */
+		bool FilterBattlefieldOnly;
+
+		/*
+		 * If the GPU's drawing of the ground is to cover the right half of the
+		 * battlefield, for comparing it with the game's own, then this flag will be true.
+		 */
+		bool GPUTerrainPreview;
+
+		/*
 		 * If the frame may only be enlarged by whole multiples, then this flag will be
 		 * true. It keeps every game pixel the same size at the cost of a wider border.
 		 */

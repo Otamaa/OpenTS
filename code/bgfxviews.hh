@@ -14,6 +14,7 @@ enum BgfxViewType : unsigned short
 {
 	VIEW_PRESCALE,
 	VIEW_PRESENT,
+	VIEW_TERRAIN,
 	VIEW_UI,
 	VIEW_DEV,
 };

@@ -202,6 +202,7 @@ class Tactical : public IPersistent
 		virtual bool Draw_3D_Line(Coord const & coord1, Coord const & coord2, int color, bool write_depth);
 		void Draw_Overlays(Rect const & area);
 		void Draw_Shroud(Rect const & area);
+		void Preview_Terrain(Rect const & dest, Rect const & source);
 		void Draw_Tiles(Rect const & area, Rect const & cliprect);
 		void Draw_Tile_Shadows(Rect const & area, Rect const & cliprect);
 		void Draw_Tiles(Cell const & cell, Rect const & cliprect);

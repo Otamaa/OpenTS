@@ -24,6 +24,7 @@
 
 #include <string>
 
+class TerrainBatchClass;
 class LightConvertClass;
 class Surface;
 class ShapeSet;
@@ -251,6 +252,7 @@ class IsometricTileTypeClass : public ObjectTypeClass
 		bool Is_Randomized(int tile) const;
 		void Draw_Shadow_Caster(int index, Surface * surf, Point2D pt, Rect rect, int offset);
 		Cell const * Shadow_Caster_List(void) const;
+		void Record_Tile(TerrainBatchClass & batch, LightConvertClass * drawer, int subtile, int x, int y, int height, int brightness, int cell_variation) const;
 		void Draw_Tile(LightConvertClass * drawer, int subtile, Surface & surface, int x, int y, Rect cliprect, int height, int brightness, bool use_z, int cell_variation, bool fill, bool depth_only, bool fog, signed int fog_color) const;
 		bool Get_Tile_Image(int tilenum, unsigned char **buffer, int width, int height);
 		int Get_Y_Offset(int index);

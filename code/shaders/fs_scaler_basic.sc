@@ -106,5 +106,5 @@ void main()
 		res = clamp(w0.y * r0 + w1.y * r1 + w2.y * r2 + w3.y * r3, 0.0, 1.0);
 	}
 
-	gl_FragColor = vec4(res, 1.0);
+	gl_FragColor = wsCompose(v_texcoord0 * u_scaleSize.xy, res);
 }

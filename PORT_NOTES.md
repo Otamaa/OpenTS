@@ -1,17 +1,20 @@
-# GPU scale filters: how to build and test
+# GPU port, step 3a: ground preview
 
-Build as usual (see docs/BUILDING.md), after fetching the submodules at the OpenTS pins.
-The first build also compiles bgfx's shaderc.
-
-Set in SUN.INI, then restart the game:
+Copy these files over your step 2 tree, reconfigure CMake (new source files) and build.
 
     [Video]
-    ScaleFilter=xBRZ     ; None, CatmullRom, Lanczos2, xBR, xBRNoBlend, xBRZ
-    Sharpness=0          ; 0 to 100; applies to None, CatmullRom and Lanczos2
-    Renderer=1           ; Direct3D 11
+    GPUTerrainPreview=yes   ; default no
 
-Filters act only when the frame is enlarged, so pick a game resolution below the window size.
-The debug log prints "ScaleFilter is ..." and "Video: renderer is ...".
+The right half of the battlefield is then drawn by the GPU: explored ground tiles with
+their cliff overhangs and cell lighting, and nothing else. Units, buildings, overlays,
+smudges, shroud edges, fog and spotlights are hidden there. The left half is the game's
+own drawing. This is a comparison tool, not a way to play.
 
-Direct3D 12 presents without filters. HQ2x, HQ4x and the fork's sprite, terrain, lighting,
-voxel and weather rendering are not ported.
+Needs Direct3D 11, Vulkan or OpenGL (not Direct3D 12).
+
+## What to check
+
+1. Ground lines up across the middle of the battlefield, at several scroll positions.
+2. Colors match on both sides, in day and tinted lighting and in an ion storm.
+3. Cliffs and ramps overlap the same way on both sides.
+4. Load a second map of a different theater in the same session.
