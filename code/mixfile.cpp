@@ -313,6 +313,22 @@ MixFileClass::~MixFileClass(void)
 }
 
 
+// Shape data for a .PNG art name, or null.
+static void const * Retrieve_Png(char const * name)
+{
+	void const * data = nullptr;
+	int size = 0;
+	if (!PakStore::Find_Shape(name, &data, &size)) {
+		return(nullptr);
+	}
+
+	if (AssetHooks::Retrieved != nullptr) {
+		AssetHooks::Retrieved(PakStore::Png_Name(name).c_str(), nullptr);
+	}
+	return(data);
+}
+
+
 /***********************************************************************************************
  * MixFileClass::Retrieve -- Retrieves a pointer to the specified data file.                   *
  *                                                                                             *
@@ -333,6 +349,11 @@ MixFileClass::~MixFileClass(void)
  *=============================================================================================*/
 void const * MixFileClass::Retrieve(char const * filename)
 {
+	// PNG art is shape data only, and never falls through to a file of another kind.
+	if (!PakStore::Png_Name(filename).empty()) {
+		return(Retrieve_Png(filename));
+	}
+
 	if (AssetHooks::Override != nullptr) {
 		if (void const * loose = AssetHooks::Override(filename)) {
 			return(loose);
@@ -671,6 +692,11 @@ void const * AssetResolver::Find(char const * name)
 
 void const * AssetResolver::Keep(char const * name)
 {
+	// PNG art is shape data only, and never falls through to a file of another kind.
+	if (!PakStore::Png_Name(name).empty()) {
+		return(Retrieve_Png(name));
+	}
+
 	// A loose override is already permanent.
 	if (AssetHooks::Override != nullptr) {
 		if (void const * loose = AssetHooks::Override(name)) {

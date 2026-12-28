@@ -9,6 +9,7 @@
 
 #include "always.h"
 
+#include "pakfile.h"
 #include "grphmenu.h"
 
 #include "_keyboar.h"
@@ -70,7 +71,11 @@ GraphicMenu * _Graphic_Menu(INIClass const & ini, const char * name)
 	}
 
 	bool has_background = ini.Get_String(name, "Background", "", buffer, sizeof(buffer)) > 0;
-	menu->BackgroundName.Replace_With_Extension(buffer, ".PCX", sizeof(".PCX") - 1);
+	if (PakStore::Png_Name(buffer).empty()) {
+		menu->BackgroundName.Replace_With_Extension(buffer, ".PCX", sizeof(".PCX") - 1);
+	} else {
+		menu->BackgroundName.Set(buffer);
+	}
 
 	Point2D pt(0,0);
 

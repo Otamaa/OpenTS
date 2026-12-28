@@ -679,25 +679,17 @@ static void Draw_Pak_Status(int archive, PakFileStruct const & file)
 {
 	std::string const & key = file.Key;
 	ImGui::SameLine();
-	if (file.Kind != PAK_FILE) {
-		ImGui::TextDisabled("from PNG");
+	if (!file.Parts.empty()) {
+		ImGui::TextDisabled("%zu frames", file.Parts.size());
 		ImGui::SameLine();
 	}
-	if (file.Replaced) {
-		ImGui::TextColored(ImVec4(1.0f, 0.6f, 0.2f, 1.0f), "the PNG wins");
-		return;
-	}
-	if (Has_Loose_Copy(key)) {
+	if (!PakStore::Archives()[archive].Loose && Has_Loose_Copy(key)) {
 		ImGui::TextColored(ImVec4(1.0f, 0.6f, 0.2f, 1.0f), "a loose file wins");
 		return;
 	}
 
 	int const source = PakStore::Source_Of(key.c_str());
-	if (source < 0) {
-		ImGui::TextColored(ImVec4(1.0f, 0.3f, 0.3f, 1.0f), "cannot be built, see the log");
-		return;
-	}
-	if (source != archive) {
+	if (source >= 0 && source != archive) {
 		ImGui::TextColored(ImVec4(1.0f, 0.6f, 0.2f, 1.0f), "%s wins", PakStore::Archives()[source].Name.c_str());
 		return;
 	}
@@ -738,10 +730,10 @@ static void Draw_Pak_Files(int archive)
 			if (ImGui::Selectable(file.Key.c_str(), _View.Name == file.Key, ImGuiSelectableFlags_AllowOverlap, ImVec2(ImGui::CalcTextSize(file.Key.c_str()).x, 0))) {
 				Select_Pak_File(archive, file);
 			}
-			if (file.Kind == PAK_FILE) {
+			if (file.Parts.empty()) {
 				ImGui::SetItemTooltip("%s, %d bytes", file.Path.c_str(), file.Size);
 			} else {
-				ImGui::SetItemTooltip("Built from %zu PNG, the first is %s", file.Parts.size(), file.Path.c_str());
+				ImGui::SetItemTooltip("The first frame is %s", file.Path.c_str());
 			}
 			Draw_Pak_Status(archive, file);
 			Draw_Marker(file.Key, nullptr, pak.Name);

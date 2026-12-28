@@ -1,7 +1,6 @@
 #include "pakfile.h"
 #include "asset/assetdecode.h"
 #include "pakmanifest.h"
-#include "pngart.h"
 
 #include <doctest/doctest.h>
 #include <miniz/miniz.h>
@@ -219,13 +218,6 @@ static std::string Make_Png(int width, int height, int colour, std::vector<unsig
 }
 
 
-static std::vector<std::uint8_t> Bytes_Of(char const * name)
-{
-	std::string const text = Read(name);
-	return(std::vector<std::uint8_t>(text.begin(), text.end()));
-}
-
-
 static AssetDecode::Palette Index_Palette(void)
 {
 	AssetDecode::Palette palette = {};
@@ -236,19 +228,42 @@ static AssetDecode::Palette Index_Palette(void)
 }
 
 
-TEST_CASE("numbered frames become a SHP that decodes to the same indices")
+static std::vector<std::uint8_t> Shape_Of(char const * name)
 {
-	// Index 200 sits in the range a RLE reader could confuse with a count.
+	void const * data = nullptr;
+	int size = 0;
+	if (!PakStore::Find_Shape(name, &data, &size)) {
+		return(std::vector<std::uint8_t>());
+	}
+	auto const * bytes = static_cast<std::uint8_t const *>(data);
+	return(std::vector<std::uint8_t>(bytes, bytes + size));
+}
+
+
+TEST_CASE("an art request is recognised by its PNG name")
+{
+	CHECK(PakStore::Png_Name("myicon.png") == "MYICON.PNG");
+	CHECK(PakStore::Png_Name("MYICON.PNG.SHP") == "MYICON.PNG");
+	CHECK(PakStore::Png_Name("dir/gapowr.png.tem") == "GAPOWR.PNG");
+	CHECK(PakStore::Png_Name("E1.SHP").empty());
+	CHECK(PakStore::Png_Name("A.PNGX").empty());
+	CHECK(PakStore::Png_Name(nullptr).empty());
+}
+
+
+TEST_CASE("numbered frames build one shape, under the PNG name only")
+{
 	std::vector<unsigned char> const first = {0, 0, 0, 0, 0, 16, 0, 200, 0, 0, 255, 0};
 	std::vector<unsigned char> const empty(12, 0);
 	std::filesystem::path const folder = Fresh_Folder("opents_png_shp");
 	Write_Pak(folder / "a.otspak", {{"e1_0000.png", Make_Png(4, 3, 3, first)}, {"e1_0001.png", Make_Png(4, 3, 3, empty)},
-		{"e1.shp", "native"}, {"gapowr.tem_0000.png", Make_Png(4, 3, 3, first)}});
+		{"e1.shp", "native"}, {"icon.png", Make_Png(4, 3, 3, first)}});
 	REQUIRE(PakStore::Mount_Folder(folder.string()) == 1);
 
-	std::vector<std::uint8_t> const shp = Bytes_Of("E1.SHP");
+	std::vector<std::uint8_t> const shp = Shape_Of("E1.PNG.SHP");
 	REQUIRE(AssetDecode::Shp_Frames(shp) == 2);
-	CHECK(PakStore::Contains("gapowr.tem"));
+	CHECK(AssetDecode::Shp_Frames(Shape_Of("icon.png")) == 1);
+	CHECK(Read("e1.shp") == "native");
 
 	AssetDecode::Picture const picture = AssetDecode::Shp(shp, 0, Index_Palette());
 	REQUIRE(picture.Pixels.size() == 12);
@@ -259,38 +274,17 @@ TEST_CASE("numbered frames become a SHP that decodes to the same indices")
 }
 
 
-TEST_CASE("a picture becomes a PCX with the same pixels")
-{
-	std::vector<unsigned char> const grey = {0, 1, 200, 255, 255, 255};
-	std::vector<unsigned char> const colour = {10, 20, 30, 250, 250, 250, 1, 2, 3, 4, 5, 6};
-	std::filesystem::path const folder = Fresh_Folder("opents_png_pcx");
-	Write_Pak(folder / "a.otspak", {{"eight.png", Make_Png(3, 2, 3, grey)}, {"full.png", Make_Png(2, 2, 2, colour)}});
-	REQUIRE(PakStore::Mount_Folder(folder.string()) == 1);
-
-	AssetDecode::Picture const eight = AssetDecode::Pcx(Bytes_Of("EIGHT.PCX"));
-	REQUIRE(eight.Pixels.size() == 6);
-	for (std::size_t at = 0; at < 6; at++) {
-		CHECK((eight.Pixels[at] & 0xFF) == grey[at]);
-	}
-	CHECK(AssetDecode::Pcx(Bytes_Of("FULL.PCX")).Pixels.size() == 4);
-	CHECK_FALSE(Read("eight.png") == "<none>");
-	PakStore::Unmount_All();
-}
-
-
-TEST_CASE("art that cannot be built falls back to what was there")
+TEST_CASE("art that cannot be built gives nothing")
 {
 	std::vector<unsigned char> const rgb(12, 9);
-	std::filesystem::path const folder = Fresh_Folder("opents_png_fallback");
-	Write_Pak(folder / "a.otspak", {{"x.shp", "older"}, {"y.shp", "kept"}});
-	Write_Pak(folder / "b.otspak", {{"x_0000.png", Make_Png(2, 2, 2, rgb)}, {"y_0001.png", "gap"}, {"z.png", "broken"}});
-	REQUIRE(PakStore::Mount_Folder(folder.string()) == 2);
+	std::filesystem::path const folder = Fresh_Folder("opents_png_bad");
+	Write_Pak(folder / "a.otspak", {{"x.png", Make_Png(2, 2, 2, rgb)}, {"y_0001.png", "gap"}, {"z.png", "broken"}});
+	REQUIRE(PakStore::Mount_Folder(folder.string()) == 1);
 
-	CHECK(Read("x.shp") == "older");
-	CHECK(PakStore::Source_Of("x.shp") == 0);
-	CHECK(Read("y.shp") == "kept");
-	CHECK(Read("z.pcx") == "<none>");
-	CHECK_FALSE(PakStore::Contains("z.pcx"));
+	CHECK(Shape_Of("x.png").empty());
+	CHECK(Shape_Of("y.png").empty());
+	CHECK(Shape_Of("z.png").empty());
+	CHECK(Shape_Of("missing.png").empty());
 	PakStore::Unmount_All();
 }
 
@@ -299,12 +293,12 @@ TEST_CASE("loose PNG art beats a pak")
 {
 	std::filesystem::path const folder = Fresh_Folder("opents_png_loose");
 	std::filesystem::create_directories(folder / "shapes" / "infantry");
-	Write_Pak(folder / "a.otspak", {{"e2.shp", "packed"}});
+	Write_Pak(folder / "a.otspak", {{"e2.png", "broken"}});
 	std::ofstream(folder / "shapes" / "infantry" / "e2_0000.png", std::ios::binary) << Make_Png(2, 2, 3, {1, 2, 3, 4});
 
 	REQUIRE(PakStore::Mount_Folder(folder.string()) == 1);
-	CHECK(PakStore::Mount_Loose({(folder / "shapes").string(), (folder / "missing").string()}) == 1);
-	CHECK(AssetDecode::Shp_Frames(Bytes_Of("e2.shp")) == 1);
-	CHECK(PakStore::Source_Of("e2.shp") == 1);
+	CHECK(PakStore::Mount_Loose({(folder / "shapes").string(), (folder / "missing").string()}) == 2);
+	CHECK(AssetDecode::Shp_Frames(Shape_Of("e2.png")) == 1);
+	CHECK(PakStore::Source_Of("E2.PNG") == 1);
 	PakStore::Unmount_All();
 }

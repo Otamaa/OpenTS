@@ -9,6 +9,7 @@
 
 #include "always.h"
 
+#include "pakfile.h"
 #include "msanim.h"
 
 #include "_mixfile.h"
@@ -36,6 +37,22 @@ ShapeFlags_Type FadeStages[4] = { ShapeFlags_Type(SHAPE_WIN_REL | SHAPE_TRANSLUC
 								  ShapeFlags_Type(SHAPE_WIN_REL | SHAPE_TRANSLUCENT50),
 								  ShapeFlags_Type(SHAPE_WIN_REL | SHAPE_TRANSLUCENT25),
 								  ShapeFlags_Type(SHAPE_WIN_REL | SHAPE_NORMAL) };
+
+
+// A picture is a PCX unless the name asks for a PNG. False if there is no name.
+static bool Picture_Name(char * name)
+{
+	if (!PakStore::Png_Name(name).empty()) {
+		return(true);
+	}
+
+	char * const stem = strtok(name, ".");
+	if (stem == nullptr) {
+		return(false);
+	}
+	strcat(stem, ".PCX");
+	return(true);
+}
 
 
 /// <summary>
@@ -572,9 +589,7 @@ MSVQAnim::MSVQAnim(char const * name, Surface * surface, MS_ANIM_LIST * vector, 
 		}
 		char pcx_name[64];
 		strcpy(pcx_name, name);
-		char *tok = strtok(pcx_name, ".");
-		if (tok != NULL) {
-			strcat(tok, ".PCX");
+		if (Picture_Name(pcx_name)) {
 			CCFileClass file(pcx_name);
 			if (file.Is_Available()) {
 				Background = Read_PCX_File(file);
@@ -1306,9 +1321,7 @@ MSPCXAnim::MSPCXAnim(const char * name, MS_ANIM_LIST * vector, bool transient) :
 
 	if (name != NULL) {
 		strcpy(buffer, name);
-		char * token = strtok(buffer, ".");
-		if (token != NULL) {
-			strcat(token, ".PCX");
+		if (Picture_Name(buffer)) {
 			CCFileClass file(buffer);
 			if (file.Is_Available()) {
 				Image = Read_PCX_File(file);
@@ -1346,9 +1359,7 @@ MSPCXAnim::MSPCXAnim(const char * name, MS_ANIM_LIST * vector, const Point2D & p
 
 	if (name != NULL) {
 		strcpy(buffer, name);
-		char * token = strtok(buffer, ".");
-		if (token != NULL) {
-			strcat(token, ".PCX");
+		if (Picture_Name(buffer)) {
 			CCFileClass file(buffer);
 			if (file.Is_Available()) {
 				Image = Read_PCX_File(file);

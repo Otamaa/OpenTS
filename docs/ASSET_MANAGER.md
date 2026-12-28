@@ -46,23 +46,24 @@ encrypted ones do not.
 
 ## PNG art
 
-PNG files in a pak, or loose in `assets/shapes` and `assets/images`, also stand in for
-the engine's own formats. They are converted when first used.
+PNG art is used where its `.PNG` name is asked for. It never replaces an SHP or PCX name.
+Put the files in a pak, or loose in `assets/shapes` and `assets/images`.
 
-| PNG files                               | Offered as      |
-|-----------------------------------------|-----------------|
-| `title.png`                             | `TITLE.PCX`     |
-| `e1_0000.png`, `e1_0001.png`, ...       | `E1.SHP`        |
-| `gapowr.tem_0000.png`, ...              | `GAPOWR.TEM`    |
+| You ask for               | You provide                                                  |
+|---------------------------|--------------------------------------------------------------|
+| `Cameo=MYICON.PNG`        | `myicon.png`, or `myicon_0000.png`, `myicon_0001.png`, ...   |
+| `Image=MYUNIT.PNG`        | `myunit_0000.png`, ... and a `[MYUNIT.PNG]` art section      |
+| A PCX name in an INI      | the `.png` itself                                            |
 
-- SHP frames must be indexed PNGs of one size, numbered from `0000` without a gap.
-  The palette indices are used as they are and index 0 is transparent. The colors on
-  screen come from the game palette, not from the PNG. House color indices work.
-- Shadow frames are ordinary frames, placed where the original SHP has them.
-- An indexed `title.png` makes an 8 bit PCX. RGB or RGBA makes a 24 bit PCX, without alpha.
-- In one pak the PNG beats a native file of the same name. Across paks the newest wins.
-- Loose PNG art beats paks, and a loose native file beats loose PNG art.
-- Only SHP and PCX are produced. Isometric tiles and voxels have other layouts.
+- Sprites and cameos must be indexed PNGs. The indices are used as they are, index 0 is
+  transparent, and colors come from the game palette. House color indices work.
+- Frames share one size, count up from `0000`, and replace a single PNG of the same name.
+  Shadow frames are ordinary frames.
+- Pictures may be indexed (8 bit) or RGB/RGBA (24 bit, alpha dropped).
+- Names are limited by the 24 byte INI string, extension included.
+- `NewTheater=yes` still changes the second letter of the name, so provide that file.
+- Art whose name is fixed in code, such as `SELECT.SHP`, cannot use PNG.
+- If nothing provides a name, or it cannot be built, the log says so and the art is missing.
 
 ## Markers
 

@@ -19,9 +19,9 @@
 //----------------------------------------------------------------------------
 // .otspak archives: ordinary zip files whose entries override MIX contents.
 //
-// name.png is also offered as name.PCX, and name_0000.png, name_0001.png and so
-// on as name.SHP. A base that has its own extension, such as name.tem_0000.png,
-// is offered under that. Within one archive the PNG beats the native file.
+// PNG art never stands in for another name. It is used where its own .PNG name is
+// asked for: MYICON.PNG gives shape data built from myicon.png, or from frames
+// myicon_0000.png, myicon_0001.png and on. A PCX loader reads a .PNG directly.
 //
 // As in a MIX, a file is known by its name alone, whatever folder holds it in
 // the zip, and case does not matter. A loose file on disk still wins.
@@ -29,24 +29,14 @@
 // An entry is unpacked on first use and kept until the program ends, because the
 // engine holds on to the pointers it is given.
 //----------------------------------------------------------------------------
-// How an entry's bytes are made.
-enum PakKindType {
-	PAK_FILE,			// As stored.
-	PAK_PCX,			// Built from one PNG.
-	PAK_SHP				// Built from numbered PNG frames.
-};
-
-
 // One file of one mounted archive, whether or not it wins the search.
 struct PakFileStruct
 {
 	std::string Key;		// Upper case name the game asks for.
-	std::string Path;		// Where it, or its first PNG, sits inside the archive.
+	std::string Path;		// Where it sits inside the zip.
 	unsigned int Index = 0;
-	int Size = 0;			// Zero until a converted file is built.
-	PakKindType Kind = PAK_FILE;
-	std::vector<unsigned int> Parts;		// The PNG entries of a converted file.
-	bool Replaced = false;		// A PNG in the same archive takes its place.
+	int Size = 0;
+	std::vector<unsigned int> Parts;		// Set for a run of numbered PNG frames.
 };
 
 
@@ -55,6 +45,7 @@ struct PakInfoStruct
 	std::string Path;
 	std::string Name;		// File name of the archive.
 	std::string Version;	// From otspak.json, empty without a usable one.
+	bool Loose = false;		// PNG files on disk, not an archive.
 	std::vector<PakFileStruct> Files;		// Sorted by Key.
 };
 
@@ -67,12 +58,19 @@ struct PakStore
 	// Mounts every .otspak in the folder. A name that sorts later wins.
 	static int Mount_Folder(std::string const & folder);
 
-	// Mounts the PNG art lying loose in these folders, converted as in a pak. It
-	// beats every archive mounted before it. Returns the number of files made.
-	static int Mount_Loose(std::vector<std::string> const & folders);
-
 	// The newest mount wins. Returns false if the file is not a readable zip.
 	static bool Mount(std::string const & path);
+
+	// Mounts the PNG art lying loose in these folders. It beats every archive
+	// mounted before it. Returns the number of names it offers.
+	static int Mount_Loose(std::vector<std::string> const & folders);
+
+	// The .PNG name inside an art request, or empty. The engine appends its own
+	// extension to art names, so MYICON.PNG.SHP asks for MYICON.PNG.
+	static std::string Png_Name(char const * name);
+
+	// Shape data built from the PNG art of this name, kept until the program ends.
+	static bool Find_Shape(char const * name, void const ** data, int * size);
 
 	static bool Contains(char const * name);
 
