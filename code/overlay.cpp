@@ -189,16 +189,7 @@ bool OverlayClass::Mark(MarkType mark)
 			}
 
 			if (type == OVERLAY_VEINHOLE) {
-				if (VeinholeMonsterClass::Can_Monster_Go_Here(cellptr->CellID)) {
-					for (int face = 0; face < FACING_COUNT; face++) {
-						CellClass *adj = &cellptr->Adjacent_Cell(FacingType(face));
-						adj->Overlay = OVERLAY_VEINHOLE_DUMMY;
-						adj->OverlayData = 0;
-					}
-					cellptr->Overlay = OVERLAY_VEINHOLE;
-					cellptr->OverlayData = 0;
-					new VeinholeMonsterClass(cellptr->CellID);
-				}
+				VeinholeMonsterClass::Spawn(cellptr->CellID, NULL);
 			} else if (type == OVERLAY_VEINS && ScenarioInit == 0) {
 				cellptr->Place_Veins();
 			} else if (Class->Land == LAND_RAILROAD) {

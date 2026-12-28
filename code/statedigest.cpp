@@ -73,6 +73,7 @@
 #include "warhead.h"
 #include "weapon.h"
 #include "wavetype.h"
+#include "veintype.h"
 
 #include <vector>
 

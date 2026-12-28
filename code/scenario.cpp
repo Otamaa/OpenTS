@@ -2088,6 +2088,8 @@ ScenarioState Read_Scenario_INI(CCINIClass const & ini, bool is_mapgen)
 	*/
 	OverlayClass::Post_Read_Vein_Fixups();
 
+	VeinholeMonsterClass::Read_INI(ini);
+
 	/*
 	**	Read in and place the 3D terrain objects.
 	*/
@@ -2359,6 +2361,7 @@ void Write_Scenario_INI(char const * fname, bool mplayer)
 	AircraftClass::Write_INI(ini);
 	BuildingClass::Write_All(ini);
 	OverlayClass::Write_INI(ini);
+	VeinholeMonsterClass::Write_INI(ini);
 	SmudgeClass::Write_INI(ini);
 	TubeClass::Write_INI(ini);
 

@@ -90,6 +90,8 @@
 #include "tactical.h"
 #include "techno.h"
 #include "tiberium.h"
+#include "vein.h"
+#include "veintype.h"
 #include "tracker.h"
 
 #include "bench.hh"
@@ -1413,12 +1415,14 @@ void AnimClass::Vein_Attack_AI(void)
 	}
 
 	if ((unsigned)Frame % 2 == 0) {
+		VeinholeMonsterClass const * owner = VeinholeMonsterClass::Get_Vein_Owner_At(cellptr->CellID);
 		while (optr != NULL) {
 			ObjectClass * next = optr->Next;
-			int damage = Rule->VeinDamage;
+			int damage = owner != NULL ? owner->Type_Of().Damage() : Rule->VeinDamage;
+			WarheadTypeClass const * warhead = owner != NULL ? owner->Type_Of().Attack_Warhead() : Rule->VeinholeWarhead;
 			TechnoClass * tech = Dynamic_Cast<TechnoClass *>(optr);
 			if (tech != NULL && !tech->TClass->IsImmuneToVeins && !tech->Has_Ability(ABILITY_VEIN_PROOF) && tech->Strength > 0 && tech->IsActive && tech->HeightAGL <= 5) {
-				tech->Take_Damage(damage, 0, Rule->VeinholeWarhead);
+				tech->Take_Damage(damage, 0, warhead);
 			}
 			optr = next;
 		}

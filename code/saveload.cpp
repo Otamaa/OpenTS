@@ -133,6 +133,7 @@
 #include "terrtype.h"
 #include "tevent.h"
 #include "tiberium.h"
+#include "veintype.h"
 #include "trigger.h"
 #include "trigtype.h"
 #include "tube.h"
@@ -169,7 +170,7 @@
 // Separates development builds of one version whose saves or simulation differ. Raise it by one
 // for a change to the save layout or to what the simulation computes, and reset it to 0 in the
 // commit that changes the project version number, so that stamps of different versions differ.
-static constexpr unsigned int GameVersionSerial = 80;
+static constexpr unsigned int GameVersionSerial = 120;
 static_assert(GameVersionSerial <= 0xFF, "the serial takes the byte the packed version leaves free");
 
 unsigned int ExpectedGameVersion = (GameVersionSerial << 24) | LoadOptionsClass::GAMEVER_OPENTS;
@@ -683,6 +684,11 @@ static bool Put_All(SaveStreamClass & stream, int save_net)
 		DebugString("\t***** FAILED!\n");
 		return(false);
 	}
+	DebugString("Saving VeinholeTypes\n");
+	if (!Save_Vector(stream, VeinholeTypes)) {
+		DebugString("\t***** FAILED!\n");
+		return(false);
+	}
 	DebugString("Saving Empulses\n");
 	if (!Save_Vector(stream, EMPulseClass::EMPulses)) {
 		DebugString("\t***** FAILED!\n");
@@ -979,6 +985,9 @@ static bool Get_All(SaveStreamClass & stream, bool save_net)
 		return(false);
 	}
 	if (!Load_Vector<TiberiumClass>(stream)) {	/// Tiberiums
+		return(false);
+	}
+	if (!Load_Vector<VeinholeTypeClass>(stream)) {	/// VeinholeTypes
 		return(false);
 	}
 	if (!Load_Vector<EMPulseClass>(stream)) {	/// EMPulseClass::EMPulses

@@ -291,7 +291,9 @@ af80fdbabc1d6a30 code/vector.h Serialize(S&stream,std::source_location const&whe
 40f0c37c85a5828a code/vector3.h Serialize(S&stream)
 8147cd60c5070d8d code/vein.cpp VeinholeMonsterClass::Load_All(SaveStreamClass&stream)
 cacc28c6299e230e code/vein.cpp VeinholeMonsterClass::Save_All(SaveStreamClass&stream)
-118fdbd2e2cdb2c4 code/vein.cpp VeinholeMonsterClass::Serialize(SaveStreamClass&stream)
+0532272af039b9f6 code/vein.cpp VeinholeMonsterClass::Serialize(SaveStreamClass&stream)
+2199b21c183427a6 code/veintype.cpp VeinholeTypeClass::Compute_CRC(CRCEngine&crc)
+2d7e464cfdfbf9cc code/veintype.cpp VeinholeTypeClass::Serialize(SaveStreamClass&stream)
 23861c4ba55352e0 code/velocity.h Serialize(S&stream)
 b8cc89ebab5d3248 code/velocity.h Serialize(S&stream) #2
 d34c78618476a621 code/veteran.h Serialize(S&stream)

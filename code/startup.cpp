@@ -139,6 +139,7 @@
 #include "tevent.h"
 #include "theme.h"
 #include "tiberium.h"
+#include "veintype.h"
 #include "trigger.h"
 #include "trigtype.h"
 #include "trim.h"
@@ -248,6 +249,7 @@ static void RegisterClasses(void)
 	REGISTER_CLASS(ArmorTypeClass, ClassID_ArmorTypeClass);
 	REGISTER_CLASS(WaveTypeClass, ClassID_WaveTypeClass);
 	REGISTER_CLASS(TiberiumClass, ClassID_TiberiumClass);
+	REGISTER_CLASS(VeinholeTypeClass, ClassID_VeinholeTypeClass);
 	REGISTER_CLASS(TubeClass, ClassID_TubeClass);
 	REGISTER_CLASS(BuildingLightClass, ClassID_BuildingLightClass);
 	REGISTER_CLASS(WaypointPathClass, ClassID_WaypointPath);

@@ -62,6 +62,7 @@
 #include "terrtype.h"
 #include "tevent.h"
 #include "tiberium.h"
+#include "veintype.h"
 #include "trigger.h"
 #include "trigtype.h"
 #include "tube.h"

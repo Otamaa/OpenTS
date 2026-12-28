@@ -19,8 +19,12 @@
 
 #include "theater.hh"
 
+class CCINIClass;
+
 template<class T>
 class DynamicVectorClass;
+
+class VeinholeTypeClass;
 
 class VeinholeMonsterClass : public ObjectClass
 {
@@ -33,7 +37,7 @@ class VeinholeMonsterClass : public ObjectClass
 		**	Constructors, Destructors, and overloaded operators.
 		*/
 		VeinholeMonsterClass(void);
-		VeinholeMonsterClass(Cell const & cell);
+		VeinholeMonsterClass(Cell const & cell, VeinholeTypeClass const * type = NULL);
 		~VeinholeMonsterClass(void) override;
 
 		virtual ClassID Class_ID(void) const override;
@@ -44,6 +48,22 @@ class VeinholeMonsterClass : public ObjectClass
 
 		static VeinholeMonsterClass * Get_Monster_At(Cell const & cell);
 		static VeinholeMonsterClass * Get_Vein_Owner_At(Cell const & cell);
+
+		// Places a veinhole and its head overlay; NULL if the ground cannot take one.
+		static VeinholeMonsterClass * Spawn(Cell const & cell, VeinholeTypeClass const * type);
+
+		// Reads and writes the map's [Veinholes] section, which names a type for a cell.
+		static void Read_INI(CCINIClass const & ini);
+		static void Write_INI(CCINIClass & ini);
+
+		VeinholeTypeClass const & Type_Of(void) const;
+		void Set_Type(VeinholeTypeClass const * type);
+
+		// Lays the starting ring of veins around a newly placed veinhole.
+		void Seed_Veins(void);
+
+		// False if the cell or a cardinal neighbor belongs to a veinhole of another type.
+		bool Can_Claim(Cell const & cell) const;
 
 		static void Update_All(void);
 		virtual void AI(void) override;
@@ -159,6 +179,9 @@ class VeinholeMonsterClass : public ObjectClass
 		 */
 		int VeinCount;
 
+		// Which kind of veinhole this is; NULL stands for the default type.
+		VeinholeTypeClass const * Type;
+
 		/*
 		 * This is the list of every veinhole monster in the game. The monsters are given
 		 * their logic and drawn as a group off this list rather than through the usual
@@ -177,6 +200,12 @@ class VeinholeMonsterClass : public ObjectClass
 		};
 
 	private:
+		// Gives connected veins to living veinholes of this type; true if any moved.
+		bool Hand_Over_Veins(void);
+
+		bool Is_Foreign(int index) const;
+		bool Is_Claimed_By_Other(int index) const;
+
 		/*
 		 * This is the artwork every veinhole monster is drawn with, refetched whenever the
 		 * theater changes so that the monster suits the terrain around it.

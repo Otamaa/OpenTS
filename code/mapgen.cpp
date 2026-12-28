@@ -60,6 +60,7 @@
 #include "unittype.h"
 #include "vector.h"
 #include "vein.h"
+#include "veintype.h"
 #include "wdtnet.h"
 #include "worlddom.h"
 
@@ -10106,6 +10107,18 @@ void MapGeneratorClass::Generate_Veinholes(void)
 	int placed = 0;
 	int count = SeedData.VeinholeMonsters;
 
+	// Generated veinholes take turns through the types that allow random maps.
+	VeinholeTypeClass::Default();
+	std::vector<VeinholeTypeClass const *> types;
+	for (int i = 0; i < VeinholeTypes.Count(); i++) {
+		if (VeinholeTypes[i]->IsRandomMapAllowed) {
+			types.push_back(VeinholeTypes[i]);
+		}
+	}
+	if (types.empty()) {
+		return;
+	}
+
 	int save_init = ScenarioInit;
 	ScenarioInit = 0;
 
@@ -10143,16 +10156,8 @@ void MapGeneratorClass::Generate_Veinholes(void)
 							cellptr->Overlay = OVERLAY_VEINHOLE;
 							cellptr->OverlayData = 0;
 
-							new VeinholeMonsterClass(cellptr->CellID);
-							for (int y = -2; y <= 2; y++) {
-								for (int x = -2; x <= 2; x++) {
-									CellClass * vein_cell = &Map[cell + Cell(x, y)];
-									if (abs(y) == 2 || abs(x) == 2) {
-										vein_cell->Place_Veins();
-									}
-									vein_cell->Recalc_Attributes();
-								}
-							}
+							VeinholeMonsterClass * monster = new VeinholeMonsterClass(cellptr->CellID, types[placed % types.size()]);
+							monster->Seed_Veins();
 
 							placed++;
 						}

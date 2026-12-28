@@ -96,6 +96,7 @@
 #include "teamtype.h"
 #include "terrtype.h"
 #include "tiberium.h"
+#include "veintype.h"
 #include "trim.h"
 #include "unittype.h"
 #include "vanimtype.h"
@@ -775,7 +776,11 @@ void RulesClass::Initialize(CCINIClass const & ini)
 	while (HouseTypes.Count()) {
 		delete HouseTypes[0];
 	}
-
+	
+	while (VeinholeTypes.Count()){
+		delete VeinholeTypes[0];
+	}
+	
 	WebbedInfantry = NULL;
 	PrerequisiteGDIFactory.Clear();
 	PrerequisiteNodFactory.Clear();
@@ -867,6 +872,7 @@ bool RulesClass::Addition(CCINIClass const & ini)
 	Do_ParticleTypes(ini);
 	Do_ParticleSystemTypes(ini);
 	Do_Tiberiums(ini);
+	Do_VeinholeTypes(ini);
 
 	Jumpjet_Controls(ini);
 	MPlayer(ini);
@@ -1951,6 +1957,20 @@ bool RulesClass::Do_Tiberiums(CCINIClass const & ini)
 	for (int i = 0; i < count; i++) {
 		if (ini.Get_String(TIBERIUMS, ini.Get_Entry(TIBERIUMS, i), "", buffer, sizeof(buffer))) {
 			TiberiumClass::Find_Or_Make(buffer);
+		}
+	}
+	return(count > 0);
+}
+
+
+bool RulesClass::Do_VeinholeTypes(CCINIClass const & ini)
+{
+	static char const * const SECTION = "VeinholeTypes";
+	char buffer[32];
+	int count = ini.Entry_Count(SECTION);
+	for (int i = 0; i < count; i++) {
+		if (ini.Get_String(SECTION, ini.Get_Entry(SECTION, i), "", buffer, sizeof(buffer))) {
+			VeinholeTypeClass::Find_Or_Make(buffer);
 		}
 	}
 	return(count > 0);
@@ -3801,6 +3821,10 @@ bool RulesClass::Objects(CCINIClass const & ini)
 
 	for (int tibindex = 0; tibindex < Tiberiums.Count(); tibindex++) {
 		Tiberiums[tibindex]->Read_INI(ini);
+	}
+
+	for (int veinindex = 0; veinindex < VeinholeTypes.Count(); veinindex++) {
+		VeinholeTypes[veinindex]->Read_INI(ini);
 	}
 
 	ArmorTypeClass::ArmorLookup.clear();

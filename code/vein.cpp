@@ -19,8 +19,10 @@
 #include "_tactica.h"
 #include "_theater.h"
 #include "astar.h"
+#include "ccini.h"
 #include "ccrand.h"
 #include "cell.h"
+#include "dbgprint.h"
 #include "detmath.h"
 #include "draw.h"
 #include "globals.h"
@@ -46,11 +48,16 @@
 #include "terrtype.h"
 #include "tracker.h"
 #include "vector.h"
+#include "veinspread.h"
+#include "veintype.h"
 
 #include "ramp.hh"
 
 #include <cstdio>
+#include <cstdlib>
 #include <optional>
+#include <string>
+#include <vector>
 
 DynamicVectorClass<VeinholeMonsterClass *> VeinholeMonsterClass::VeinholeMonsters;
 
@@ -76,7 +83,8 @@ VeinholeMonsterClass::VeinholeMonsterClass(void) :
 	ShapeFrame(0),
 	IsDead(false),
 	IsToPuffGas(false),
-	VeinCount(0)
+	VeinCount(0),
+	Type(NULL)
 {
 	VeinholeMonsters.Add(this);
 	GrowthQueue.Clear();
@@ -84,7 +92,7 @@ VeinholeMonsterClass::VeinholeMonsterClass(void) :
 	if (GlobalGrowthState == NULL) {
 		GlobalGrowthState = new bool [Map_Cell_Count()];
 	}
-	GrowthState = new bool [Map_Cell_Count()];
+	GrowthState = new bool [Map_Cell_Count()]();
 }
 
 
@@ -95,10 +103,10 @@ VeinholeMonsterClass::VeinholeMonsterClass(void) :
 /// cannot be accommodated at the location is left in limbo and never joins the game.
 /// </summary>
 /// <param name="cell">The cell to place the center of the monster at.</param>
-VeinholeMonsterClass::VeinholeMonsterClass(Cell const & cell) :
+VeinholeMonsterClass::VeinholeMonsterClass(Cell const & cell, VeinholeTypeClass const * type) :
 	BASECLASS(),
 	GrowthCount(0),
-	GrowthTimer(Rule->VeinholeGrowthRate),
+	GrowthTimer(0),
 	GrowthState(NULL),
 	CurrentState(IDLE),
 	DesiredState(IDLE),
@@ -108,9 +116,11 @@ VeinholeMonsterClass::VeinholeMonsterClass(Cell const & cell) :
 	ShapeFrame(0),
 	IsDead(NULL),
 	IsToPuffGas(NULL),
-	VeinCount(0)
+	VeinCount(0),
+	Type(type != NULL ? type : VeinholeTypeClass::Default())
 {
 	Create_ID();
+	GrowthTimer = Type->Growth_Rate();
 
 	if (Can_Monster_Go_Here(cell)) {
 		VeinholeMonsters.Add(this);
@@ -142,18 +152,18 @@ VeinholeMonsterClass::VeinholeMonsterClass(Cell const & cell) :
 		Control.Set_Stage(-1);
 
 		GrowthQueue.Clear();
-		GrowthQueue.Reserve(Rule->MaxVeinholeGrowth);
+		GrowthQueue.Reserve(Type->Max_Growth());
 
 		if (GlobalGrowthState == NULL) {
 			GlobalGrowthState = new bool[Map_Cell_Count()];
 		}
-		GrowthState = new bool[Map_Cell_Count()];
+		GrowthState = new bool[Map_Cell_Count()]();
 
 		Coord coord = cell.As_Coord();
 		coord.Z = Map.Get_Height_GL(coord);
 		Unlimbo(coord);
 
-		Strength = Rule->VeinholeTypeClass->MaxStrength;
+		Strength = Class_Of()->MaxStrength;
 
 		TargetTracker.Add_Index(Fetch_ID(), this);
 	}
@@ -173,6 +183,10 @@ VeinholeMonsterClass::~VeinholeMonsterClass(void)
 
 			int cellid = Map_Cell_Index(cell);
 			if (cellid >= 0 && cellid < Map_Cell_Count()) {
+				// A withered veinhole leaves alone the cells another one has taken.
+				if (IsDead && Is_Claimed_By_Other(cellid)) {
+					continue;
+				}
 				GlobalGrowthState[cellid] = false;
 				GrowthState[cellid] = false;
 			}
@@ -223,11 +237,249 @@ VeinholeMonsterClass * VeinholeMonsterClass::Get_Monster_At(Cell const & cell)
 VeinholeMonsterClass * VeinholeMonsterClass::Get_Vein_Owner_At(Cell const & cell)
 {
 	for (int i = VeinholeMonsters.Count() - 1; i >= 0; i--) {
-		if (VeinholeMonsters[i]->GrowthState[Map_Cell_Index(cell)]) {
+		if (VeinholeMonsters[i]->GrowthState != NULL && VeinholeMonsters[i]->GrowthState[Map_Cell_Index(cell)]) {
 			return(VeinholeMonsters[i]);
 		}
 	}
 	return(NULL);
+}
+
+
+VeinholeMonsterClass * VeinholeMonsterClass::Spawn(Cell const & cell, VeinholeTypeClass const * type)
+{
+	if (!Can_Monster_Go_Here(cell)) {
+		return(NULL);
+	}
+
+	CellClass & center = Map[cell];
+	for (int face = 0; face < FACING_COUNT; face++) {
+		CellClass & adjacent = center.Adjacent_Cell(FacingType(face));
+		adjacent.Overlay = OVERLAY_VEINHOLE_DUMMY;
+		adjacent.OverlayData = 0;
+	}
+	center.Overlay = OVERLAY_VEINHOLE;
+	center.OverlayData = 0;
+
+	return(new VeinholeMonsterClass(cell, type));
+}
+
+
+void VeinholeMonsterClass::Seed_Veins(void)
+{
+	for (int y = -2; y <= 2; y++) {
+		for (int x = -2; x <= 2; x++) {
+			CellClass & cell = Map[CellID + Cell(x, y)];
+			if ((abs(y) == 2 || abs(x) == 2) && Can_Claim(cell.CellID)) {
+				cell.Place_Veins();
+			}
+			cell.Recalc_Attributes();
+		}
+	}
+}
+
+
+/// <summary>
+/// Gives each veinhole listed in [Veinholes] its type, placing any that the map's overlay
+/// did not. Entries are cell number = type name, numbered as in [Terrain].
+/// </summary>
+void VeinholeMonsterClass::Read_INI(CCINIClass const & ini)
+{
+	static char const * const SECTION = "Veinholes";
+
+	int count = ini.Entry_Count(SECTION);
+	for (int index = 0; index < count; index++) {
+		char const * entry = ini.Get_Entry(SECTION, index);
+		std::string name = ini.Get_String(SECTION, entry);
+
+		VeinholeTypeClass const * type = VeinholeTypeClass::From_Name(name.c_str());
+		if (type == NULL) {
+			DebugString("[Veinholes] %s skipped: no veinhole type named %s.\n", entry, name.c_str());
+			continue;
+		}
+
+		int number = atoi(entry);
+		Cell cell(number % 1000, number / 1000);
+		if (!Map.In_Local_Radar(cell)) {
+			continue;
+		}
+
+		VeinholeMonsterClass * monster = Get_Monster_At(cell);
+		if (monster != NULL) {
+			monster->Set_Type(type);
+		} else {
+			// Nothing was prepared for this one by the map, so sink its pit and seed it here.
+			int const save_init = ScenarioInit;
+			ScenarioInit = 0;
+			monster = Spawn(cell, type);
+			if (monster != NULL) {
+				monster->Seed_Veins();
+			}
+			ScenarioInit = save_init;
+		}
+	}
+}
+
+
+void VeinholeMonsterClass::Write_INI(CCINIClass & ini)
+{
+	static char const * const SECTION = "Veinholes";
+
+	ini.Clear(SECTION);
+	for (int index = 0; index < VeinholeMonsters.Count(); index++) {
+		VeinholeMonsterClass const & monster = *VeinholeMonsters[index];
+		if (!monster.IsDead) {
+			char entry[16];
+			snprintf(entry, sizeof(entry), "%d", monster.CellID.X + 1000 * monster.CellID.Y);
+			ini.Put_String(SECTION, entry, monster.Type_Of().Name());
+		}
+	}
+}
+
+
+VeinholeTypeClass const & VeinholeMonsterClass::Type_Of(void) const
+{
+	return(Type != NULL ? *Type : *VeinholeTypeClass::Default());
+}
+
+
+void VeinholeMonsterClass::Set_Type(VeinholeTypeClass const * type)
+{
+	Type = type;
+	Strength = Class_Of()->MaxStrength;
+}
+
+
+bool VeinholeMonsterClass::Is_Foreign(int index) const
+{
+	for (int i = VeinholeMonsters.Count() - 1; i >= 0; i--) {
+		VeinholeMonsterClass const & other = *VeinholeMonsters[i];
+		if (other.GrowthState != NULL && other.GrowthState[index] && &other.Type_Of() != &Type_Of()) {
+			return(true);
+		}
+	}
+	return(false);
+}
+
+
+bool VeinholeMonsterClass::Is_Claimed_By_Other(int index) const
+{
+	for (int i = VeinholeMonsters.Count() - 1; i >= 0; i--) {
+		VeinholeMonsterClass const * other = VeinholeMonsters[i];
+		if (other != this && other->GrowthState != NULL && other->GrowthState[index]) {
+			return(true);
+		}
+	}
+	return(false);
+}
+
+
+bool VeinholeMonsterClass::Can_Claim(Cell const & cell) const
+{
+	auto is_free = [this](Cell const & at) {
+		int index = Map_Cell_Index(at);
+		return(index < 0 || index >= Map_Cell_Count() || !Is_Foreign(index));
+	};
+
+	if (!is_free(cell)) {
+		return(false);
+	}
+
+	for (FacingType facing = FACING_FIRST; facing < FACING_COUNT; facing = (FacingType)(facing + FACING_90)) {
+		if (!is_free(Adjacent_Cell(cell, facing))) {
+			return(false);
+		}
+	}
+	return(true);
+}
+
+
+bool VeinholeMonsterClass::Hand_Over_Veins(void)
+{
+	std::vector<VeinholeMonsterClass *> heirs;
+	for (int i = 0; i < VeinholeMonsters.Count(); i++) {
+		VeinholeMonsterClass * other = VeinholeMonsters[i];
+		if (other != this && !other->IsDead && other->Strength > 0 && other->GrowthState != NULL && &other->Type_Of() == &Type_Of()) {
+			heirs.push_back(other);
+		}
+	}
+	if (heirs.empty() || GrowthState == NULL) {
+		return(false);
+	}
+
+	int const cell_count = Map_Cell_Count();
+
+	// Only cells that carry veins can join one patch to another.
+	std::vector<CellClass *> veins(cell_count, nullptr);
+	std::vector<VeinSpreadClass::SeedType> seeds;
+
+	Map.Reset_Iterator();
+	for (CellClass * cellptr = Map.Iterate(); cellptr != NULL; cellptr = Map.Iterate()) {
+		int index = Map_Cell_Index(cellptr->CellID);
+		if (cellptr->Overlay != OVERLAY_VEINS || index < 0 || index >= cell_count) {
+			continue;
+		}
+		veins[index] = cellptr;
+		for (int heir = 0; heir < (int)heirs.size(); heir++) {
+			if (heirs[heir]->GrowthState[index]) {
+				seeds.push_back({index, heir});
+				break;
+			}
+		}
+	}
+
+	auto neighbors = [&](int index, auto visit) {
+		for (FacingType facing = FACING_FIRST; facing < FACING_COUNT; facing = (FacingType)(facing + FACING_90)) {
+			int next = Map_Cell_Index(Adjacent_Cell(veins[index]->CellID, facing));
+			if (next >= 0 && next < cell_count && veins[next] != nullptr) {
+				visit(next);
+			}
+		}
+	};
+
+	auto is_orphan = [&](int index) { return(GrowthState[index]); };
+
+	auto claim = [&](int index, int heir_index) {
+		VeinholeMonsterClass & heir = *heirs[heir_index];
+		CellClass const & cell = *veins[index];
+		bool const is_new = !heir.GrowthState[index];
+		bool const is_solid = cell.OverlayData >= OVERLAYDATA_FIRST_SOLID_VEIN;
+
+		GrowthState[index] = false;
+		heir.GrowthState[index] = true;
+		GlobalGrowthState[index] = true;
+
+		if (is_new && is_solid) {
+			heir.VeinCount++;
+		}
+
+		// Queue only the edge of the patch, so the heir can grow on from it.
+		bool is_edge = !is_solid;
+		for (FacingType facing = FACING_FIRST; facing < FACING_COUNT && !is_edge; facing = (FacingType)(facing + FACING_90)) {
+			int next = Map_Cell_Index(Adjacent_Cell(cell.CellID, facing));
+			is_edge = next >= 0 && next < cell_count && veins[next] == nullptr;
+		}
+		if (is_new && is_edge && heir.GrowthQueue.Count() < heir.Type_Of().Max_Growth()) {
+			float score = float(Frame / 50 + abs(Scen->RandomNumber() % 50) + 1);
+			heir.GrowthQueue.Insert(CellNode(cell.CellID, score));
+		}
+	};
+
+	if (VeinSpreadClass::Take_Over(std::move(seeds), neighbors, is_orphan, claim) == 0) {
+		return(false);
+	}
+
+	// Cells this veinhole had only queued are released for others to grow into.
+	for (int index = 0; index < cell_count; index++) {
+		if (GrowthState[index] && veins[index] == nullptr) {
+			GrowthState[index] = false;
+			GlobalGrowthState[index] = Is_Claimed_By_Other(index);
+		}
+	}
+
+	for (VeinholeMonsterClass * heir : heirs) {
+		heir->GrowthCount = heir->GrowthQueue.Count();
+	}
+	return(true);
 }
 
 
@@ -311,7 +563,11 @@ void VeinholeMonsterClass::AI(void)
 		if (Control.Fetch_Stage() >= 0 && _state_to_mouth_frame[CurrentState][Control.Fetch_Stage()] == 11) {
 			if (!IsToPuffGas) {
 				Coord coord = Coord(CellID, Map.Get_Height_GL(CellID) + 400);
-				ParticleClass * particle = GasSystem->Spawn_Particle(ParticleTypes[ParticleTypeClass::From_Name("GasCloudM1")], coord);
+				ParticleTypeClass * gas = Type_Of().GasParticle;
+				if (gas == NULL) {
+					gas = ParticleTypes[ParticleTypeClass::From_Name("GasCloudM1")];
+				}
+				ParticleClass * particle = GasSystem->Spawn_Particle(gas, coord);
 				particle->GasDrift.Z = 12;
 				double angle = Random_Double(0.0, 1.0) * DEG_TO_RAD(360);
 				particle->GasDrift.X = DetMath::cos(angle) * 8;
@@ -346,10 +602,12 @@ void VeinholeMonsterClass::AI(void)
 	if (GrowthTimer == 0) {
 		if (!IsDead) {
 			Grow();
-			GrowthTimer = Random_Pick(0, Rule->VeinholeGrowthRate / 2) + Rule->VeinholeGrowthRate;
+			int const rate = Type_Of().Growth_Rate();
+			GrowthTimer = Random_Pick(0, rate / 2) + rate;
 		} else {
 			Shrink();
-			GrowthTimer = Random_Pick(0, Rule->VeinholeShrinkRate / 2) + Rule->VeinholeShrinkRate;
+			int const rate = Type_Of().Shrink_Rate();
+			GrowthTimer = Random_Pick(0, rate / 2) + rate;
 		}
 	}
 
@@ -405,7 +663,11 @@ void VeinholeMonsterClass::Init(TheaterType theater)
 void VeinholeMonsterClass::Draw_It(void)
 {
 	if (!IsDead) {
-		ShapeSet const * shape = (ShapeSet const *)MonsterShape;
+		VeinholeTypeClass const & type = Type_Of();
+		ShapeSet const * shape = (ShapeSet const *)type.Image_Data(Scen->Theater);
+		if (shape == NULL) {
+			shape = (ShapeSet const *)MonsterShape;
+		}
 		int frame = ShapeFrame;
 
 		Coord coord = CellID.As_Coord();
@@ -418,7 +680,7 @@ void VeinholeMonsterClass::Draw_It(void)
 		int height = LEVEL_PIXEL_H_1 * Map[CellID].Height;
 		drawpoint.Y += -49 - height;
 		TacticalMap->Add_To_Selectables(this, Point2D(drawpoint.X, TacticalRect.Y + drawpoint.Y + 49));
-		ConvertClass * drawer = ColorSchemes[PlayerPtr->Scheme]->Converter;
+		ConvertClass * drawer = ColorSchemes[type.Color >= 0 ? type.Color : PlayerPtr->Scheme]->Converter;
 		Draw_Shape(*LogicalSurface, *drawer, shape, frame, drawpoint, TacticalRect, ShapeFlags_Type(SHAPE_CENTER|SHAPE_WIN_REL|SHAPE_ALPHA|SHAPE_ZGRAD), 0, -2 - LEVEL_PIXEL_H_1 - height, ZGRAD_GROUND, Map[coord].TileBrightness);
 	}
 }
@@ -521,57 +783,63 @@ void VeinholeMonsterClass::Grow(void)
 {
 	static const int _mod = 5;
 
-	if (GrowthCount <= Rule->MaxVeinholeGrowth - 40 && VeinCount <= Rule->MaxVeinholeGrowth - 100 && Scen->IsVeinGrowth) {
+	int const max_growth = Type_Of().Max_Growth();
+	if (GrowthCount > max_growth - 40 || VeinCount > max_growth - 100 || !Scen->IsVeinGrowth) {
+		return;
+	}
 
-		int index = 0;
-		int count = (abs(Scen->RandomNumber) % _mod) + 1;
+	auto spread_from = [&](Cell const & at) {
+		// Another type may have closed in since this cell was queued.
+		if (!Can_Claim(at)) {
+			return;
+		}
 
-		std::optional<CellNode> node = GrowthQueue.Extract_Min();
+		CellClass & cell = Map[at];
 
-		while (index < count && node) {
-			CellClass & cell = Map[node->Element];
-
-			if (cell.OverlayData < OVERLAYDATA_FIRST_SOLID_VEIN) {
-				cell.Place_Veins();
-				if (cell.OverlayData >= OVERLAYDATA_FIRST_SOLID_VEIN) {
-					VeinCount++;
-				}
-			}
-
-			if (cell.Overlay == OVERLAY_VEINS) {
-				int cindex = Map_Cell_Index(node->Element);
-				if (cindex >= 0 && cindex < Map_Cell_Count()) {
-					GrowthState[cindex] = true;
-				}
-			}
-
+		if (cell.OverlayData < OVERLAYDATA_FIRST_SOLID_VEIN) {
+			cell.Place_Veins();
 			if (cell.OverlayData >= OVERLAYDATA_FIRST_SOLID_VEIN) {
-				/// Not Facing_Add -- its mask would wrap the last facing and never end.
-				for (FacingType facing = FACING_FIRST; facing < FACING_COUNT; facing = (FacingType)(facing + FACING_90)) {
-					Cell adjacent = Adjacent_Cell(node->Element, facing);
-					if (Map.In_Local_Radar(adjacent)) {
-						CellClass & adj_cell = Map[adjacent];
-						if (abs(adj_cell.Height - cell.Height) < 2) {
-							int cindex = Map_Cell_Index(adjacent);
-							if (cindex >= 0 && cindex < Map_Cell_Count()) {
-								if (adj_cell.Can_Place_Veins() && !GlobalGrowthState[cindex] && GrowthCount < Rule->MaxVeinholeGrowth) {
-									float score = float(Frame / 50 + abs(Scen->RandomNumber() % 50) + 1);
-									GlobalGrowthState[cindex] = true;
-									GrowthQueue.Insert(CellNode(adjacent, score));
-									GrowthCount++;
-								}
-								GrowthState[cindex] = true;
+				VeinCount++;
+			}
+		}
+
+		if (cell.Overlay == OVERLAY_VEINS) {
+			int cindex = Map_Cell_Index(at);
+			if (cindex >= 0 && cindex < Map_Cell_Count()) {
+				GrowthState[cindex] = true;
+			}
+		}
+
+		if (cell.OverlayData >= OVERLAYDATA_FIRST_SOLID_VEIN) {
+			/// Not Facing_Add -- its mask would wrap the last facing and never end.
+			for (FacingType facing = FACING_FIRST; facing < FACING_COUNT; facing = (FacingType)(facing + FACING_90)) {
+				Cell adjacent = Adjacent_Cell(at, facing);
+				if (Map.In_Local_Radar(adjacent)) {
+					CellClass & adj_cell = Map[adjacent];
+					if (abs(adj_cell.Height - cell.Height) < 2) {
+						int cindex = Map_Cell_Index(adjacent);
+						if (cindex >= 0 && cindex < Map_Cell_Count() && !Is_Foreign(cindex)) {
+							if (adj_cell.Can_Place_Veins() && !GlobalGrowthState[cindex] && GrowthCount < max_growth && Can_Claim(adjacent)) {
+								float score = float(Frame / 50 + abs(Scen->RandomNumber() % 50) + 1);
+								GlobalGrowthState[cindex] = true;
+								GrowthQueue.Insert(CellNode(adjacent, score));
+								GrowthCount++;
 							}
+							GrowthState[cindex] = true;
 						}
 					}
 				}
 			}
-
-			index++;
-			if (index < count) {
-				node = GrowthQueue.Extract_Min();
-			}
 		}
+	};
+
+	int const count = (abs(Scen->RandomNumber) % _mod) + 1;
+	for (int index = 0; index < count; index++) {
+		std::optional<CellNode> node = GrowthQueue.Extract_Min();
+		if (!node) {
+			break;
+		}
+		spread_from(node->Element);
 	}
 }
 
@@ -583,6 +851,11 @@ void VeinholeMonsterClass::Grow(void)
 void VeinholeMonsterClass::Shrink(void)
 {
 	static const int _mod = 4;
+
+	// A living patch of the same type may have grown into contact since the death.
+	if (Hand_Over_Veins()) {
+		Build_Shrinking_Queue();
+	}
 
 	int index = 0;
 	int count = abs(Scen->RandomNumber) % _mod + 1;
@@ -614,7 +887,7 @@ void VeinholeMonsterClass::Init_Vein_Growth_System(bool clear)
 		Deinit_Vein_Growth_System();
 
 		for (i = VeinholeMonsters.Count() - 1; i >= 0; i--) {
-			VeinholeMonsters[i]->GrowthQueue.Reserve(Rule->MaxVeinholeGrowth);
+			VeinholeMonsters[i]->GrowthQueue.Reserve(VeinholeMonsters[i]->Type_Of().Max_Growth());
 			VeinholeMonsters[i]->GrowthState = new bool[cell_count];
 			memset(VeinholeMonsters[i]->GrowthState, 0, cell_count);
 			VeinholeMonsters[i]->GrowthQueue.Clear();
@@ -633,6 +906,29 @@ void VeinholeMonsterClass::Init_Vein_Growth_System(bool clear)
 	}
 
 	memset(GlobalGrowthState, 0, cell_count);
+
+	// Every live head claims its own veins before any patch is followed outward, so that
+	// one type's patch cannot run into another's head.
+	for (i = 0; i < VeinholeMonsters.Count(); i++) {
+		if (!VeinholeMonsters[i]->IsDead) {
+			memset(VeinholeMonsters[i]->GrowthState, 0, cell_count);
+		}
+	}
+	for (i = 0; i < VeinholeMonsters.Count(); i++) {
+		VeinholeMonsterClass & monster = *VeinholeMonsters[i];
+		if (monster.IsDead) {
+			continue;
+		}
+		for (int y = -2; y <= 2; y++) {
+			for (int x = -2; x <= 2; x++) {
+				Cell cell = monster.CellID + Cell(x, y);
+				int index = Map_Cell_Index(cell);
+				if (index >= 0 && index < cell_count && Map[cell].Overlay == OVERLAY_VEINS && monster.Can_Claim(cell)) {
+					monster.GrowthState[index] = true;
+				}
+			}
+		}
+	}
 
 	for (i = VeinholeMonsters.Count() - 1; i >= 0; i--) {
 		if (VeinholeMonsters[i]->IsDead) {
@@ -677,18 +973,16 @@ void VeinholeMonsterClass::Build_Growth_Queue(void)
 	DynamicVectorClass<Cell> cells;
 	cells.Set_Growth_Step(5000);
 
+	int const max_growth = Type_Of().Max_Growth();
+
 	GrowthCount = 0;
 	VeinCount = 0;
 	GrowthQueue.Clear();
 
-	for (int i = Map_Cell_Count() - 1; i >= 0; i--) {
-		GrowthState[i] = false;
-	}
-
 	for (int y = -2; y <= 2; y++) {
 		for (int x = -2; x <= 2; x++) {
 			CellClass * cellptr = &Map[CellID + Cell(x, y)];
-			if (cellptr->Overlay == OVERLAY_VEINS) {
+			if (cellptr->Overlay == OVERLAY_VEINS && Can_Claim(cellptr->CellID)) {
 				int index = Map_Cell_Index(cellptr->CellID);
 				cells.Add(CellID + Cell(x, y));
 				if (index >= 0 && index < Map_Cell_Count()) {
@@ -699,7 +993,7 @@ void VeinholeMonsterClass::Build_Growth_Queue(void)
 						VeinCount++;
 					}
 					if (cellptr->OverlayData < OVERLAYDATA_FIRST_SOLID_VEIN || cellptr->OverlayData > OVERLAYDATA_FIRST_SOLID_VEIN + 3) {
-						if (GrowthCount < Rule->MaxVeinholeGrowth) {
+						if (GrowthCount < max_growth) {
 							GrowthQueue.Insert(CellNode(cellptr->CellID, 0.0f));
 							GrowthCount++;
 						}
@@ -717,11 +1011,11 @@ void VeinholeMonsterClass::Build_Growth_Queue(void)
 		for (int facing = FACING_FIRST; facing < FACING_COUNT; facing++) {
 			CellClass * adjacent = &cellptr->Adjacent_Cell((FacingType)facing);
 			int index = Map_Cell_Index(adjacent->CellID);
-			if (adjacent->Overlay == OVERLAY_VEINS && !adjacent->IsToGrowVeins) {
+			if (adjacent->Overlay == OVERLAY_VEINS && !adjacent->IsToGrowVeins && Can_Claim(adjacent->CellID)) {
 				if ((adjacent->OverlayData >= OVERLAYDATA_FIRST_SOLID_VEIN && adjacent->OverlayData < (OVERLAYDATA_FIRST_SOLID_VEIN + 5)) || !adjacent->Can_Place_Veins()) {
 					cells.Add(adjacent->CellID);
 				} else {
-					if (GrowthCount < Rule->MaxVeinholeGrowth) {
+					if (GrowthCount < max_growth) {
 						GrowthQueue.Insert(CellNode(adjacent->CellID, 0.0f));
 						GrowthCount++;
 						if (adjacent->OverlayData >= OVERLAYDATA_FIRST_SOLID_VEIN) {
@@ -752,6 +1046,8 @@ void VeinholeMonsterClass::Build_Growth_Queue(void)
 /// </summary>
 void VeinholeMonsterClass::Build_Shrinking_Queue(void)
 {
+	int const max_growth = Type_Of().Max_Growth();
+
 	GrowthCount = 0;
 	GrowthQueue.Clear();
 	VeinCount = 0;
@@ -762,7 +1058,7 @@ void VeinholeMonsterClass::Build_Shrinking_Queue(void)
 		if (iter->Overlay == OVERLAY_VEINS && iter->OverlayData >= OVERLAYDATA_FIRST_SOLID_VEIN) {
 			int index = Map_Cell_Index(iter->CellID);
 			if (index >= 0 && index < Map_Cell_Count() && GrowthState[index]) {
-				if (GrowthCount < Rule->MaxVeinholeGrowth) {
+				if (GrowthCount < max_growth) {
 					float score = 1000 - Point2D(iter->CellID.X, iter->CellID.Y).Distance_To(Point2D(CellID.X, CellID.Y));
 					GrowthQueue.Insert(CellNode(iter->CellID, score));
 					GrowthCount++;
@@ -830,11 +1126,26 @@ void VeinholeMonsterClass::Destroy_Monster(void)
 	for (int y = -2; y <= 2; y++) {
 		for (int x = -2; x <= 2; x++) {
 			CellClass & cptr2 = Map[Cell(x, y) + CellID];
-			cptr2.Place_Veins();
+			if (Can_Claim(cptr2.CellID)) {
+				cptr2.Place_Veins();
+			}
 			cptr2.Recalc_Attributes();
 		}
 	}
 
+	// The veins left in the crater count as this veinhole's, to be handed over or withered.
+	for (int y = -2; y <= 2; y++) {
+		for (int x = -2; x <= 2; x++) {
+			Cell cell = CellID + Cell(x, y);
+			int index = Map_Cell_Index(cell);
+			if (index >= 0 && index < Map_Cell_Count() && Map[cell].Overlay == OVERLAY_VEINS && !Is_Claimed_By_Other(index)) {
+				GrowthState[index] = true;
+				GlobalGrowthState[index] = true;
+			}
+		}
+	}
+
+	Hand_Over_Veins();
 	Build_Shrinking_Queue();
 	Map.Update_Cell_Zone(CellID);
 	Map.Update_Cell_Subzones(CellID);
@@ -937,6 +1248,7 @@ void VeinholeMonsterClass::Serialize(SaveStreamClass & stream)
 	stream.Serialize(IsDead);
 	stream.Serialize(IsToPuffGas);
 	stream.Serialize(VeinCount);
+	stream.Serialize(Type);
 }
 
 
@@ -989,7 +1301,8 @@ bool VeinholeMonsterClass::Save_All(SaveStreamClass & stream)
 /// <returns>Returns with a pointer to the veinhole type as specified by the rules.</returns>
 ObjectTypeClass const * VeinholeMonsterClass::Class_Of(void) const
 {
-	return(Rule->VeinholeTypeClass);
+	// Type is not filled in until a load has finished, and must not be created then.
+	return(Type != NULL ? Type->Terrain_Type() : Rule->VeinholeTypeClass);
 }
 
 
@@ -1037,7 +1350,7 @@ void VeinholeMonsterClass::Reduce_Veins_At(CellClass * cellptr)
 				GrowthState[cindex] = false;
 				GlobalGrowthState[cindex] = false;
 			} else if (!IsDead) {
-				if (GrowthCount < Rule->MaxVeinholeGrowth) {
+				if (GrowthCount < Type_Of().Max_Growth()) {
 					float score = float(Frame / 50 + abs(Scen->RandomNumber() % 50) + 1);
 					GrowthQueue.Insert(CellNode(cell, score));
 					GrowthCount++;

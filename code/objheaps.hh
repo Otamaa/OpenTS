@@ -23,7 +23,7 @@
 	X(ParticleSystems) X(ParticleSystemTypes) X(BulletTypes) X(Bullets) \
 	X(SmudgeTypes) X(OverlayTypes) X(LightSources) X(BuildingLights) X(Tubes) X(Sides) \
 	X(Tiberiums) X(EMPulseClass::EMPulses) X(SuperWeaponTypes) X(SuperWeapons) \
-	X(TerrainTypes) X(Terrains)
+	X(TerrainTypes) X(Terrains) X(VeinholeTypes)
 
 #define OBJECT_HEAP_LIST_INSTANCES(X) \
 	X(Houses) X(Units) X(Infantry) X(Buildings) X(Aircraft) X(Anims) X(Teams) X(Scripts) \
@@ -36,4 +36,4 @@
 	X(AITriggerTypes) X(AnimTypes) X(TaskForces) X(TeamTypes) X(ScriptTypes) X(TagTypes) \
 	X(TriggerTypes) X(VoxelAnimTypes) X(ArmorTypes) X(WaveTypes) X(Warheads) X(Weapons) X(ParticleTypes) \
 	X(ParticleSystemTypes) X(BulletTypes) X(SmudgeTypes) X(OverlayTypes) X(Sides) \
-	X(Tiberiums) X(SuperWeaponTypes) X(TerrainTypes)
+	X(Tiberiums) X(SuperWeaponTypes) X(TerrainTypes) X(VeinholeTypes)

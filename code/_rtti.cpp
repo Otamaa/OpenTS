@@ -90,6 +90,7 @@ struct {
 	{ "IonBlast",			RTTI_IONBLAST},
 	{ "SWStateMachine", RTTI_SWSTATEMACHINE},
 	{ "WaveType",			RTTI_WAVETYPE },
+	{ "VeinholeType",		RTTI_VEINHOLETYPE },
 
 };
 
