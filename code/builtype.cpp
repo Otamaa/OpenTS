@@ -108,7 +108,7 @@ static void Free_Uncached_Shape(void const *& data)
 	data = NULL;
 }
 
-Cell const BuildingTypeClass::OccupyLists[BSIZE_COUNT][24] = {
+Cell const BuildingTypeClass::OccupyLists[BSIZE_COUNT][32] = {
 	/* BSIZE_11,	*/ { Cell(0,0),REFRESH_EOL },
 	/* BSIZE_21,	*/ { Cell(0,0),Cell(1,0),REFRESH_EOL },
 	/* BSIZE_12,	*/ { Cell(0,0),Cell(0,1),REFRESH_EOL },
@@ -130,7 +130,12 @@ Cell const BuildingTypeClass::OccupyLists[BSIZE_COUNT][24] = {
 	/* BSIZE_44,	*/ { Cell(0,0),Cell(1,0),Cell(2,0),Cell(3,0),Cell(0,1),Cell(1,1),Cell(2,1),Cell(3,1),Cell(0,2),Cell(1,2),Cell(2,2),Cell(3,2),Cell(0,3),Cell(1,3),Cell(2,3),Cell(3,3),REFRESH_EOL },
 	/* BSIZE_34,	*/ { Cell(0,0),Cell(1,0),Cell(2,0),Cell(0,1),Cell(1,1),Cell(2,1),Cell(0,2),Cell(1,2),Cell(2,2),Cell(0,3),Cell(1,3),Cell(2,3),REFRESH_EOL },
 	/* BSIZE_64,	*/ { Cell(0,0),Cell(1,0),Cell(2,0),Cell(3,0),Cell(4,0),Cell(5,0),Cell(0,1),Cell(1,1),Cell(2,1),Cell(3,1),Cell(4,1),Cell(5,1),Cell(0,2),Cell(1,2),Cell(2,2),Cell(3,2),Cell(4,2),Cell(5,2),Cell(1,3),Cell(2,3),Cell(3,3),REFRESH_EOL },
-	/* BSIZE_00,	*/ { REFRESH_EOL }
+	/* BSIZE_00,	*/ { REFRESH_EOL },
+	/* BSIZE_52,	*/ { Cell(0,0),Cell(1,0),Cell(2,0),Cell(3,0),Cell(4,0),Cell(0,1),Cell(1,1),Cell(2,1),Cell(3,1),Cell(4,1),REFRESH_EOL },
+	/* BSIZE_41,	*/ { Cell(0,0),Cell(1,0),Cell(2,0),Cell(3,0),REFRESH_EOL },
+	/* BSIZE_24,	*/ { Cell(0,0),Cell(1,0),Cell(0,1),Cell(1,1),Cell(0,2),Cell(1,2),Cell(0,3),Cell(1,3),REFRESH_EOL },
+	/* BSIZE_54,	*/ { Cell(0,0),Cell(1,0),Cell(2,0),Cell(3,0),Cell(4,0),Cell(0,1),Cell(1,1),Cell(2,1),Cell(3,1),Cell(4,1),Cell(0,2),Cell(1,2),Cell(2,2),Cell(3,2),Cell(4,2),Cell(0,3),Cell(1,3),Cell(2,3),Cell(3,3),Cell(4,3),REFRESH_EOL },
+	/* BSIZE_64_FULL,	*/ { Cell(0,0),Cell(1,0),Cell(2,0),Cell(3,0),Cell(4,0),Cell(5,0),Cell(0,1),Cell(1,1),Cell(2,1),Cell(3,1),Cell(4,1),Cell(5,1),Cell(0,2),Cell(1,2),Cell(2,2),Cell(3,2),Cell(4,2),Cell(5,2),Cell(0,3),Cell(1,3),Cell(2,3),Cell(3,3),Cell(4,3),Cell(5,3),REFRESH_EOL },
 };
 
 
@@ -147,16 +152,21 @@ Cell const BuildingTypeClass::ExitLists[BSIZE_COUNT][30] = {
 	/* BSIZE_33_REF	*/	{ Cell(0,0),REFRESH_EOL },
 	/* BSIZE_13,	*/	{ Cell(-1,-1),Cell(0,-1),Cell(1,-1),Cell(-1,0),Cell(1,0),Cell(-1,1),Cell(1,1),Cell(-1,2),Cell(1,2),Cell(-1,3),Cell(0,3),Cell(1,3),REFRESH_EOL },
 	/* BSIZE_31,	*/	{ Cell(-1,-1),Cell(0,-1),Cell(1,-1),Cell(2,-1),Cell(3,-1),Cell(-1,0),Cell(3,0),Cell(-1,1),Cell(0,1),Cell(1,1),Cell(2,1),Cell(3,1),REFRESH_EOL },
-	/* BSIZE_43,	*/	{ Cell(0,3),Cell(1,3),Cell(2,3),Cell(-1,3),Cell(3,3),Cell(-1,2),Cell(3,2),Cell(-1,1),Cell(3,1),Cell(-1,0),Cell(3,0),Cell(0,-1),Cell(1,-1),Cell(2,-1),Cell(-1,-1),Cell(3,-1),REFRESH_EOL },
+	/* BSIZE_43,	*/	{ Cell(0,3),Cell(1,3),Cell(2,3),Cell(-1,3),Cell(3,3),Cell(-1,2),Cell(4,2),Cell(-1,1),Cell(4,1),Cell(-1,0),Cell(4,0),Cell(0,-1),Cell(1,-1),Cell(2,-1),Cell(-1,-1),Cell(3,-1),Cell(4,-1),Cell(4,3),REFRESH_EOL },
 	/* BSIZE_14,	*/	{ Cell(-1,-1),Cell(0,-1),Cell(1,-1),Cell(-1,0),Cell(1,0),Cell(-1,1),Cell(1,1),Cell(-1,2),Cell(1,2),Cell(-1,3),Cell(1,3),Cell(-1,4),Cell(0,4),Cell(1,4),REFRESH_EOL },
 	/* BSIZE_15,	*/	{ Cell(-1,-1),Cell(0,-1),Cell(1,-1),Cell(-1,0),Cell(1,0),Cell(-1,1),Cell(1,1),Cell(-1,2),Cell(1,2),Cell(-1,3),Cell(1,3),Cell(-1,4),Cell(1,4),Cell(-1,5),Cell(0,5),Cell(1,5),REFRESH_EOL },
-	/* BSIZE_26,	*/	{ Cell(-1,-1),Cell(0,-1),Cell(1,-1),Cell(2,-1),Cell(-1,0),Cell(2,0),Cell(-1,1),Cell(2,1),Cell(-1,2),Cell(2,2),Cell(-1,3),Cell(2,3),Cell(-1,5),Cell(2,5),Cell(-1,6),Cell(0,6),Cell(1,6),Cell(2,6),REFRESH_EOL },
-	/* BSIZE_25,	*/	{ Cell(-1,-1),Cell(0,-1),Cell(1,-1),Cell(2,-1),Cell(-1,0),Cell(2,0),Cell(-1,1),Cell(2,1),Cell(-1,2),Cell(2,2),Cell(-1,3),Cell(2,3),Cell(-1,5),Cell(0,5),Cell(1,5),Cell(2,5),REFRESH_EOL },
+	/* BSIZE_26,	*/	{ Cell(-1,-1),Cell(0,-1),Cell(1,-1),Cell(2,-1),Cell(-1,0),Cell(2,0),Cell(-1,1),Cell(2,1),Cell(-1,2),Cell(2,2),Cell(-1,3),Cell(2,3),Cell(-1,5),Cell(2,5),Cell(-1,6),Cell(0,6),Cell(1,6),Cell(2,6),Cell(-1,4),Cell(2,4),REFRESH_EOL },
+	/* BSIZE_25,	*/	{ Cell(-1,-1),Cell(0,-1),Cell(1,-1),Cell(2,-1),Cell(-1,0),Cell(2,0),Cell(-1,1),Cell(2,1),Cell(-1,2),Cell(2,2),Cell(-1,3),Cell(2,3),Cell(-1,5),Cell(0,5),Cell(1,5),Cell(2,5),Cell(-1,4),Cell(2,4),REFRESH_EOL },
 	/* BSIZE_53,	*/	{ Cell(-1,-1),Cell(0,-1),Cell(1,-1),Cell(2,-1),Cell(3,-1),Cell(4,-1),Cell(5,-1),Cell(-1,0),Cell(5,0),Cell(-1,1),Cell(5,1),Cell(-1,2),Cell(5,2),Cell(-1,3),Cell(0,3),Cell(1,3),Cell(2,3),Cell(3,3),Cell(4,3),Cell(5,3),REFRESH_EOL },
-	/* BSIZE_44,	*/	{ Cell(-1,-1),Cell(0,-1),Cell(1,-1),Cell(2,-1),Cell(3,-1),Cell(4,-1),Cell(-1,4),Cell(0,4),Cell(1,4),Cell(2,4),Cell(3,4),Cell(4,4),Cell(-1,0),Cell(-1,1),Cell(-1,2),Cell(-1,3),Cell(-1,4),Cell(4,0),Cell(4,1),Cell(4,2),Cell(4,3),Cell(4,4),REFRESH_EOL },
-	/* BSIZE_34,	*/	{ Cell(0,4),Cell(1,4),Cell(2,4),Cell(-1,4),Cell(3,4),Cell(-1,2),Cell(3,2),Cell(-1,1),Cell(3,1),Cell(-1,0),Cell(3,0),Cell(0,-1),Cell(1,-1),Cell(2,-1),Cell(-1,-1),Cell(3,-1),REFRESH_EOL },
-	/* BSIZE_64,	*/	{ Cell(2,-1),REFRESH_EOL },
-	/* BSIZE_00,	*/	{ REFRESH_EOL }
+	/* BSIZE_44,	*/	{ Cell(-1,-1),Cell(0,-1),Cell(1,-1),Cell(2,-1),Cell(3,-1),Cell(4,-1),Cell(-1,4),Cell(0,4),Cell(1,4),Cell(2,4),Cell(3,4),Cell(4,4),Cell(-1,0),Cell(-1,1),Cell(-1,2),Cell(-1,3),Cell(4,0),Cell(4,1),Cell(4,2),Cell(4,3),REFRESH_EOL },
+	/* BSIZE_34,	*/	{ Cell(0,4),Cell(1,4),Cell(2,4),Cell(-1,4),Cell(3,4),Cell(-1,2),Cell(3,2),Cell(-1,1),Cell(3,1),Cell(-1,0),Cell(3,0),Cell(0,-1),Cell(1,-1),Cell(2,-1),Cell(-1,-1),Cell(3,-1),Cell(-1,3),Cell(3,3),REFRESH_EOL },
+	/* BSIZE_64,	*/	{ Cell(2,-1),Cell(-1,-1),Cell(0,-1),Cell(1,-1),Cell(3,-1),Cell(4,-1),Cell(5,-1),Cell(6,-1),Cell(-1,0),Cell(6,0),Cell(-1,1),Cell(6,1),Cell(-1,2),Cell(6,2),Cell(-1,3),Cell(6,3),Cell(-1,4),Cell(0,4),Cell(1,4),Cell(2,4),Cell(3,4),Cell(4,4),Cell(5,4),Cell(6,4),REFRESH_EOL },
+	/* BSIZE_00,	*/	{ REFRESH_EOL },
+	/* BSIZE_52,	*/ { Cell(-1,-1),Cell(0,-1),Cell(1,-1),Cell(2,-1),Cell(3,-1),Cell(4,-1),Cell(5,-1),Cell(-1,0),Cell(5,0),Cell(-1,1),Cell(5,1),Cell(-1,2),Cell(0,2),Cell(1,2),Cell(2,2),Cell(3,2),Cell(4,2),Cell(5,2),REFRESH_EOL },
+	/* BSIZE_41,	*/ { Cell(-1,-1),Cell(0,-1),Cell(1,-1),Cell(2,-1),Cell(3,-1),Cell(4,-1),Cell(-1,0),Cell(4,0),Cell(-1,1),Cell(0,1),Cell(1,1),Cell(2,1),Cell(3,1),Cell(4,1),REFRESH_EOL },
+	/* BSIZE_24,	*/ { Cell(-1,-1),Cell(0,-1),Cell(1,-1),Cell(2,-1),Cell(-1,0),Cell(2,0),Cell(-1,1),Cell(2,1),Cell(-1,2),Cell(2,2),Cell(-1,3),Cell(2,3),Cell(-1,4),Cell(0,4),Cell(1,4),Cell(2,4),REFRESH_EOL },
+	/* BSIZE_54,	*/ { Cell(-1,-1),Cell(0,-1),Cell(1,-1),Cell(2,-1),Cell(3,-1),Cell(4,-1),Cell(5,-1),Cell(-1,0),Cell(5,0),Cell(-1,1),Cell(5,1),Cell(-1,2),Cell(5,2),Cell(-1,3),Cell(5,3),Cell(-1,4),Cell(0,4),Cell(1,4),Cell(2,4),Cell(3,4),Cell(4,4),Cell(5,4),REFRESH_EOL },
+	/* BSIZE_64_FULL,	*/ { Cell(-1,-1),Cell(0,-1),Cell(1,-1),Cell(2,-1),Cell(3,-1),Cell(4,-1),Cell(5,-1),Cell(6,-1),Cell(-1,0),Cell(6,0),Cell(-1,1),Cell(6,1),Cell(-1,2),Cell(6,2),Cell(-1,3),Cell(6,3),Cell(-1,4),Cell(0,4),Cell(1,4),Cell(2,4),Cell(3,4),Cell(4,4),Cell(5,4),Cell(6,4),REFRESH_EOL },
 };
 
 
@@ -182,7 +192,12 @@ int BuildingTypeClass::SizeWidth[BSIZE_COUNT] = {
 	4,
 	3,
 	6,
-	0
+	0,
+	5,
+	4,
+	2,
+	5,
+	6
 };
 
 
@@ -208,7 +223,12 @@ int BuildingTypeClass::SizeHeight[BSIZE_COUNT] = {
 	4,
 	4,
 	4,
-	0
+	0,
+	2,
+	1,
+	4,
+	4,
+	4
 };
 
 
@@ -2081,6 +2101,19 @@ void BuildingTypeClass::Post_Load_Game(void)
 	}
 
 	Post_Read_Tile_Fixup();
+}
+
+
+/// <summary>
+/// Fetches the cell a weapons factory's vehicles drive out through.
+/// </summary>
+Cell BuildingTypeClass::Factory_Exit_Cell(void) const
+{
+	// A 4x3 factory uses a cell of its own right hand column, which its exit list leaves out.
+	if (Size == BSIZE_43) {
+		return(Cell(3, 1));
+	}
+	return(ExitList[8]);
 }
 
 

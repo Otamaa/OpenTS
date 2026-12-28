@@ -44,6 +44,13 @@ enum BSizeType {
 	BSIZE_64,
 	BSIZE_00,
 
+	// Added after BSIZE_00 so that saved sizes keep their numbers.
+	BSIZE_52,
+	BSIZE_41,
+	BSIZE_24,
+	BSIZE_54,
+	BSIZE_64_FULL,
+
 	BSIZE_COUNT,
 	BSIZE_FIRST = 0,
 };

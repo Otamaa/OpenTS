@@ -838,7 +838,12 @@ static struct
 	{ "4x4", BSIZE_44 },
 	{ "3x4", BSIZE_34 },
 	{ "6x4", BSIZE_64 },
-	{ "0x0", BSIZE_00 }
+	{ "0x0", BSIZE_00 },
+	{ "5x2", BSIZE_52 },
+	{ "4x1", BSIZE_41 },
+	{ "2x4", BSIZE_24 },
+	{ "5x4", BSIZE_54 },
+	{ "6x4Full", BSIZE_64_FULL }
 };
 
 

@@ -4937,7 +4937,7 @@ bool BuildingClass::Clear_Weapons_Factory_Bib(void)
 {
 	if (Class->IsWeaponsFactory) {
 
-		Cell exit = Class->ExitList[8];
+		Cell exit = Class->Factory_Exit_Cell();
 		Cell cell = exit + PositionCell;
 		Cell cell2 = cell;
 		Coord coord = cell.As_Coord();
@@ -6606,7 +6606,7 @@ DirType BuildingClass::Fire_Direction(void) const
 int BuildingClass::Do_MISSION_UNLOAD(void)
 {
 	if (Class->IsWeaponsFactory) {
-		Cell exitcell(Class->ExitList[8]);
+		Cell exitcell(Class->Factory_Exit_Cell());
 		Coord coord(exitcell + PositionCell);
 		enum {
 			INITIAL,
