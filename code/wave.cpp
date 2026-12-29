@@ -79,9 +79,11 @@ static const int WaveBreakFrame = (int)(1.0 / WaveStep);
 /// </summary>
 /// <param name="source">The object that is firing the wave.</param>
 /// <param name="target">The object that the wave is aimed at.</param>
-WaveClass::WaveClass(Coord const & source_coord, Coord const & target_coord, TechnoClass * source, WaveType type, TechnoClass * target) :
+WaveClass::WaveClass(Coord const & source_coord, Coord const & target_coord, const WeaponTypeClass * weapon, TechnoClass * source, WaveType type, TechnoClass * target, int firingidx) :
 	BASECLASS(),
 	Target(target),
+	Weapon((WeaponTypeClass*)weapon),
+	WeaponFiringIdx(firingidx),
 	Type(type),
 	IsWaveActive(true),
 	WaveEC(WaveTypes[type]->Duration),
@@ -89,7 +91,7 @@ WaveClass::WaveClass(Coord const & source_coord, Coord const & target_coord, Tec
 	FadeProgress(0),
 	LaserEC(0),
 	Source(source),
-	AffectedCells(5)
+	AffectedCells()
 {
 	Create_ID();
 	Waves.Add(this);
@@ -123,13 +125,15 @@ WaveClass::WaveClass(Coord const & source_coord, Coord const & target_coord, Tec
 WaveClass::WaveClass(void) :
 	BASECLASS(),
 	Target(NULL),
+	Weapon(NULL),
+	WeaponFiringIdx(-1),
 	IsWaveActive(true),
 	WaveEC(100),
 	WaveProgress(0),
 	FadeProgress(0),
 	LaserEC(0),
 	Source(NULL),
-	AffectedCells(5)
+	AffectedCells()
 {
 	Waves.Add(this);
 
@@ -146,7 +150,7 @@ WaveClass::~WaveClass(void)
 {
 	Detach_This_From_All(this, true);
 	Waves.Delete(this);
-	AffectedCells.Clear();
+	AffectedCells.clear();
 }
 
 
@@ -356,10 +360,7 @@ void WaveClass::Sonic_Damage(Coord const & coord)
 /// </summary>
 void WaveClass::Sonic_Add_Cell(Cell const & cell)
 {
-	CellClass * cptr = &Map[cell];
-	if (AffectedCells.ID(cptr) == -1) {
-		AffectedCells.Add(cptr);
-	}
+	AffectedCells.emplace_back(&Map[cell]);
 }
 
 
@@ -420,6 +421,8 @@ void WaveClass::Serialize(SaveStreamClass & stream)
 
 	stream.Serialize(Target);
 	stream.Serialize(Type);
+	stream.Serialize(Weapon);
+	stream.Serialize(WeaponFiringIdx);
 	stream.Serialize(StartCoord);
 	stream.Serialize(EndCoord);
 	stream.Serialize(WaveStartMiddle);
@@ -916,9 +919,15 @@ void WaveClass::Draw_Laser(Point2D const & point, Rect const & cliprect)
 /// </summary>
 void WaveClass::AI(void)
 {
+	if (Weapon && Weapon->AmbientDamage) {
+		for (auto const & pCell : AffectedCells) {
+			Sonic_Damage(pCell->Cell_Coord());
+		}
+	}
+
 	switch (Type_Data().Behavior) {
 		case WAVE_BEHAVIOR_SONIC:
-			Sonic_AI();
+			Sonic_AI(!Weapon);
 			break;
 		case WAVE_BEHAVIOR_LASER:
 			Laser_AI();
@@ -935,12 +944,16 @@ void WaveClass::AI(void)
 /// The wave geometry is brought up to date, every cell currently lying under the wave is
 /// damaged, and the wave removes itself from the game once it has run its course.
 /// </summary>
-void WaveClass::Sonic_AI(void)
+void WaveClass::Sonic_AI(bool damageSurroundingCell)
 {
 	Wave_Shape_AI();
-	for (int i = 0; i < AffectedCells.Count(); i++) {
-		Sonic_Damage(AffectedCells[i]->Cell_Coord());
+
+	if (damageSurroundingCell) {
+		for (auto & pAffected : AffectedCells) {
+			Sonic_Damage(pAffected->Cell_Coord());
+		}
 	}
+
 	WaveEC -= 1;
 	if (WaveEC < 0) {
 		Delete_Me();
@@ -1009,7 +1022,7 @@ void WaveClass::Rebuild_Wave_Shape(Coord const & source_coord, Coord const & tar
 /// </summary>
 void WaveClass::Wave_Recalc_Affected_Cells(void)
 {
-	AffectedCells.Clear();
+	AffectedCells.clear();
 
 	if (IsWaveActive) {
 		Cell start = StartCoord.As_Cell();

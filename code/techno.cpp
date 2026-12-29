@@ -4096,7 +4096,7 @@ void TechnoClass::Laser_Zap(AbstractClass * target, int which, WeaponTypeClass c
 	}
 
 	new LaserDrawClass(source, dest, zadjust, weapon->LaserInnerColor, weapon->LaserOuterColor, weapon->LaserOuterSpread, duration, false, false, 1.0, 0.0);
-	new WaveClass(source, dest, this, weapon->Wave_Or(weapon->IsBigLaser ? WAVE_BIG_LASER : WAVE_LASER), (TechnoClass *)target);
+	new WaveClass(source, dest, weapon, this, weapon->Wave_Or(weapon->IsBigLaser ? WAVE_BIG_LASER : WAVE_LASER), (TechnoClass *)target, which);
 }
 
 
@@ -4404,9 +4404,9 @@ BulletClass * TechnoClass::Fire_At(AbstractClass * target, int which)
 				}
 
 				if (weapon->IsSonic) {
-					Wave = new WaveClass(Fire_Coord(which), target_coord, this, weapon->Wave_Or(WAVE_SONIC), (TechnoClass *)target);
+					Wave = new WaveClass(Fire_Coord(which), target_coord, weapon, this, weapon->Wave_Or(WAVE_SONIC), (TechnoClass *)target, which);
 				} else if (weapon->IsMagBeam && Wave == NULL) {
-					Wave = new WaveClass(Fire_Coord(which), target_coord, this, weapon->Wave_Or(WAVE_MAGNETRON), (TechnoClass *)target);
+					Wave = new WaveClass(Fire_Coord(which), target_coord, weapon, this, weapon->Wave_Or(WAVE_MAGNETRON), (TechnoClass *)target, which);
 				}
 
 				if (TClass->IsTargetLaser && House->Is_Player_Control()) {

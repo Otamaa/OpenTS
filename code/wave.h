@@ -16,7 +16,10 @@
 
 #include "wave.hh"
 
+#include <list>
+
 class WaveTypeClass;
+class WeaponTypeClass;
 
 class WaveClass : public ObjectClass
 {
@@ -25,7 +28,7 @@ class WaveClass : public ObjectClass
 		typedef ObjectClass BASECLASS;
 
 	public:
-		WaveClass(Coord const & source_coord, Coord const & target_coord, TechnoClass * source, WaveType type, TechnoClass * target);
+		WaveClass(Coord const & source_coord, Coord const & target_coord,const WeaponTypeClass * weapon, TechnoClass * source, WaveType type, TechnoClass * target , int firingidx);
 		WaveClass(void);
 		virtual ~WaveClass(void) override;
 
@@ -59,7 +62,7 @@ class WaveClass : public ObjectClass
 
 		void Laser_AI(void);
 
-		void Sonic_AI(void);
+		void Sonic_AI(bool damageSurroundingCell);
 		void Magnetic_AI(void);
 		void Rebuild_Wave_Shape(Coord const & source_coord, Coord const & target_coord);
 		void Wave_Recalc_Affected_Cells(void);
@@ -76,6 +79,10 @@ class WaveClass : public ObjectClass
 		 * and stops growing and fades once the firer stops aiming at it or it strays too far.
 		 */
 		TechnoClass * Target;
+
+		WeaponTypeClass * Weapon;
+
+		int WeaponFiringIdx;
 
 		/*
 		 * This specifies what kind of wave this is. It selects the drawing and logic
@@ -180,7 +187,7 @@ class WaveClass : public ObjectClass
 		 * This is the list of cells that the wave currently lies over. It is rebuilt every
 		 * frame as the wave grows and fades, and each cell in it takes the wave's damage.
 		 */
-		DynamicVectorClass<CellClass *> AffectedCells;
+		std::list<CellClass *> AffectedCells;
 
 		/*
 		 * This is the pixel offset that the sonic distortion lifts its replacement pixel
