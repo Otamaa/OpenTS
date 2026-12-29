@@ -54,6 +54,14 @@ class WaveClass : public ObjectClass
 
 		virtual void AI(void) override;
 
+		struct WaveCoordData {
+				Coord Source;
+				Coord Target;
+		};
+
+		WaveCoordData Decide_FiringCoord(Coord const &, Coord const &) const;
+		bool Is_FiringCoordEligible(Coord const &, Coord const &) const;
+
 		static void Init_Statics(void);
 
 	private:
@@ -64,7 +72,7 @@ class WaveClass : public ObjectClass
 
 		void Sonic_AI(bool damageSurroundingCell);
 		void Magnetic_AI(void);
-		void Rebuild_Wave_Shape(Coord const & source_coord, Coord const & target_coord);
+		void Rebuild_Wave_Shape(WaveCoordData& coords);
 		void Wave_Recalc_Affected_Cells(void);
 		void Build_Wave_Shape(Coord const & coord1, Coord const & coord2);
 		void Wave_Shape_AI(void);

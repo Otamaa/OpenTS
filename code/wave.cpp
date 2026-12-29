@@ -70,6 +70,23 @@ const float WaveStep = 0.05f;
 // A sonic wave breaks off, and a magnetic one starts its ripple over, on this frame.
 static const int WaveBreakFrame = (int)(1.0 / WaveStep);
 
+// decide the coordinate 
+WaveClass::WaveCoordData WaveClass::Decide_FiringCoord(Coord const & initialsource, Coord const & initialtarget) const {
+	if (initialsource == Coord() || initialtarget == Coord()) {
+		return {Source->Fire_Coord(WeaponFiringIdx), Target->As_Coord()};
+	}
+
+	return {initialsource, initialtarget};
+	//TODO : more customization here if needed
+}
+
+//check if initial coord even valid
+bool WaveClass::Is_FiringCoordEligible(Coord const & initialsource, Coord const & initialtarget) const
+{
+	if (initialsource.Distance_To(initialtarget) >= 240.0) return false;
+
+	return true;
+}
 
 /// <summary>
 /// Creates a wave between the firing object and its target.
@@ -93,27 +110,35 @@ WaveClass::WaveClass(Coord const & source_coord, Coord const & target_coord, con
 	Source(source),
 	AffectedCells()
 {
-	Create_ID();
-	Waves.Add(this);
 
-	if (!_tables_calculated) {
-		Init_Statics();
-	}
+	 if (!Is_FiringCoordEligible(source_coord, target_coord)) {
+		BASECLASS::Delete_Me();
+	 } else {
 
-	Rebuild_Wave_Shape(source_coord, target_coord);
-	DrawData.Points = NULL;
-	Direction = Facing_Between_Points(WaveStartMiddle, WaveEndRight);
-	Unlimbo(StartCoord);
+		Create_ID();
+		Waves.Add(this);
 
-	if (Type_Data().Behavior == WAVE_BEHAVIOR_LASER) {
-		WaveProgress = 1.0;
-		LaserEC = Type_Data().Intensity;
-		WaveShape.Vertices[PolygonShapeStruct::END_LEFT] = WaveEndLeft;
-		WaveShape.Vertices[PolygonShapeStruct::END_MIDDLE] = WaveEndMiddle;
-		WaveShape.Vertices[PolygonShapeStruct::END_RIGHT] = WaveEndRight;
-	}
+		if (!_tables_calculated) {
+			Init_Statics();
+		}
 
-	Wave_Shape_AI();
+		auto _coord = this->Decide_FiringCoord(source_coord, target_coord);
+		Rebuild_Wave_Shape(_coord);
+
+		DrawData.Points = NULL;
+		Direction = Facing_Between_Points(WaveStartMiddle, WaveEndRight);
+		Unlimbo(StartCoord);
+
+		if (Type_Data().Behavior == WAVE_BEHAVIOR_LASER) {
+			WaveProgress = 1.0;
+			LaserEC = Type_Data().Intensity;
+			WaveShape.Vertices[PolygonShapeStruct::END_LEFT] = WaveEndLeft;
+			WaveShape.Vertices[PolygonShapeStruct::END_MIDDLE] = WaveEndMiddle;
+			WaveShape.Vertices[PolygonShapeStruct::END_RIGHT] = WaveEndRight;
+		}
+
+		Wave_Shape_AI();
+		 }
 }
 
 
@@ -1005,12 +1030,12 @@ WaveTypeClass const & WaveClass::Type_Data(void) const
 /// <summary>
 /// Builds the wave's geometry. A magnetic wave on a vehicle runs from the vehicle to the firer.
 /// </summary>
-void WaveClass::Rebuild_Wave_Shape(Coord const & source_coord, Coord const & target_coord)
+void WaveClass::Rebuild_Wave_Shape(WaveCoordData & coords)
 {
 	if (Type_Data().Behavior == WAVE_BEHAVIOR_MAGNETIC && Target != NULL && Target->Fetch_RTTI() == RTTI_UNIT) {
-		Build_Wave_Shape(target_coord, source_coord);
+		Build_Wave_Shape(coords.Target, coords.Source);
 	} else {
-		Build_Wave_Shape(source_coord, target_coord);
+		Build_Wave_Shape(coords.Source, coords.Target);
 	}
 }
 
@@ -1200,7 +1225,8 @@ void WaveClass::Wave_Shape_AI(void)
 	}
 
 	if (IsWaveActive) {
-		Rebuild_Wave_Shape(Source->Fire_Coord(0), Target->As_Coord());
+		auto _coord = this->Decide_FiringCoord({}, {});
+		Rebuild_Wave_Shape(_coord);
 	}
 
 	// Where the leading and trailing corners sit in the outline depends on its shape.
