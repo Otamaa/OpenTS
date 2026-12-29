@@ -109,6 +109,8 @@ void LayerClass::Sort(void)
 	if (nCount <= 1) return;
 
 	constexpr std::size_t NUM_SLICES = 15;
+	constexpr std::size_t RANGE_TAIL = 1;
+
 	const std::size_t currentFrame = static_cast<std::size_t>(Frame) % NUM_SLICES;
 	const std::size_t chunkSize = nCount / NUM_SLICES;
 
@@ -131,7 +133,7 @@ void LayerClass::Sort(void)
 
 	thread_local std::vector<SortKey> cache;
 	cache.clear();
-	cache.reserve(rangeSize);
+	cache.reserve(rangeSize + RANGE_TAIL);
 
 	for (std::size_t i = 0; i < slice.size(); ++i) {
 		if (slice[i]) cache.emplace_back(slice[i], slice[i]->Sort_Y());
@@ -206,6 +208,6 @@ bool LayerClass::Load(SaveStreamClass & stream)
 {
 
 	stream.Set_Context("LayerClass");
-	stream.Serialize(*this);
+	stream.Serialize(*this->AsVector());
 	return(!stream.Was_Error());
 }

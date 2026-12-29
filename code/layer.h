@@ -54,6 +54,9 @@ class LayerClass : public std::vector<ObjectClass *>
 
 		void Init(void) { clear(); };
 		void One_Time(void) {};
+		std::vector<ObjectClass *> * AsVector() {
+			return reinterpret_cast<std::vector<ObjectClass *> *>(this); 
+		}
 
 	public:
 		using std::vector<ObjectClass*>::vector;
