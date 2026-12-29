@@ -31,7 +31,7 @@ class DropshipLoadoutClass
 		TechnoTypeClass * Fetch(int index);
 
 	private:
-		friend void Dropship_Screen(void);
+		friend struct DropshipScreen;
 		static int Get_Allowable_Index(TechnoTypeClass * ttype);
 
 	public:
