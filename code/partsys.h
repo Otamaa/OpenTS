@@ -182,6 +182,10 @@ class ParticleSystemClass : public ObjectClass
 
 		// Set for a system whose particles are the records below instead of objects.
 		bool IsVisual;
+
+		// Set once a LightFlash system has flashed.
+		bool HasFlashed;
+
 		std::vector<MotionParticle> MotionParticles;
 		std::vector<ShapeParticle> ShapeParticles;
 

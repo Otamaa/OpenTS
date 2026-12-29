@@ -118,6 +118,7 @@
 #include "savestream.h"
 #include "scheme.h"
 #include "session.h"
+#include "shapecensus.h"
 #include "shapeset.h"
 #include "smudtype.h"
 #include "sun.h"
@@ -128,7 +129,6 @@
 #include "tagtype.h"
 #include "terrain.h"
 #include "tiberium.h"
-#include "tilerecorder.h"
 #include "tracker.h"
 #include "tube.h"
 #include "unit.h"
@@ -2220,6 +2220,8 @@ static ShapeSet const * Tiberium_Overlay_Image(CellClass const & cell, TiberiumC
 /// <param name="cliprect">The clipping rectangle to draw within.</param>
 void CellClass::Draw_Overlay_Shadow(Point2D const & xpoint, Rect const & cliprect)
 {
+	ShapeSourceScopeClass const source(SHAPE_SOURCE_OVERLAY_SHADOW);
+
 	int yoffset = LEVEL_PIXEL_H_1 * Height;
 
 	OverlayTypeClass const * overlay = OverlayTypes[Overlay];
@@ -2270,6 +2272,8 @@ void CellClass::Draw_Overlay_Shadow(Point2D const & xpoint, Rect const & cliprec
 /// <param name="cliprect">The clipping rectangle to draw within.</param>
 void CellClass::Draw_Overlay(Point2D const & xpoint, Rect const & cliprect)
 {
+	ShapeSourceScopeClass const source(SHAPE_SOURCE_OVERLAY);
+
 	if (Overlay == OVERLAY_VEINHOLE || Overlay == OVERLAY_VEINHOLE_DUMMY) {
 		return;
 	}
@@ -2674,7 +2678,6 @@ void CellClass::Draw_It(Point2D const & xdrawpoint, Rect const & cliprect, bool 
 		**	Redraw any smudge.
 		*/
 		if (Smudge != SMUDGE_NONE) {
-			Tile_Recorder_Note_Other_Draw();
 			SmudgeTypes[Smudge]->Draw_It(drawpoint + Point2D(ISO_TILE_PIXEL_W / 2, TacticalRect.Y) - cliprect.TopLeft, cliprect, SmudgeData, LEVEL_LEPTON_H * Height, CellID);
 		}
 

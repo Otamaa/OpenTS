@@ -95,6 +95,9 @@ ParticleClass::ParticleClass(ParticleTypeClass const * type, Coord const & origi
 		Speed += Scen->RandomNumber() % 2;
 	}
 
+	Speed += Class->Extra_Speed();
+	StateAI += Class->Extra_State();
+
 	RemainingDC = Class->MaxDC;
 	if (Class->BehavesLike == BEHAVIOR_RAILGUN) {
 		RemainingEC = Class->MaxEC + abs((Scen->RandomNumber()) % 10);
@@ -102,6 +105,8 @@ ParticleClass::ParticleClass(ParticleTypeClass const * type, Coord const & origi
 		int random = Scen->RandomNumber();
 		RemainingEC = Class->MaxEC + abs(random % Class->MaxEC);
 	}
+
+	RemainingEC += Class->Extra_Lifetime();
 
 	Coord coord = origin;
 	if (coord.Z <= Map.Get_Height_GL(origin)) {
@@ -238,15 +243,16 @@ void ParticleClass::Gas_Behavior_AI(void)
 				dy = (int)abs(Scen->RandomNumber()) % 3 - 1;
 			}
 			GasDrift += Point2D(dx, dy);
-			if (GasDrift.X < -5) {
-				GasDrift.X = -5;
-			} else if (GasDrift.X > 5) {
-				GasDrift.X = 5;
+			if (GasDrift.X < -Class->MaxDriftSpeed) {
+				GasDrift.X = -Class->MaxDriftSpeed;
+			} else if (GasDrift.X > Class->MaxDriftSpeed) {
+				GasDrift.X = Class->MaxDriftSpeed;
 			}
-			if (GasDrift.Y < -5) {
-				GasDrift.Y = -5;
-			} else if (GasDrift.Y > 5) {
-				GasDrift.Y = 5;
+
+			if (GasDrift.Y < -Class->MaxDriftSpeed) {
+				GasDrift.Y = -Class->MaxDriftSpeed;
+			} else if (GasDrift.Y > Class->MaxDriftSpeed) {
+				GasDrift.Y = Class->MaxDriftSpeed;
 			}
 		}
 
@@ -401,15 +407,17 @@ void ParticleClass::Smoke_Behavior_AI(void)
 				y = (int)abs(Scen->RandomNumber) % 3 - 1;
 			}
 			GasDrift += Point2D(x,y);
-			if (GasDrift.X < -5) {
-				GasDrift.X = -5;
-			} else if (GasDrift.X > 5) {
-				GasDrift.X = 5;
+
+			if (GasDrift.X < -Class->MaxDriftSpeed) {
+				GasDrift.X = -Class->MaxDriftSpeed;
+			} else if (GasDrift.X > Class->MaxDriftSpeed) {
+				GasDrift.X = Class->MaxDriftSpeed;
 			}
-			if (GasDrift.Y < -5) {
-				GasDrift.Y = -5;
-			} else if (GasDrift.Y > 5) {
-				GasDrift.Y = 5;
+
+			if (GasDrift.Y < -Class->MaxDriftSpeed) {
+				GasDrift.Y = -Class->MaxDriftSpeed;
+			} else if (GasDrift.Y > Class->MaxDriftSpeed) {
+				GasDrift.Y = Class->MaxDriftSpeed;
 			}
 		}
 		GasDrift.Z = 0;
@@ -665,16 +673,18 @@ void ParticleClass::Draw_It(Point2D const & point, Rect const & cliprect) const
 				if (shape != NULL) {
 					ShapeFlags_Type flags = ShapeFlags_Type(SHAPE_ALPHA|SHAPE_ZGRAD);
 					int shapenum = Shape_Number();
+					int const translucency = Class->Shown_Translucency(StateAI, Translucency);
+
 					if (Options.DetailLevel == 2) {
-						if (Translucency == 25) {
+						if (translucency == 25) {
 							flags = ShapeFlags_Type(SHAPE_TRANSLUCENT25|SHAPE_ALPHA|SHAPE_ZGRAD);
-						} else if (Translucency == 50) {
+						} else if (translucency == 50) {
 							flags = ShapeFlags_Type(SHAPE_TRANSLUCENT50|SHAPE_ALPHA|SHAPE_ZGRAD);
-						} else if (Translucency >= 75) {
+						} else if (translucency >= 75) {
 							flags = ShapeFlags_Type(SHAPE_TRANSLUCENT75|SHAPE_ALPHA|SHAPE_ZGRAD);
 						}
 					}
-					Draw_Shape(*LogicalSurface, *AnimDrawer, shape, shapenum, point, cliprect, (ShapeFlags_Type)(flags|SHAPE_CENTER|SHAPE_WIN_REL|SHAPE_ALPHA), 0, height_offset, ZGRAD_90DEG);
+					Draw_Shape(*LogicalSurface, Class->Drawer(), shape, shapenum, point, cliprect, (ShapeFlags_Type)(flags | SHAPE_CENTER | SHAPE_WIN_REL | SHAPE_ALPHA), 0, height_offset, ZGRAD_90DEG);
 				}
 			} else {
 				Point2D pixel;

@@ -75,6 +75,7 @@
 #include "rules.h"
 #include "savestream.h"
 #include "scenario.h"
+#include "shapecensus.h"
 #include "shapeset.h"
 #include "sun.h"
 #include "tactical.h"
@@ -388,6 +389,8 @@ void TerrainClass::Set_Occupy_Bit(Coord const & coord)
  *=============================================================================================*/
 void TerrainClass::Draw_It(Point2D const & point, Rect const & cliprect) const
 {
+	ShapeSourceScopeClass const source(SHAPE_SOURCE_TERRAIN_OBJECT);
+
 	ShapeSet const * shapedata;
 
 	Cell cell = Get_Cell();

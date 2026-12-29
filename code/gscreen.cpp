@@ -58,10 +58,12 @@
 #include "gadget.h"
 #include "goptions.h"
 #include "keyboard.h"
+#include "gpudebuglog.h"
 #include "savestream.h"
 #include "session.h"
 #include "surface.h"
 #include "tactical.h"
+#include "terraincompare.h"
 #include "uitooltip.h"
 #include "video.h"
 
@@ -389,6 +391,11 @@ void GScreenClass::Render(void)
 
 	Surface * oldpage = LogicalSurface;
 	LogicalSurface = CompositeSurface;
+
+	if (GPU_Debug_Take_Compare_Request()) {
+		Terrain_Compare_Allow_One();
+		Flag_To_Redraw(GS_REDRAW_ALL);
+	}
 
 	bool redraw = DrawFlags != GS_REDRAW_DIRTY;
 	bool complete = DrawFlags == GS_REDRAW_ALL;

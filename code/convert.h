@@ -63,7 +63,14 @@ class ConvertClass
 {
 		friend class IsometricTileTypeClass;
 	public:
+		// Read only views for the GPU comparison.
+		Blitter const * Alpha_Blitter(void) const { return(BlitTransXlatAlphaPtr); }
+		RLEBlitter const * Alpha_RLE_Blitter(void) const { return(RLEBlitTransXlatAlphaPtr); }
+		unsigned short const * Alpha_Color_Table(void) const { return((unsigned short const *)IntensityTranslator); }
+		int Alpha_Levels(void) const { return(IntensityLevels); }
+
 		ConvertClass(PaletteClass const & artpalette, PaletteClass const & screenpalette, Surface const & typicalsurface, int intensity_levels = 1, bool quick_init = false);
+
 		virtual ~ConvertClass(void);
 
 		/*

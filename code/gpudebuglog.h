@@ -20,5 +20,9 @@ bool GPU_Debug_Log_Enabled(void);
 // Adds one line, without a newline, and copies it to the debug log.
 void GPU_Debug_Log(char const * format, ...);
 
+// The report window asks for a comparison, and the renderer takes the request once.
+void GPU_Debug_Request_Compare(void);
+bool GPU_Debug_Take_Compare_Request(void);
+
 std::size_t GPU_Debug_Log_Count(void);
 char const * GPU_Debug_Log_Line(std::size_t index);

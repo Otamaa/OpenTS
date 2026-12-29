@@ -176,9 +176,9 @@ void ParticleSystemClass::Visual_Gas_AI(void)
 				bool const along_x = (abs((int)Scen->RandomNumber) & 1) == 0;
 				int const delta = abs((int)Scen->RandomNumber) % 3 - 1;
 				if (along_x) {
-					item.Drift.X = std::clamp(item.Drift.X + delta, -5, 5);
+					item.Drift.X = std::clamp(item.Drift.X + delta, -type.MaxDriftSpeed, type.MaxDriftSpeed);
 				} else {
-					item.Drift.Y = std::clamp(item.Drift.Y + delta, -5, 5);
+					item.Drift.Y = std::clamp(item.Drift.Y + delta, -type.MaxDriftSpeed, type.MaxDriftSpeed);
 				}
 			}
 
@@ -337,9 +337,13 @@ ShapeParticle ParticleSystemClass::Make_Visual_Particle(ParticleTypeClass * type
 	item.Target = target;
 	item.Speed = (float)type->Velocity;
 	item.Frame = type->StartStateAI;
+	item.Speed = (float)type->Velocity + type->Extra_Speed();
+	item.Frame = type->StartStateAI + type->Extra_State();
 	item.Translucency = type->Translucency;
 	item.Advance = type->StateAIAdvance;
-	item.Duration = type->MaxEC + (type->MaxEC > 0 ? abs((int)Scen->RandomNumber) % type->MaxEC : 0);
+	item.Translucency = type->Translucency;
+	item.Advance = type->StateAIAdvance;
+	item.Duration = type->MaxEC + (type->MaxEC > 0 ? abs((int)Scen->RandomNumber) % type->MaxEC : 0) + type->Extra_Lifetime();
 	item.Order = Fetch_ID() + (int)ShapeParticles.size() + 1;
 
 	Vector3 direction((float)(target.X - origin.X), (float)(target.Y - origin.Y), (float)(target.Z - origin.Z));
@@ -534,7 +538,7 @@ void ParticleSystemClass::Visual_Spark_AI(void)
 				MotionParticle item;
 				item.Position = Vector3((float)PositionCoord.X, (float)PositionCoord.Y, (float)PositionCoord.Z);
 				item.Velocity = speed * direction;
-				item.Duration = held.MaxEC + Pick(0, held.MaxEC);
+				item.Duration = held.MaxEC + Pick(0, held.MaxEC) + held.Extra_Lifetime();
 				item.Color = Start_Color(held);
 				MotionParticles.push_back(item);
 			}
@@ -604,15 +608,16 @@ void ParticleSystemClass::Visual_Railgun_AI(void)
 				drift = 0.5 * ((Random_Double(-0.5, 0.5) + drift) * Class->VelocityPerturbationCoefficient);
 				drift = std::max(std::min(drift, Class->VelocityPerturbationCoefficient), -wander);
 
-				item.Speed = (float)(held.Velocity + drift);
-				item.Duration = held.MaxEC + Pick(0, 9);
+				item.Speed = (float)(held.Velocity + held.Extra_Speed() + drift);
+				item.Duration = held.MaxEC + Pick(0, 9) + held.Extra_Lifetime();
+
 				item.Color = Start_Color(held);
 				MotionParticles.push_back(item);
 			}
 		}
 
 		if (Class->IsLaser) {
-			new LaserDrawClass(PositionCoord, SpawnCoord, 0, Class->LaserColor, RGBClass(0, 0, 0), RGBClass(0, 0, 0), 10, false, true, 0.5f, 0.0f);
+			new LaserDrawClass(PositionCoord, SpawnCoord, 0, Class->LaserColor, RGBClass(0, 0, 0), RGBClass(0, 0, 0), Class->LaserDuration, false, true, 0.5f, 0.0f);
 		}
 		IsMarkedForDeletion = true;
 	}
@@ -646,9 +651,9 @@ void ParticleSystemClass::Move_Smoke(void)
 			}
 			int const delta = Pick(-1, 1);
 			if (Pick(0, 1) != 0) {
-				item.VelocityX = std::clamp(item.VelocityX + delta, -5, 5);
+				item.VelocityX = std::clamp(item.VelocityX + delta, -item.Type->MaxDriftSpeed, item.Type->MaxDriftSpeed);
 			} else {
-				item.VelocityY = std::clamp(item.VelocityY + delta, -5, 5);
+				item.VelocityY = std::clamp(item.VelocityY + delta, -item.Type->MaxDriftSpeed, item.Type->MaxDriftSpeed);
 			}
 		}
 	}
@@ -717,8 +722,8 @@ void ParticleSystemClass::Visual_Smoke_AI(void)
 		ShapeParticle item;
 		item.Type = next;
 		item.VelocityZ = parent.VelocityZ;
-		item.Frame = next->StartStateAI;
-		item.Duration = next->MaxEC + Pick(0, next->MaxEC);
+		item.Frame = next->StartStateAI + next->Extra_State();
+		item.Duration = next->MaxEC + Pick(0, next->MaxEC) + next->Extra_Lifetime();
 		item.Translucency = parent.Translucency + (Pick(0, 5) != 0 ? 25 : 0);
 
 		for (int side = 1; side >= -1; side -= 2) {
@@ -747,10 +752,10 @@ void ParticleSystemClass::Visual_Smoke_AI(void)
 		if (SpawnFrames > Class->SpawnTranslucencyCutoff) {
 			item.Translucency += 25;
 		}
-		item.VelocityZ = (float)std::max(held->Velocity - (SpawnFrames - Class->SpawnFrames) * 0.35, 2.0);
+		item.VelocityZ = (float)std::max(held->Velocity + held->Extra_Speed() - (SpawnFrames - Class->SpawnFrames) * 0.35, 2.0);
 		item.Order = Fetch_ID() + (int)ShapeParticles.size() + 1;
-		item.Duration = held->MaxEC + Pick(0, held->MaxEC);
-		item.Frame = held->StartStateAI;
+		item.Duration = held->MaxEC + Pick(0, held->MaxEC) + held->Extra_Lifetime();
+		item.Frame = held->StartStateAI + held->Extra_State();
 		ShapeParticles.push_back(item);
 	}
 
@@ -837,11 +842,13 @@ void ParticleSystemClass::Draw_Visual_Particles(Rect const & cliprect) const
 
 		int flags = SHAPE_ALPHA|SHAPE_ZGRAD;
 		if (Options.DetailLevel == 2) {
-			if (item.Translucency >= 75) {
+			int const translucency = item.Type->Shown_Translucency(item.Frame, item.Translucency);
+
+			if (translucency >= 75) {
 				flags |= SHAPE_TRANSLUCENT75;
-			} else if (item.Translucency == 50) {
+			} else if (translucency == 50) {
 				flags |= SHAPE_TRANSLUCENT50;
-			} else if (item.Translucency == 25) {
+			} else if (translucency == 25) {
 				flags |= SHAPE_TRANSLUCENT25;
 			}
 		}
@@ -858,7 +865,7 @@ void ParticleSystemClass::Draw_Visual_Particles(Rect const & cliprect) const
 			frame += set * item.Type->EndStateAI;
 		}
 
-		Draw_Shape(*LogicalSurface, *AnimDrawer, shape, frame, pixel, cliprect, (ShapeFlags_Type)(flags | SHAPE_CENTER | SHAPE_WIN_REL), 0, height_offset, ZGRAD_90DEG);
+		Draw_Shape(*LogicalSurface, item.Type->Drawer(), shape, frame, pixel, cliprect, (ShapeFlags_Type)(flags | SHAPE_CENTER | SHAPE_WIN_REL), 0, height_offset, ZGRAD_90DEG);
 	}
 }
 

@@ -10,17 +10,32 @@
 #include "always.h"
 
 #include "ptype.h"
-
-#include "ccini.h"
-#include "findmake.h"
+#include "scenario.h"
+#include "palette.h"
+#include "dsurface.h"
+#include "dbgprint.h"
+#include "convert.h"
+#include "ccrand.h"
+#include "asset/assetref.h"
+#include "_surface.h"
+#include "_palette.h"
+#include "_convert.h"
 #include "globals.h"
 #include "incdec.h"
 #include "savestream.h"
 #include "sun.h"
 #include "swizzle.h"
+#include "ccini.h"
+#include "findmake.h"
+
 #include "tracker.h"
 #include "warhead.h"
 
+#include <algorithm>
+#include <cstdio>
+#include <map>
+#include <memory>
+#include <string>
 
 /// <summary>
 /// Constructs a particle type of the specified name.
@@ -41,6 +56,13 @@ ParticleTypeClass::ParticleTypeClass(char const * ininame) :
 	StartColor2(),
 	Translucent25State(-1),
 	Translucent50State(-1),
+	PaletteName(),
+	LifetimeRange(0),
+	VelocityRange(0),
+	StartStateRange(0),
+	MaxDriftSpeed(5),
+	EndTranslucencyState(-1),
+	EndTranslucency(0),
 	MaxDC(0),
 	MaxEC(1),
 	Warhead(NULL),
@@ -116,6 +138,14 @@ bool ParticleTypeClass::Read_INI(CCINIClass const & ini)
 		StateAIAdvance = ini.Get_Int(IniName, "StateAIAdvance", StateAIAdvance);
 
 		Translucent50State = ini.Get_Int(IniName, "Translucent50State", Translucent50State);
+		std::string const palette = ini.Get_String(IniName, "Palette", PaletteName);
+		std::snprintf(PaletteName, sizeof(PaletteName), "%s", palette.c_str());
+		LifetimeRange = std::max(ini.Get_Int(IniName, "LifetimeRange", LifetimeRange), 0);
+		VelocityRange = std::max(ini.Get_Float(IniName, "VelocityRange", VelocityRange), 0.0);
+		StartStateRange = std::max(ini.Get_Int(IniName, "StartStateRange", StartStateRange), 0);
+		MaxDriftSpeed = std::max(ini.Get_Int(IniName, "MaxDriftSpeed", MaxDriftSpeed), 0);
+		EndTranslucencyState = ini.Get_Int(IniName, "EndTranslucencyState", EndTranslucencyState);
+		EndTranslucency = ini.Get_Int(IniName, "EndTranslucency", EndTranslucency);
 		Translucent25State = ini.Get_Int(IniName, "Translucent25State", Translucent25State);
 
 		IsNormalized = ini.Get_Bool(IniName, "Normalized", IsNormalized);
@@ -229,6 +259,12 @@ void ParticleTypeClass::Compute_CRC(CRCEngine & crc) const
 	crc(FinalDamageState);
 	crc(Translucent25State);
 	crc(Translucent50State);
+	crc(LifetimeRange);
+	crc(VelocityRange);
+	crc(StartStateRange);
+	crc(MaxDriftSpeed);
+	crc(EndTranslucencyState);
+	crc(EndTranslucency);
 	crc(IsNormalized);
 	crc(NextParticle);
 	crc(BehavesLike);
@@ -288,11 +324,81 @@ void ParticleTypeClass::Serialize(SaveStreamClass & stream)
 	stream.Serialize(FinalDamageState);
 	stream.Serialize(Translucent25State);
 	stream.Serialize(Translucent50State);
+	stream.Serialize(PaletteName);
+	stream.Serialize(LifetimeRange);
+	stream.Serialize(VelocityRange);
+	stream.Serialize(StartStateRange);
+	stream.Serialize(MaxDriftSpeed);
+	stream.Serialize(EndTranslucencyState);
+	stream.Serialize(EndTranslucency);
 	stream.Serialize(IsNormalized);
 	stream.Serialize(NextParticle);
 	stream.Serialize(BehavesLike);
 }
 
+int ParticleTypeClass::Extra_Lifetime(void) const
+{
+	return (LifetimeRange > 0 ? Scen->RandomNumber(0, LifetimeRange) : 0);
+}
+
+
+float ParticleTypeClass::Extra_Speed(void) const
+{
+	return (VelocityRange > 0 ? (float)Random_Double(0.0, VelocityRange) : 0.0f);
+}
+
+/// <summary>
+/// How many states past StartStateAI a new particle begins, short of the end state.
+/// </summary>
+int ParticleTypeClass::Extra_State(void) const
+{
+	int const range = std::min(StartStateRange, EndStateAI - StartStateAI - 1);
+	return (range > 0 ? Scen->RandomNumber(0, range) : 0);
+}
+
+
+int ParticleTypeClass::Shown_Translucency(int state, int translucency) const
+{
+	if (EndTranslucencyState >= 0 && state >= EndTranslucencyState) {
+		return (std::max(translucency, EndTranslucency));
+	}
+	return (translucency);
+}
+
+
+/// <summary>
+/// Fetches the drawer for this particle's shape. Each palette is loaded once, when first drawn;
+/// a file that is missing leaves the animation palette in use.
+/// </summary>
+ConvertClass & ParticleTypeClass::Drawer(void) const
+{
+#ifdef _CustomPal
+	if (PaletteName[0] == '\0') {
+		return (*AnimDrawer);
+	}
+
+	static std::map<std::string, std::unique_ptr<ConvertClass>> drawers;
+	auto found = drawers.find(PaletteName);
+	if (found == drawers.end()) {
+		std::unique_ptr<ConvertClass> drawer;
+		PaletteClass palette;
+		AssetRef<PaletteClass> const source(PaletteName);
+		if (source.Copy_To(palette)) {
+			// Palette files hold six bit color.
+			for (int index = 0; index < PaletteClass::COLOR_COUNT; index++) {
+				palette[index] = RGBClass((unsigned char)(palette[index].Get_Red() << 2), (unsigned char)(palette[index].Get_Green() << 2), (unsigned char)(palette[index].Get_Blue() << 2));
+			}
+			drawer = std::make_unique<ConvertClass>(palette, GamePalette, *VisibleSurface, NUM_INTENSITY_LEVELS);
+		} else {
+			DebugString("%s not found; [%s] uses the animation palette.\n", PaletteName, Name());
+		}
+		found = drawers.emplace(PaletteName, std::move(drawer)).first;
+	}
+	return (found->second != nullptr ? *found->second : *AnimDrawer);
+#else
+	return (*AnimDrawer);
+#endif;
+}
 
 /// <summary>
 /// Fetches the particle type of the specified name, creating it if necessary.

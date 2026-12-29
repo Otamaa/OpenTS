@@ -18,7 +18,7 @@
 
 class WarheadTypeClass;
 class ParticleTypeClass;
-
+class ConvertClass;
 
 class ParticleTypeClass : public ObjectTypeClass
 {
@@ -183,6 +183,28 @@ class ParticleTypeClass : public ObjectTypeClass
 		 */
 		unsigned char Translucent25State;
 		unsigned char Translucent50State;
+
+		// A palette file for this particle's shape. Empty uses the animation palette.
+		char PaletteName[32];
+
+		// Each new particle gets up to this much extra lifetime, speed and starting state.
+		int LifetimeRange;
+		float VelocityRange;
+		int StartStateRange;
+
+		// How far gas and smoke may wander sideways in a step.
+		int MaxDriftSpeed;
+
+		// From this state on, the shape is at least this translucent. -1 turns it off.
+		int EndTranslucencyState;
+		int EndTranslucency;
+
+		// The rules both kinds of particle share.
+		int Extra_Lifetime(void) const;
+		float Extra_Speed(void) const;
+		int Extra_State(void) const;
+		int Shown_Translucency(int state, int translucency) const;
+		ConvertClass & Drawer(void) const;
 
 		/*
 		 * If this flag is true, then the particle's animation rate is scaled at creation so

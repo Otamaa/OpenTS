@@ -68,6 +68,7 @@
 #include "mouse.h"
 #include "savestream.h"
 #include "scenario.h"
+#include "shapecensus.h"
 #include "smudge.h"
 #include "sun.h"
 #include "tactical.h"
@@ -244,6 +245,8 @@ ObjectClass * SmudgeTypeClass::Create_One_Of(HouseClass *) const
  *=============================================================================================*/
 void SmudgeTypeClass::Draw_It(Point2D const & point, Rect const & cliprect, int size, int z, Cell const & cell) const
 {
+	ShapeSourceScopeClass const source(SHAPE_SOURCE_SMUDGE);
+
 	ShapeSet const * ptr = (ShapeSet const *)Get_Image_Data();
 	if (ptr != NULL) {
 		Point2D drawpoint = point;

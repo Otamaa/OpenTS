@@ -397,6 +397,10 @@ static void Draw_GPU_Report_Window(void)
 		return;
 	}
 
+	if (ImGui::Button("Compare now")) {
+		GPU_Debug_Request_Compare();
+	}
+	ImGui::SameLine();
 	if (ImGui::Button("Copy all")) {
 		ImGui::LogToClipboard();
 		for (std::size_t i = 0; i < GPU_Debug_Log_Count(); i++) {

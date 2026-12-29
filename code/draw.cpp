@@ -38,9 +38,39 @@
 #include "blit.h"
 #include "bsurface.h"
 #include "convert.h"
+#include "shapecensus.h"
 #include "shapeset.h"
+#include "tilerecorder.h"
 
 #include "zgrad.hh"
+
+#include <typeinfo>
+
+
+// Records a smudge for the comparison if it used a blitter the GPU path reproduces.
+static void Record_Smudge(ConvertClass const & convert, bool supported, bool plain, void const * data, Rect const & area, Rect const & clip, int intensity)
+{
+	if (!supported) {
+		Tile_Recorder_Note_Other_Draw();
+		return;
+	}
+
+	TileDrawRecordType record = {};
+	record.Image = data;
+	record.Translate = convert.Alpha_Color_Table();
+	record.IntensityLevels = convert.Alpha_Levels();
+	record.Brightness = intensity;
+	record.X = area.X;
+	record.Y = area.Y;
+	record.ClipX = clip.X;
+	record.ClipY = clip.Y;
+	record.ClipWidth = clip.Width;
+	record.ClipHeight = clip.Height;
+	record.ShapeWidth = area.Width;
+	record.ShapeHeight = area.Height;
+	record.ShapePlain = plain;
+	Tile_Recorder_Add(record);
+}
 
 
 /***********************************************************************************************
@@ -134,11 +164,26 @@ void Draw_Shape(Surface & surface, ConvertClass & convert, ShapeSet const * shap
 	if (shapefile->Is_RLE_Compressed(shapenum)) {
 		RLEBlitter const * blitter = convert.RLEBlitter_From_Flags(flags);
 		if (blitter != NULL) {
+			if (Shape_Census_Active()) {
+				Shape_Census_Record(typeid(*blitter).name(), true, (unsigned)flags, (int)zgrad, remap != NULL, z_shape != NULL, intensity != 1000);
+			}
+			// Smudges are drawn during the terrain pass, so the comparison needs them in order.
+			if (Tile_Recorder_Is_Recording() && Shape_Source_Current() == SHAPE_SOURCE_SMUDGE) {
+				Record_Smudge(convert, blitter == convert.Alpha_RLE_Blitter(), false, buffer,
+							  Rect(window.X + x, window.Y + y, rect.Width, rect.Height), window, intensity);
+			}
 			RLE_Blit(surface, window, Rect(x, y, rect.Width, rect.Height), shape, rect, rect, *blitter, height_offset, zgrad, intensity, 0, z_shape, zpoint);
 		}
 	} else {
 		Blitter const * blitter = convert.Blitter_From_Flags(flags);
 		if (blitter != NULL) {
+			if (Shape_Census_Active()) {
+				Shape_Census_Record(typeid(*blitter).name(), false, (unsigned)flags, (int)zgrad, remap != NULL, z_shape != NULL, intensity != 1000);
+			}
+			if (Tile_Recorder_Is_Recording() && Shape_Source_Current() == SHAPE_SOURCE_SMUDGE) {
+				Record_Smudge(convert, blitter == convert.Alpha_Blitter(), true, buffer,
+							  Rect(window.X + x, window.Y + y, rect.Width, rect.Height), window, intensity);
+			}
 			Bit_Blit(surface, window, Rect(x, y, rect.Width, rect.Height), shape, shape.Get_Rect(), rect, *blitter, height_offset, zgrad, intensity, 0);
 		}
 	}

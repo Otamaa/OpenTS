@@ -181,6 +181,12 @@ class ParticleSystemTypeClass : public ObjectTypeClass
 
 		// Draws the particles without making objects of them. Only for harmless effects.
 		bool IsVisualOnly;
+
+		// Frames a railgun's laser lasts.
+		int LaserDuration;
+
+		// Flashes a light of LightSize once, for systems other than sparks.
+		bool IsLightFlash;
 };
 
 ParticleSystemBehaviorType Particle_System_Behavior_From_Name(char const * name);

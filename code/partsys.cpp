@@ -63,7 +63,8 @@ ParticleSystemClass::ParticleSystemClass(ParticleSystemTypeClass const * type, C
 	SparkRadius(29),
 	IsMarkedForDeletion(false),
 	IsRandomSparkDirection(false),
-	IsVisual(false)
+	IsVisual(false),
+	HasFlashed(false)
 {
 	Create_ID();
 	ParticleSystems.Add(this);
@@ -124,7 +125,8 @@ ParticleSystemClass::ParticleSystemClass(void) :
 	SparkRadius(0),
 	IsMarkedForDeletion(false),
 	IsRandomSparkDirection(false),
-	IsVisual(false)
+	IsVisual(false),
+	HasFlashed(false)
 {
 	SystemParticles.clear();
 	ParticleSystems.Add(this);
@@ -628,13 +630,14 @@ void ParticleSystemClass::Railgun_AI(void)
 
 				double vp = (Random_Double(-0.5, 0.5) + velocity_accum) * (Class->VelocityPerturbationCoefficient * 0.5);
 				velocity_accum = (float)std::max(std::min(vp, Class->VelocityPerturbationCoefficient), -Class->MovementPerturbationCoefficient);
-				particle->Speed = velocity_accum + particle->Class->Velocity;
+				particle->Speed = velocity_accum + particle->Speed;
+
 				i++;
 			} while (i < num_particles);
 		}
 
 		if (Class->IsLaser) {
-			new LaserDrawClass(PositionCoord, SpawnCoord, 0, Class->LaserColor, RGBClass(0, 0, 0), RGBClass(0, 0, 0), 10, false, true, 0.5f, 0.0f);
+			new LaserDrawClass(PositionCoord, SpawnCoord, 0, Class->LaserColor, RGBClass(0, 0, 0), RGBClass(0, 0, 0), Class->LaserDuration, false, true, 0.5f, 0.0f);
 		}
 
 		IsMarkedForDeletion = true;
@@ -800,6 +803,14 @@ void ParticleSystemClass::AI(void)
 			break;
 	}
 
+		// A single flash as the system first gives off particles. Sparks light their own.
+	if (Class->IsLightFlash && !HasFlashed && Class->BehavesLike != PSYS_BEHAVIOR_SPARK && Particle_Count() > 0) {
+		HasFlashed = true;
+		if (Options.DetailLevel == 2 && Class->LightSize > 0 && !Class->OneFrameLight) {
+			new SpotLightClass(PositionCoord, Class->LightSize);
+		}
+	}
+
 	Lifetime--;
 	if (Lifetime == 0) {
 		Delete_Me();
@@ -890,6 +901,7 @@ void ParticleSystemClass::Serialize(SaveStreamClass & stream)
 	stream.Serialize(IsMarkedForDeletion);
 	stream.Serialize(IsRandomSparkDirection);
 	stream.Serialize(IsVisual);
+	stream.Serialize(HasFlashed);
 	stream.Serialize(MotionParticles);
 	stream.Serialize(ShapeParticles);
 }

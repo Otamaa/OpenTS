@@ -33,6 +33,12 @@ struct alignas(64) TileDrawRecordType
 	bool Fill;
 	bool DepthOnly;
 	bool Fog;
+
+	// Set only for a smudge, where Image is its first row, RLE unless ShapePlain is set, X and Y are its top left
+	// on the screen and Brightness is the light it was drawn with.
+	int ShapeWidth;
+	int ShapeHeight;
+	bool ShapePlain;
 };
 
 
@@ -48,7 +54,7 @@ TileDrawRecordType const * Tile_Recorder_Records(void);
 std::size_t Tile_Recorder_Count(void);
 
 
-// The number of smudges the pass drew. The GPU path does not draw them.
+// Draws made during the pass that the GPU path cannot reproduce.
 void Tile_Recorder_Note_Other_Draw(void);
 int Tile_Recorder_Other_Draws(void);
 

@@ -38,6 +38,7 @@ static int const COMPARE_LIMIT = 8;
 static int const ATLAS_WIDTH = 2048;
 
 static int _Comparisons = 0;
+static int _Allowed = COMPARE_LIMIT;
 static bool _Armed = false;
 static std::vector<std::uint16_t> _ColorBefore;
 static std::vector<std::uint16_t> _DepthBefore;
@@ -159,6 +160,49 @@ static PieceType Add_Extra(AtlasClass & atlas, IsoTileRecord const * record, boo
 }
 
 
+// Decodes an RLE shape. Each row starts with its own length in bytes, and a zero byte is
+// followed by the number of transparent pixels.
+static PieceType Add_Shape(AtlasClass & atlas, void const * data, int width, int height)
+{
+	PieceType piece = {0, 0, width, height};
+	atlas.Reserve(width, height, piece.X, piece.Y);
+
+	unsigned char const * row = (unsigned char const *)data;
+	for (int y = 0; y < height; y++) {
+		unsigned char const * source = row + 2;
+		for (int x = 0; x < width; ) {
+			unsigned char const value = *source++;
+			if (value == 0) {
+				x += *source++;
+			} else {
+				atlas.Put(piece.X + x, piece.Y + y, value, 0);
+				x++;
+			}
+		}
+		row += *(unsigned short const *)row;
+	}
+	return(piece);
+}
+
+
+// An uncompressed shape has one byte per pixel, and zero is transparent.
+static PieceType Add_Plain_Shape(AtlasClass & atlas, void const * data, int width, int height)
+{
+	PieceType piece = {0, 0, width, height};
+	atlas.Reserve(width, height, piece.X, piece.Y);
+
+	unsigned char const * source = (unsigned char const *)data;
+	for (int y = 0; y < height; y++) {
+		for (int x = 0; x < width; x++, source++) {
+			if (*source != 0) {
+				atlas.Put(piece.X + x, piece.Y + y, *source, 0);
+			}
+		}
+	}
+	return(piece);
+}
+
+
 // Clips a piece drawn at (x, y) on the screen and appends what survives.
 static bool Add_Clipped(std::vector<TerrainQuadType> & quads, TerrainQuadType quad, PieceType const & piece, int x, int y, TileDrawRecordType const & record)
 {
@@ -181,10 +225,16 @@ static bool Add_Clipped(std::vector<TerrainQuadType> & quads, TerrainQuadType qu
 }
 
 
+void Terrain_Compare_Allow_One(void)
+{
+	_Allowed = std::max(_Allowed, _Comparisons + 1);
+}
+
+
 void Terrain_Compare_Begin(Surface & surface)
 {
 	_Armed = false;
-	if (!GPU_Debug_Log_Enabled() || !Tile_Recorder_Is_Recording() || _Comparisons >= COMPARE_LIMIT) {
+	if (!GPU_Debug_Log_Enabled() || !Tile_Recorder_Is_Recording() || _Comparisons >= _Allowed) {
 		return;
 	}
 	if (surface.Bytes_Per_Pixel() != 2) {
@@ -224,6 +274,8 @@ void Terrain_Compare_End(Surface & surface)
 	AtlasClass atlas;
 	std::map<void const *, PieceType> diamonds;
 	std::map<std::pair<void const *, bool>, PieceType> extras;
+	std::map<void const *, PieceType> shapes;
+	int smudges = 0;
 	std::map<std::pair<unsigned short const *, int>, int> colorrows;
 	std::map<std::pair<int, int>, int> lightrows;
 	std::vector<std::uint16_t> colortables;
@@ -261,6 +313,19 @@ void Terrain_Compare_End(Surface & surface)
 		TerrainQuadType quad = {};
 		quad.ColorRow = colorrow->second;
 		quad.LightRow = lightrow->second;
+
+		// A smudge neither tests nor writes depth.
+		if (record.ShapeWidth > 0) {
+			auto shape = shapes.find(record.Image);
+			if (shape == shapes.end()) {
+				shape = shapes.emplace(record.Image, record.ShapePlain
+					? Add_Plain_Shape(atlas, record.Image, record.ShapeWidth, record.ShapeHeight)
+					: Add_Shape(atlas, record.Image, record.ShapeWidth, record.ShapeHeight)).first;
+			}
+			Add_Clipped(quads, quad, shape->second, record.X, record.Y, record);
+			smudges++;
+			continue;
+		}
 		quad.BaseDepth = record.BaseDepth;
 		quad.DepthTest = record.UseDepth && image->IsHasZData;
 
@@ -316,14 +381,14 @@ void Terrain_Compare_End(Surface & surface)
 		}
 	}
 
-	GPU_Debug_Log("Terrain compare %d: %d tiles, %d color and %d depth mismatches of %d pixels, %d smudges not drawn",
-				_Comparisons, (int)Tile_Recorder_Count(), badcolor, baddepth, (int)color.size(), Tile_Recorder_Other_Draws());
+	GPU_Debug_Log("Terrain compare %d: %d tiles, %d color and %d depth mismatches of %d pixels, %d smudges drawn, %d other draws missing",
+				_Comparisons, (int)Tile_Recorder_Count() - smudges, badcolor, baddepth, (int)color.size(), smudges, Tile_Recorder_Other_Draws());
 	if (first >= 0) {
 		GPU_Debug_Log("  first at (%d, %d): color software %04X GPU %04X before %04X, depth software %04X GPU %04X before %04X",
 					first % TacticalRect.Width, first / TacticalRect.Width,
 					color[first], gpucolor[first], _ColorBefore[first], depth[first], gpudepth[first], _DepthBefore[first]);
 	}
 	if (_Comparisons == COMPARE_LIMIT) {
-		GPU_Debug_Log("Terrain compare: that was the last one for this session");
+		GPU_Debug_Log("Terrain compare: no more automatic runs, use Compare now");
 	}
 }

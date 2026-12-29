@@ -23,6 +23,7 @@ static std::size_t const LINE_LIMIT = 200;
 
 static std::vector<std::string> _Lines;
 static bool _Enabled = false;
+static bool _CompareRequested = false;
 
 
 void GPU_Debug_Log_Enable(bool enabled)
@@ -66,4 +67,18 @@ std::size_t GPU_Debug_Log_Count(void)
 char const * GPU_Debug_Log_Line(std::size_t index)
 {
 	return(index < _Lines.size() ? _Lines[index].c_str() : "");
+}
+
+
+void GPU_Debug_Request_Compare(void)
+{
+	_CompareRequested = _Enabled;
+}
+
+
+bool GPU_Debug_Take_Compare_Request(void)
+{
+	bool const requested = _CompareRequested;
+	_CompareRequested = false;
+	return(requested);
 }
