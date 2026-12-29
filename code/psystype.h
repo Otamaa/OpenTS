@@ -178,6 +178,9 @@ class ParticleSystemTypeClass : public ObjectTypeClass
 		 * and waning with how full of particles the system is, rather than being cast once.
 		 */
 		bool OneFrameLight;
+
+		// Draws the particles without making objects of them. Only for harmless effects.
+		bool IsVisualOnly;
 };
 
 ParticleSystemBehaviorType Particle_System_Behavior_From_Name(char const * name);

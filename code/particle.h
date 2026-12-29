@@ -131,6 +131,9 @@ class ParticleClass : public ObjectClass
 		 */
 		bool IsToDie;
 
+		// The VisualOnly smoke of a system drifts by the same wind tables.
+		friend class ParticleSystemClass;
+
 	private:
 		/*
 		 * These are the X and Y offsets, expressed in leptons, that the prevailing wind

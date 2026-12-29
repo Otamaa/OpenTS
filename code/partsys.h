@@ -12,8 +12,11 @@
 #include "globals.h"
 #include "object.h"
 #include "vector.h"
+#include "vispart.h"
 
 #include "layer.hh"
+
+#include <vector>
 
 template<class T> class DynamicVectorClass;
 class ParticleSystemTypeClass;
@@ -63,6 +66,12 @@ class ParticleSystemClass : public ObjectClass
 		void Clear_System(void);
 		bool Delete_Particle(int index);
 
+		// Gives the last record added to a VisualOnly gas system a starting drift.
+		void Set_Newest_Drift(Coord const & drift);
+
+ 		// Draws the particles of every VisualOnly system.
+ 		static void Draw_All_Visual(Rect const & cliprect);
+
 	private:
 		void Gas_AI(void);
 		void Railgun_AI(void);
@@ -70,6 +79,26 @@ class ParticleSystemClass : public ObjectClass
 		void Spark_AI(void);
 		void Fire_AI(void);
 		void Web_AI(void);
+
+		bool Can_Be_Visual(void) const;
+		bool Takes_Visual_Particles(void) const;
+		ShapeParticle Make_Visual_Particle(ParticleTypeClass * type, Coord const & origin, Coord const & target) const;
+		void Add_Visual_Particle(Coord const & origin, Coord const & target, int shuffle);
+
+		int Particle_Count(void) const;
+
+		void Visual_AI(void);
+		void Visual_Spark_AI(void);
+		void Visual_Railgun_AI(void);
+		void Visual_Smoke_AI(void);
+		void Visual_Gas_AI(void);
+		void Visual_Fire_AI(void);
+
+		void Move_Sparks(void);
+		void Move_Smoke(void);
+		void Age_Particle_Colors(void);
+		void Remove_Expired_Particles(void);
+		void Draw_Visual_Particles(Rect const & cliprect) const;
 
 	public:
 		/*
@@ -90,7 +119,7 @@ class ParticleSystemClass : public ObjectClass
 		 * These are the particles the system is currently holding. The system tends them
 		 * every frame and is not considered spent until the last of them has died off.
 		 */
-		DynamicVectorClass<ParticleClass *> SystemParticles;
+		std::vector<ParticleClass *> SystemParticles;
 
 		/*
 		 * This is the coordinate the system aims its particles at, taken from the target
@@ -150,5 +179,10 @@ class ParticleSystemClass : public ObjectClass
 		 * identical spark bursts look different.
 		 */
 		bool IsRandomSparkDirection;
+
+		// Set for a system whose particles are the records below instead of objects.
+		bool IsVisual;
+		std::vector<MotionParticle> MotionParticles;
+		std::vector<ShapeParticle> ShapeParticles;
 
 };

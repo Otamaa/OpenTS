@@ -52,7 +52,8 @@ ParticleSystemTypeClass::ParticleSystemTypeClass(char const * ininame) :
 	LightSize(0),
 	LaserColor(),
 	IsLaser(false),
-	OneFrameLight(false)
+	OneFrameLight(false),
+	IsVisualOnly(false)
 {
 	Create_ID();
 	ParticleSystemTypes.Add(this);
@@ -111,6 +112,7 @@ bool ParticleSystemTypeClass::Read_INI(CCINIClass const & ini)
 		SparkSpawnFrames = ini.Get_Int(IniName, "SparkSpawnFrames", SparkSpawnFrames);
 		LightSize = ini.Get_Int(IniName, "LightSize", LightSize);
 		OneFrameLight = ini.Get_Bool(IniName, "OneFrameLight", OneFrameLight);
+		IsVisualOnly = ini.Get_Bool(IniName, "VisualOnly", IsVisualOnly);
 		SpawnSparkPercentage = ini.Get_Float(IniName, "SpawnSparkPercentage", SpawnSparkPercentage);
 
 		return(true);
@@ -189,6 +191,7 @@ void ParticleSystemTypeClass::Compute_CRC(CRCEngine & crc) const
 	crc(VelocityPerturbationCoefficient);
 	crc(SpawnSparkPercentage);
 	crc(SparkSpawnFrames);
+	crc(IsVisualOnly);
 }
 
 
@@ -229,6 +232,7 @@ void ParticleSystemTypeClass::Serialize(SaveStreamClass & stream)
 	stream.Serialize(LaserColor);
 	stream.Serialize(IsLaser);
 	stream.Serialize(OneFrameLight);
+	stream.Serialize(IsVisualOnly);
 }
 
 

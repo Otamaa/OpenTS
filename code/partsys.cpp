@@ -39,7 +39,7 @@
 extern short SineTable[];
 
 
-/// <summary>
+	/// <summary>
 /// Creates a particle system of the specified type.
 /// This routine adds the new system to the global particle system list and places
 /// it on the map. The system aims its particles at the target object, or at the
@@ -62,12 +62,13 @@ ParticleSystemClass::ParticleSystemClass(ParticleSystemTypeClass const * type, C
 	SparkSpawnFrames(Class->SparkSpawnFrames),
 	SparkRadius(29),
 	IsMarkedForDeletion(false),
-	IsRandomSparkDirection(false)
+	IsRandomSparkDirection(false),
+	IsVisual(false)
 {
 	Create_ID();
 	ParticleSystems.Add(this);
 
-	SystemParticles.Clear();
+	SystemParticles.clear();
 
 	if (target != NULL) {
 		SpawnCoord = target->Center_Coord();
@@ -94,6 +95,7 @@ ParticleSystemClass::ParticleSystemClass(ParticleSystemTypeClass const * type, C
 		Target = target;
 	}
 
+	IsVisual = Can_Be_Visual();
 	Unlimbo(spawn);
 
 	if (Source != NULL) {
@@ -121,9 +123,10 @@ ParticleSystemClass::ParticleSystemClass(void) :
 	SparkSpawnFrames(0),
 	SparkRadius(0),
 	IsMarkedForDeletion(false),
-	IsRandomSparkDirection(false)
+	IsRandomSparkDirection(false),
+	IsVisual(false)
 {
-	SystemParticles.Clear();
+	SystemParticles.clear();
 	ParticleSystems.Add(this);
 	ObjectPtrTracker.Add(this);
 }
@@ -139,12 +142,11 @@ ParticleSystemClass::~ParticleSystemClass(void)
 	Detach_This_From_All(this);
 	Limbo();
 
-	while (SystemParticles.Count()) {
+	while (SystemParticles.size()) {
 		delete SystemParticles[0];
 		ObjectsToDelete.Delete(SystemParticles[0]);
-		SystemParticles.Delete(SystemParticles[0]);
+		std::erase(SystemParticles, SystemParticles[0]);
 	}
-
 	Class = NULL;
 
 	ParticleSystems.Delete(this);
@@ -162,8 +164,8 @@ ParticleSystemClass::~ParticleSystemClass(void)
 void ParticleSystemClass::Draw_It(Point2D const & point, Rect const & cliprect) const
 {
 	if (Class->OneFrameLight) {
-		if (Class->LightSize > 0 && SystemParticles.Count() > 0) {
-			float cap = (float)SystemParticles.Count() / (float)Class->ParticleCap;
+		if (Class->LightSize > 0 && Particle_Count() > 0) {
+			float cap = (float)Particle_Count() / (float)Class->ParticleCap;
 			float fullness = std::max(0.4f, std::min(1.0f, cap));
 			int spotsize = (int)(fullness * Class->LightSize);
 			SpotLightClass * spotlight = new SpotLightClass(PositionCoord, spotsize);
@@ -185,13 +187,23 @@ void ParticleSystemClass::Draw_It(Point2D const & point, Rect const & cliprect) 
 /// <returns>Returns with a pointer to the particle created. Otherwise, NULL is returned.</returns>
 ParticleClass * ParticleSystemClass::Spawn_Held_Particle(Coord const & coord1, Coord const & coord2)
 {
-	if (Class->HoldsWhat == PARTICLE_NONE) {
+	// A VisualOnly system makes its own particles and takes no others.
+	if (IsVisual || Class->HoldsWhat == PARTICLE_NONE) {
 		return(NULL);
+	}
+
+	// A VisualOnly gas or fire system records the particle. The other VisualOnly systems make
+	// their own and take no more. Either way there is no object to return.
+	if (IsVisual) {
+		if (Takes_Visual_Particles()) {
+			Add_Visual_Particle(coord1, coord2, 1);
+		}
+		return (NULL);
 	}
 
 	ParticleClass * particle = new ParticleClass(ParticleTypes[Class->HoldsWhat], coord1, coord2, this);
 	if (particle != NULL) {
-		SystemParticles.Add(particle);
+		SystemParticles.emplace_back(particle);
 		return(particle);
 	}
 	return(NULL);
@@ -206,9 +218,18 @@ ParticleClass * ParticleSystemClass::Spawn_Held_Particle(Coord const & coord1, C
 /// <returns>Returns with a pointer to the particle created. Otherwise, NULL is returned.</returns>
 ParticleClass * ParticleSystemClass::Spawn_Particle(ParticleTypeClass * type, Coord const & coord)
 {
+	// A VisualOnly gas or fire system records the particle. The other VisualOnly systems make
+	// their own and take no more. Either way there is no object to return.
+	//if (IsVisual) {
+	//	if (Takes_Visual_Particles()) {
+	//		Add_Visual_Particle(coord1, COORD_NONE, 1);
+	//	}
+	//	return (NULL);
+	//}
+
 	ParticleClass * particle = new ParticleClass(type, coord, COORD_NONE, this);
 	if (particle != NULL) {
-		SystemParticles.Add(particle);
+		SystemParticles.emplace_back(particle);
 		return(particle);
 	}
 	return(NULL);
@@ -227,8 +248,18 @@ ParticleClass * ParticleSystemClass::Spawn_Particle(ParticleTypeClass * type, Co
 /// <returns>Returns with a pointer to the particle created. Otherwise, NULL is returned.</returns>
 ParticleClass * ParticleSystemClass::Spawn_Held_Particle_Random(Coord const & coord1, Coord const & coord2, int v)
 {
-	if (Class->HoldsWhat == PARTICLE_NONE) {
+	// A VisualOnly system makes its own particles and takes no others.
+	if (IsVisual || Class->HoldsWhat == PARTICLE_NONE) {
 		return(NULL);
+	}
+
+	// A VisualOnly gas or fire system records the particle. The other VisualOnly systems make
+	// their own and take no more. Either way there is no object to return.
+	if (IsVisual) {
+		if (Takes_Visual_Particles()) {
+			Add_Visual_Particle(coord1, coord2, v);
+		}
+		return (NULL);
 	}
 
 	ParticleClass * particle = new ParticleClass(ParticleTypes[Class->HoldsWhat], coord1, coord2, this);
@@ -236,9 +267,9 @@ ParticleClass * ParticleSystemClass::Spawn_Held_Particle_Random(Coord const & co
 		return(NULL);
 	}
 
-	SystemParticles.Add(particle);
+	SystemParticles.emplace_back(particle);
 
-	int active_count = SystemParticles.Count();
+	int active_count = (int)SystemParticles.size();
 	ParticleClass **vector = &SystemParticles[0];
 
 	int random_range = std::min(active_count, v);
@@ -268,9 +299,9 @@ ParticleClass * ParticleSystemClass::Spawn_Held_Particle_Random(Coord const & co
 /// <returns>bool; Was there a particle at that index to remove?</returns>
 bool ParticleSystemClass::Delete_Particle(int index)
 {
-	if (index < SystemParticles.Count()) {
+	if (index < (int)SystemParticles.size()) {
 		SystemParticles[index]->Delete_Me();
-		SystemParticles.Delete(SystemParticles[index]);
+		std::erase(SystemParticles,SystemParticles[index]);
 		return(true);
 	}
 	return(false);
@@ -282,7 +313,7 @@ bool ParticleSystemClass::Delete_Particle(int index)
 /// </summary>
 void ParticleSystemClass::Clear_System(void)
 {
-	for (int i = SystemParticles.Count() - 1; i >= 0; i--) {
+	for (int i = (int)SystemParticles.size() - 1; i >= 0; i--) {
 		Delete_Particle(i);
 	}
 }
@@ -298,11 +329,11 @@ void ParticleSystemClass::Gas_AI(void)
 {
 	int i;
 
-	for (i = SystemParticles.Count()-1; i >= 0; i--) {
+	for (i = (int)SystemParticles.size() - 1; i >= 0; i--) {
 		SystemParticles[i]->Behavior_AI();
 	}
 
-	for (i = SystemParticles.Count()-1; i >= 0; i--) {
+	for (i = (int)SystemParticles.size() - 1; i >= 0; i--) {
 		ParticleClass *spart = SystemParticles[i];
 		if (spart->IsToDie) {
 			if (spart->Class->NextParticle != PARTICLE_NONE) {
@@ -311,7 +342,7 @@ void ParticleSystemClass::Gas_AI(void)
 				Coord ncoord = coord + spart->Class->NextParticleOffset;
 				ParticleClass *npart = new ParticleClass(next, ncoord);
 				if (npart != NULL) {
-					SystemParticles.Add(npart);
+					SystemParticles.emplace_back(npart);
 					npart->Speed = spart->Speed;
 					npart->GasDrift = spart->GasDrift;
 				}
@@ -402,11 +433,11 @@ void ParticleSystemClass::Spark_AI(void)
 		}
 	}
 
-	for (int i = 0; i < SystemParticles.Count(); i++) {
+	for (int i = 0; i < (int)SystemParticles.size(); i++) {
 		SystemParticles[i]->Behavior_AI();
 	}
 
-	for (int j = SystemParticles.Count() - 1; j >= 0; j--) {
+	for (int j = (int)SystemParticles.size() - 1; j >= 0; j--) {
 		ParticleClass * particle = SystemParticles[j];
 		if (particle->IsToDie) {
 			particle->Delete_Me();
@@ -430,11 +461,11 @@ void ParticleSystemClass::Smoke_AI(void)
 		Set_Coord(Source->Center_Coord() + CoordOffset);
 	}
 
-	for (i = 0; i < SystemParticles.Count(); i++) {
+	for (i = 0; i < (int)SystemParticles.size(); i++) {
 		SystemParticles[i]->Behavior_AI();
 	}
 
-	for (i = SystemParticles.Count() - 1; i >= 0; i--) {
+	for (i = (int)SystemParticles.size() - 1; i >= 0; i--) {
 		ParticleClass *spart = SystemParticles[i];
 		if (spart->IsToDie) {
 			if (spart->Class->NextParticle != PARTICLE_NONE) {
@@ -468,7 +499,7 @@ void ParticleSystemClass::Smoke_AI(void)
 				ncoord.X = x + xrand;
 				ParticleClass *npart = new ParticleClass(next, ncoord);
 				if (npart != NULL) {
-					SystemParticles.Add(npart);
+					SystemParticles.emplace_back(npart);
 					if (npart != NULL) {
 						npart->Speed = spart->Speed;
 						npart->Translucency = spart->Translucency + (Scen->RandomNumber() % 6 != 0 ? 25 : 0);
@@ -481,7 +512,7 @@ void ParticleSystemClass::Smoke_AI(void)
 				pcoord.Z = z;
 				ParticleClass *ppart = new ParticleClass(next, pcoord);
 				if (ppart != NULL) {
-					SystemParticles.Add(ppart);
+					SystemParticles.emplace_back(ppart);
 					ppart->Speed = spart->Speed;
 					ppart->Translucency = spart->Translucency + (Scen->RandomNumber() % 6 != 0 ? 25 : 0);
 				}
@@ -503,7 +534,7 @@ void ParticleSystemClass::Smoke_AI(void)
 			if (Class->HoldsWhat != PARTICLE_NONE) {
 				ParticleClass *npart = new ParticleClass(ParticleTypes[Class->HoldsWhat], scoord, SpawnCoord, this);
 				if (npart != NULL) {
-					SystemParticles.Add(npart);
+					SystemParticles.emplace_back(npart);
 					if (SpawnFrames > Class->SpawnTranslucencyCutoff) {
 						npart->Translucency += 25;
 					}
@@ -534,7 +565,7 @@ void ParticleSystemClass::Railgun_AI(void)
 {
 	int i;
 
-	if (!IsMarkedForDeletion && !SystemParticles.Count()) {
+	if (!IsMarkedForDeletion && SystemParticles.empty()) {
 		Coord pos = Get_Coord();
 		int dx = SpawnCoord.X - pos.X;
 		int dy = SpawnCoord.Y - pos.Y;
@@ -609,11 +640,11 @@ void ParticleSystemClass::Railgun_AI(void)
 		IsMarkedForDeletion = true;
 	}
 
-	for (i = 0; i < SystemParticles.Count(); i++) {
+	for (i = 0; i < (int)SystemParticles.size(); i++) {
 		SystemParticles[i]->Behavior_AI();
 	}
 
-	for (int j = SystemParticles.Count() - 1; j >= 0; j--) {
+	for (int j = (int)SystemParticles.size() - 1; j >= 0; j--) {
 		ParticleClass * particle = SystemParticles[j];
 		if (particle->IsToDie) {
 			particle->Delete_Me();
@@ -640,13 +671,13 @@ void ParticleSystemClass::Fire_AI(void)
 {
 	int i;
 
-	for (i = SystemParticles.Count()-1; i >= 0; i--) {
+	for (i = (int)SystemParticles.size() - 1; i >= 0; i--) {
 		ParticleClass *spart = SystemParticles[i];
 		spart->Behavior_AI();
 		spart->Motion_AI();
 	}
 
-	for (i = SystemParticles.Count()-1; i >= 0; i--) {
+	for (i = (int)SystemParticles.size() - 1; i >= 0; i--) {
 		ParticleClass *spart = SystemParticles[i];
 		if (spart->IsToDie) {
 			spart->Delete_Me();
@@ -709,11 +740,11 @@ void ParticleSystemClass::Web_AI(void)
 {
 	int i;
 
-	for (i = SystemParticles.Count()-1; i >= 0; i--) {
+	for (i = (int)SystemParticles.size() - 1; i >= 0; i--) {
 		SystemParticles[i]->Behavior_AI();
 	}
 
-	for (i = SystemParticles.Count()-1; i >= 0; i--) {
+	for (i = (int)SystemParticles.size() - 1; i >= 0; i--) {
 		ParticleClass *spart = SystemParticles[i];
 		if (spart->IsToDie) {
 			if (spart->Class->NextParticle != PARTICLE_NONE) {
@@ -722,7 +753,7 @@ void ParticleSystemClass::Web_AI(void)
 				Coord ncoord = coord + spart->Class->NextParticleOffset;
 				ParticleClass *npart = new ParticleClass(next, ncoord);
 				if (npart != NULL) {
-					SystemParticles.Add(npart);
+					SystemParticles.emplace_back(npart);
 					npart->Speed = spart->Speed;
 					npart->GasDrift = spart->GasDrift;
 				}
@@ -743,7 +774,9 @@ void ParticleSystemClass::Web_AI(void)
 /// </summary>
 void ParticleSystemClass::AI(void)
 {
-	switch (Class->BehavesLike) {
+	if (IsVisual) {
+		Visual_AI();
+	} else switch (Class->BehavesLike) {
 		case PSYS_BEHAVIOR_SMOKE:
 			Smoke_AI();
 			break;
@@ -770,8 +803,16 @@ void ParticleSystemClass::AI(void)
 	Lifetime--;
 	if (Lifetime == 0) {
 		Delete_Me();
+
+			// A VisualOnly spark, railgun or smoke system lets its particles finish, as in Ares.
+		if (IsVisual && !Takes_Visual_Particles()) {
+			IsMarkedForDeletion = true;
+		} else {
+			Delete_Me();
+		}
 	}
-	if (IsActive && (IsMarkedForDeletion && SystemParticles.Count() == 0)) {
+
+	if (IsActive && (IsMarkedForDeletion && Particle_Count() == 0)) {
 		Limbo();
 		IsActive = false;
 		ObjectsToDelete.Add(this);
@@ -787,7 +828,7 @@ void ParticleSystemClass::AI(void)
 /// <returns>bool; Is the particle system spent?</returns>
 bool ParticleSystemClass::Is_Inactive(void) const
 {
-	return(IsMarkedForDeletion && SystemParticles.Count() == 0);
+	return(IsMarkedForDeletion && Particle_Count() == 0);
 }
 
 
@@ -812,7 +853,9 @@ LayerType ParticleSystemClass::In_Which_Layer(void) const
 void ParticleSystemClass::Detach(AbstractClass const * target, bool all)
 {
 	BASECLASS::Detach(target, all);
-	SystemParticles.Delete((ParticleClass *)target);
+
+	std::erase(SystemParticles, (ParticleClass *)target);
+
 	if (target == Class) {
 		Class = NULL;
 	}
@@ -846,6 +889,9 @@ void ParticleSystemClass::Serialize(SaveStreamClass & stream)
 	stream.Serialize(SparkRadius);
 	stream.Serialize(IsMarkedForDeletion);
 	stream.Serialize(IsRandomSparkDirection);
+	stream.Serialize(IsVisual);
+	stream.Serialize(MotionParticles);
+	stream.Serialize(ShapeParticles);
 }
 
 
@@ -864,7 +910,7 @@ void ParticleSystemClass::Compute_CRC(CRCEngine & crc) const
 	crc(CoordOffset.X);
 	crc(CoordOffset.Y);
 	crc(CoordOffset.Z);
-	for (int i = 0; i < SystemParticles.Count(); i++) {
+	for (int i = 0; i < (int)SystemParticles.size(); i++) {
 		crc(SystemParticles[i]->Fetch_ID());
 	}
 	crc(SpawnCoord.X);
@@ -881,6 +927,8 @@ void ParticleSystemClass::Compute_CRC(CRCEngine & crc) const
 	crc(SparkSpawnFrames);
 	crc(IsMarkedForDeletion);
 	crc(IsRandomSparkDirection);
+	crc((int)MotionParticles.size());
+	crc((int)ShapeParticles.size());
 }
 
 
