@@ -31,9 +31,6 @@
 
 #include "always.h"
 
-#include "dbgprint.h"
-#include "pngart.h"
-#include "ramfile.h"
 #include "pcx.h"
 
 #include "dsurface.h"
@@ -108,38 +105,6 @@ bool Read_PCX_Size(FileClass & file, int & width, int & height)
 							 }
 
 
-// Told apart by content, so a PNG is read whatever it is called.
-static bool Is_Png(FileClass & file)
-{
-	unsigned char signature[4] = {};
-	file.Open(FileClass::READ);
-	file.Read(signature, sizeof(signature));
-	file.Close();
-	return(signature[0] == 0x89 && signature[1] == 'P' && signature[2] == 'N' && signature[3] == 'G');
-}
-
-
-// Decodes the PNG and hands it to the PCX reader, which builds the surface.
-static Surface * Read_PNG_File(FileClass & file, PaletteClass * palette, void * buffer, int size)
-{
-	file.Open(FileClass::READ);
-	std::vector<std::uint8_t> png(static_cast<std::size_t>(file.Size()));
-	int const length = file.Read(png.data(), static_cast<int>(png.size()));
-	file.Close();
-
-	PngImageStruct image;
-	std::string reason = "could not be read";
-	if (length != static_cast<int>(png.size()) || !PngArt::Decode(png, image, reason)) {
-		DebugString("[Pak] %s %s\n", file.File_Name(), reason.c_str());
-		return(NULL);
-	}
-
-	std::vector<std::uint8_t> pcx = PngArt::To_Pcx(image);
-	RAMFileClass memory(pcx.data(), static_cast<int>(pcx.size()));
-	return(Read_PCX_File(memory, palette, buffer, size));
-}
-
-
 Surface * Read_PCX_File(FileClass & file_handle, PaletteClass * palette, void * Buff, int Size)
 {
 	unsigned					i, j;
@@ -155,10 +120,6 @@ Surface * Read_PCX_File(FileClass & file_handle, PaletteClass * palette, void * 
 	BSurface * pic;
 
 	if (!file_handle.Is_Available()) return(NULL);
-
-	if (Is_Png(file_handle)) {
-		return(Read_PNG_File(file_handle, palette, Buff, Size));
-	}
 
 	file_handle.Open(FileClass::READ);
 

@@ -77,7 +77,6 @@
 #include "always.h"
 
 #include "cell.h"
-#include "terrainbatch.h"
 
 #include "_alpha.h"
 #include "_bench.h"
@@ -3890,7 +3889,7 @@ crate_money:
 			*/
 			case CRATE_CLOAK:
 				DebugString("Crate at %d,%d contains cloaking device\n", CellID.X, CellID.Y);
-				for (index = 0; index < (int)DisplayClass::Layer[LAYER_GROUND].size(); index++) {
+				for (index = 0; index < DisplayClass::Layer[LAYER_GROUND].Count(); index++) {
 					ObjectClass * obj = DisplayClass::Layer[LAYER_GROUND][index];
 
 					if (obj != NULL && obj->IsDown && obj->Is_Techno() && Distance(Cell_Coord(), obj->Center_Coord()) < Rule->CrateRadius) {
@@ -3904,7 +3903,7 @@ crate_money:
 			 */
 			case CRATE_VETERAN:
 				DebugString("Crate at %d,%d contains veterancy(TM)\n", CellID.X, CellID.Y);
-				for (index = 0; index < (int)DisplayClass::Layer[LAYER_GROUND].size(); index++) {
+				for (index = 0; index < DisplayClass::Layer[LAYER_GROUND].Count(); index++) {
 					ObjectClass * obj = DisplayClass::Layer[LAYER_GROUND][index];
 
 					if (obj != NULL && obj->IsDown && obj->Is_Techno() &&
@@ -3927,7 +3926,7 @@ crate_money:
 				if (object->IsOwnedByPlayer) {
 					Sound_Effect(Rule->HealCrateSound, object->Center_Coord());
 				}
-				for (index = 0; index < (int)Logic.size(); index++) {
+				for (index = 0; index < Logic.Count(); index++) {
 					ObjectClass * obj = Logic[index];
 
 					if (obj && object->Is_Techno() && object->House == obj->Owner_HouseClass()) {
@@ -3956,7 +3955,7 @@ crate_money:
 
 			case CRATE_ARMOR:
 				DebugString("Crate at %d,%d contains armor\n", CellID.X, CellID.Y);
-				for (index = 0; index < (int)DisplayClass::Layer[LAYER_GROUND].size(); index++) {
+				for (index = 0; index < DisplayClass::Layer[LAYER_GROUND].Count(); index++) {
 					ObjectClass * obj = DisplayClass::Layer[LAYER_GROUND][index];
 
 					if (obj != NULL && obj->Is_Techno() && Distance(Cell_Coord(), obj->Center_Coord()) < Rule->CrateRadius && (Rule->IsArmorCrateStacking || ((TechnoClass *)obj)->ArmorBias == 1)) {
@@ -3975,7 +3974,7 @@ crate_money:
 
 			case CRATE_SPEED:
 				DebugString("Crate at %d,%d contains speed\n", CellID.X, CellID.Y);
-				for (index = 0; index < (int)DisplayClass::Layer[LAYER_GROUND].size(); index++) {
+				for (index = 0; index < DisplayClass::Layer[LAYER_GROUND].Count(); index++) {
 					ObjectClass * obj = DisplayClass::Layer[LAYER_GROUND][index];
 
 					if (obj && obj->Is_Foot() && Distance(Cell_Coord(), obj->Center_Coord()) < Rule->CrateRadius && ((FootClass *)obj)->SpeedBias == 1 && obj->RTTI != RTTI_AIRCRAFT) {
@@ -3989,7 +3988,7 @@ crate_money:
 
 			case CRATE_FIREPOWER:
 				DebugString("Crate at %d,%d contains firepower\n", CellID.X, CellID.Y);
-				for (index = 0; index < (int)DisplayClass::Layer[LAYER_GROUND].size(); index++) {
+				for (index = 0; index < DisplayClass::Layer[LAYER_GROUND].Count(); index++) {
 					ObjectClass * obj = DisplayClass::Layer[LAYER_GROUND][index];
 
 					if (obj && obj->Is_Techno() && Distance(Cell_Coord(), obj->Center_Coord()) < Rule->CrateRadius && (Rule->IsFirepowerCrateStacking || ((TechnoClass *)obj)->FirepowerBias == 1)) {
@@ -6451,24 +6450,4 @@ int CellClass::What_Am_I(void) const
 RTTIType CellClass::Fetch_RTTI(void) const
 {
 	return(RTTI_CELL);
-}
-
-
-/// <summary>
-/// Adds this cell's ground to a GPU terrain batch, placed as Draw_It places it.
-/// </summary>
-void CellClass::Record_Ground(TerrainBatchClass & batch, int x, int y)
-{
-	if (Drawer == NULL) {
-		Init_Drawer(NULL);
-	}
-
-	IsometricTileTypeClass * ittype = NULL;
-	int icon = 0;
-	int subtile = 0;
-	Fetch_Icon(ittype, subtile, &icon, true);
-
-	if (ittype != NULL && ittype->Get_Image_Data()) {
-		ittype->Record_Tile(batch, Drawer, subtile, x, y - LEVEL_PIXEL_H_1 * Height, Height, TileBrightness, icon);
-	}
 }

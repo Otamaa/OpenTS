@@ -11,10 +11,6 @@
 
 #include "nativewindow.hh"
 #include "scalefilter.h"
-#include "terrainbatch.h"
-#include "worldlayer.h"
-
-#include <cstdint>
 
 
 enum BackendRenderer {
@@ -43,20 +39,11 @@ void Backend_On_Resize(int drawablewidth, int drawableheight);
 // The filter and sharpening the next presents use. Sharpness is 0 to 100.
 void Backend_Set_Scale_Filter(ScaleFilter::Type filter, int sharpness);
 
-// With layering on, the filters touch only the battlefield rectangle given with the
-// interface layer, and nothing until one is given. The layer holds one value per frame
-// pixel, as WorldLayerClass::Build makes it. With layering off they take the whole frame.
-void Backend_Set_Layering(bool enabled);
-void Backend_Set_World_Layer(std::uint32_t const * layer, LayerRectClass const & world);
-
-// The GPU terrain preview. Set keeps a copy of the batch and the frame rectangle it is
-// to cover; Draw paints it over the presented frame, given where that frame went. A
-// batch that has not been set again for a second is dropped.
-void Backend_Set_Terrain(TerrainBatchClass const & batch, LayerRectClass const & region);
-void Backend_Draw_Terrain(int destx, int desty, int destwidth, int destheight);
-
 bool Backend_Present(void const * pixels, int pitch, int destx, int desty, int destwidth, int destheight, BackendScaleMode mode);
 void Backend_End_Frame(void);
+
+// Draws the GPU sprite path's validation quad over each presented frame.
+void Backend_Set_Sprite_Test_Quad(bool enabled);
 
 void Backend_Build_Ortho_Projection(float * result, int width, int height);
 

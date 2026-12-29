@@ -89,12 +89,23 @@ bool JsonReaderClass::Read_Object(int depth, std::map<std::string, std::string> 
 		}
 		Skip_Space();
 
-		bool const is_string = Peek() == '"';
-		if (!Read_Value(depth, &value)) {
-			return(false);
-		}
-		if (members != nullptr && is_string) {
-			(*members)[key] = value;
+		// One level of nesting is kept, as "outer/inner".
+		if (members != nullptr && depth == 0 && Peek() == '{') {
+			std::map<std::string, std::string> inner;
+			if (!Read_Object(depth + 1, &inner)) {
+				return(false);
+			}
+			for (auto const & [name, text] : inner) {
+				(*members)[key + "/" + name] = text;
+			}
+		} else {
+			bool const is_string = Peek() == '"';
+			if (!Read_Value(depth, &value)) {
+				return(false);
+			}
+			if (members != nullptr && is_string) {
+				(*members)[key] = value;
+			}
 		}
 
 		Skip_Space();
@@ -330,5 +341,65 @@ bool PakManifestStruct::Parse(std::string const & text, PakManifestStruct & mani
 	}
 
 	manifest.Version = version->second;
+	return(true);
+}
+
+
+//----------------------------------------------------------------------------
+// ArtOptionsStruct
+//----------------------------------------------------------------------------
+static std::string Upper(std::string text)
+{
+	for (char & letter : text) {
+		if (letter >= 'a' && letter <= 'z') {
+			letter = static_cast<char>(letter - 'a' + 'A');
+		}
+	}
+	return(text);
+}
+
+
+static bool Read_Choice(std::string const & value, bool & keep, std::string & reason)
+{
+	if (value != "keep" && value != "discard") {
+		reason = "has an alpha value that is not \"keep\" or \"discard\"";
+		return(false);
+	}
+	keep = value == "keep";
+	return(true);
+}
+
+
+bool ArtOptionsStruct::Keeps(std::string const & name) const
+{
+	auto const found = Files.find(Upper(name));
+	return(found != Files.end() ? found->second : KeepAlpha);
+}
+
+
+bool ArtOptionsStruct::Parse(std::string const & text, ArtOptionsStruct & options, std::string & reason)
+{
+	std::map<std::string, std::string> members;
+	if (!JsonReaderClass(text).Read_Document(members)) {
+		reason = "is not a valid JSON object";
+		return(false);
+	}
+
+	static std::string const per_file = "alphaFiles/";
+	for (auto const & [key, value] : members) {
+		bool keep = true;
+		if (key == "alpha") {
+			if (!Read_Choice(value, keep, reason)) {
+				return(false);
+			}
+			options.KeepAlpha = keep;
+		}
+		if (key.starts_with(per_file)) {
+			if (!Read_Choice(value, keep, reason)) {
+				return(false);
+			}
+			options.Files[Upper(key.substr(per_file.size()))] = keep;
+		}
+	}
 	return(true);
 }

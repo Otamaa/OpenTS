@@ -126,6 +126,9 @@ OptionsClass::OptionsClass(void) :
 	SidebarCameoText(true),
 	SidebarSorting(true),
 	ActionLines(true),
+	PlacementPreview(true),
+	BuildArea(true),
+	BuildAreaDashed(false),
 	ToolTips(true),
 	AltToRally(false),
 	SimulateWhileUnfocused(false),
@@ -142,11 +145,11 @@ OptionsClass::OptionsClass(void) :
 	ScaleMode(VIDEO_SCALE_PIXELART),
 	ScaleFilterType(ScaleFilter::SCALE_FILTER_NONE),
 	Sharpness(0),
-	FilterBattlefieldOnly(true),
-	GPUTerrainPreview(false),
 	IntegerScaling(false),
 	VSync(false),
 	Renderer(0),
+	SpriteTestQuad(false),
+	GpuTerrain(false),
 	CursorScale(0),
 	SystemCursor(false),
 	SoundLatency(9),
@@ -410,6 +413,15 @@ void OptionsClass::Load_Settings(void)
 	ActionLines = ConfigINI.Get_Bool("Options", "UnitActionLines", ActionLines);
 	DebugString("ActionLines are %s\n", ActionLines == true ? "ON" : "OFF");
 
+	PlacementPreview = ConfigINI.Get_Bool("Options", "PlacementPreview", PlacementPreview);
+	DebugString("PlacementPreview is %s\n", PlacementPreview == true ? "ON" : "OFF");
+
+	BuildArea = ConfigINI.Get_Bool("Options", "BuildArea", BuildArea);
+	DebugString("BuildArea is %s\n", BuildArea == true ? "ON" : "OFF");
+
+	BuildAreaDashed = ConfigINI.Get_Bool("Options", "BuildAreaDashed", BuildAreaDashed);
+	DebugString("BuildAreaDashed is %s\n", BuildAreaDashed == true ? "ON" : "OFF");
+
 	ToolTips = ConfigINI.Get_Bool("Options", "ToolTips", ToolTips);
 	DebugString("ToolTips are %s\n", ToolTips == true ? "ON" : "OFF");
 
@@ -444,8 +456,6 @@ void OptionsClass::Load_Settings(void)
 	ConfigINI.Get_String("Video", "ScaleFilter", (char *)ScaleFilter::Name(filter), filtername, sizeof(filtername));
 	ScaleFilterType = ScaleFilter::From_Name(filtername, filter);
 	Sharpness = ScaleFilter::Clamp_Sharpness(ConfigINI.Get_Int("Video", "Sharpness", Sharpness));
-	FilterBattlefieldOnly = ConfigINI.Get_Bool("Video", "FilterBattlefieldOnly", FilterBattlefieldOnly);
-	GPUTerrainPreview = ConfigINI.Get_Bool("Video", "GPUTerrainPreview", GPUTerrainPreview);
 	DebugString("ScaleFilter is %s, Sharpness = %d\n", ScaleFilter::Name(static_cast<ScaleFilter::Type>(ScaleFilterType)), Sharpness);
 
 	CursorScale = ConfigINI.Get_Int("Video", "CursorScale", CursorScale);
@@ -504,6 +514,9 @@ void OptionsClass::Save_Settings (void)
 	ConfigINI.Put_Bool("Options", "SidebarCameoText", SidebarCameoText);
 	ConfigINI.Put_Bool("Options", "SidebarSorting", SidebarSorting);
 	ConfigINI.Put_Bool("Options", "UnitActionLines", ActionLines);
+	ConfigINI.Put_Bool("Options", "PlacementPreview", PlacementPreview);
+	ConfigINI.Put_Bool("Options", "BuildArea", BuildArea);
+	ConfigINI.Put_Bool("Options", "BuildAreaDashed", BuildAreaDashed);
 	ConfigINI.Put_Bool("Options", "ToolTips", ToolTips);
 	ConfigINI.Put_Bool("Options", "AltToRally", AltToRally);
 	ConfigINI.Put_Bool("Options", "SimulateWhileUnfocused", SimulateWhileUnfocused);
@@ -518,8 +531,6 @@ void OptionsClass::Save_Settings (void)
 	ConfigINI.Put_String("Video", "ScaleMode", (char *)Scale_Mode_Name(ScaleMode));
 	ConfigINI.Put_String("Video", "ScaleFilter", (char *)ScaleFilter::Name(static_cast<ScaleFilter::Type>(ScaleFilterType)));
 	ConfigINI.Put_Int("Video", "Sharpness", Sharpness);
-	ConfigINI.Put_Bool("Video", "FilterBattlefieldOnly", FilterBattlefieldOnly);
-	ConfigINI.Put_Bool("Video", "GPUTerrainPreview", GPUTerrainPreview);
 	ConfigINI.Put_Bool("Video", "IntegerScaling", IntegerScaling);
 	ConfigINI.Put_Bool("Video", "VSync", VSync);
 	ConfigINI.Put_Int("Video", "Renderer", Renderer);

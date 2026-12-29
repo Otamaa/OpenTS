@@ -12,11 +12,10 @@
 
 #include "bgfxbackend.h"
 
+#include "bgfx_sprite_renderer.hh"
 #include "dbgprint.h"
 #include "except.h"
 #include "gpuscaler.h"
-#include "gputerrain.h"
-#include <chrono>
 
 #include "bgfxviews.hh"
 
@@ -53,20 +52,13 @@ static int _FrameHeight = 0;
 static bool _FrameUploaded = false;
 
 static GpuScalerClass _Scaler;
-static GpuTerrainClass _Terrain;
-static LayerRectClass _TerrainRegion;
-static std::chrono::steady_clock::time_point _TerrainTime;
 static ScaleFilter::Type _ScaleFilter = ScaleFilter::SCALE_FILTER_NONE;
 static int _Sharpness = 0;
 
-static bool _Layering = false;
-static bgfx::TextureHandle _LayerTexture = BGFX_INVALID_HANDLE;
-static LayerRectClass _World;
-
-static void Destroy_Layer_Texture(void);
-
 static bool _FramePending = false;
 static bool _FramePointSampled = false;
+
+static bool _SpriteTestQuad = false;
 
 static int _PrescaleWidth = 0;
 static int _PrescaleHeight = 0;
@@ -369,7 +361,9 @@ bool Backend_Init(NativeWindow const & window, int drawablewidth, int drawablehe
 	}
 
 	_Scaler.Init(type);
-	_Terrain.Init(type);
+	if (!Sprite_Renderer_Init()) {
+		DebugString("Sprite renderer is unavailable on this graphics API\n");
+	}
 
 	_Initialized = true;
 	return(true);
@@ -386,10 +380,8 @@ void Backend_Shutdown(void)
 	}
 
 	Destroy_Prescale_Target();
-	Destroy_Layer_Texture();
 	_Scaler.Shutdown();
-	_Terrain.Shutdown();
-	_TerrainRegion = {};
+	Sprite_Renderer_Shutdown();
 
 	if (bgfx::isValid(_FrameTexture)) {
 		bgfx::destroy(_FrameTexture);
@@ -435,7 +427,6 @@ bool Backend_Set_Frame_Size(int width, int height)
 		bgfx::destroy(_FrameTexture);
 		_FrameTexture = BGFX_INVALID_HANDLE;
 	}
-	Destroy_Layer_Texture();
 
 	// bgfx names packed formats from their low bits up, so its B5G6R5 is the layout the
 	// game already draws in. Emulated support would convert every upload on the way
@@ -494,70 +485,6 @@ void Backend_Set_Scale_Filter(ScaleFilter::Type filter, int sharpness)
 }
 
 
-static void Destroy_Layer_Texture(void)
-{
-	if (bgfx::isValid(_LayerTexture)) {
-		bgfx::destroy(_LayerTexture);
-		_LayerTexture = BGFX_INVALID_HANDLE;
-	}
-	_World = {};
-}
-
-
-void Backend_Set_Layering(bool enabled)
-{
-	_Layering = enabled;
-	if (!enabled && _Initialized) {
-		Destroy_Layer_Texture();
-	}
-}
-
-
-void Backend_Set_World_Layer(std::uint32_t const * layer, LayerRectClass const & world)
-{
-	if (!_Initialized || !_Layering || layer == nullptr || _FrameWidth <= 0 || _FrameHeight <= 0) {
-		return;
-	}
-
-	if (!bgfx::isValid(_LayerTexture)) {
-		_LayerTexture = bgfx::createTexture2D((uint16_t)_FrameWidth, (uint16_t)_FrameHeight, false, 1, bgfx::TextureFormat::BGRA8);
-		if (!bgfx::isValid(_LayerTexture)) {
-			_World = {};
-			return;
-		}
-	}
-
-	bgfx::updateTexture2D(_LayerTexture, 0, 0, 0, 0, (uint16_t)_FrameWidth, (uint16_t)_FrameHeight,
-		bgfx::copy(layer, (uint32_t)(_FrameWidth * _FrameHeight * 4)), (uint16_t)(_FrameWidth * 4));
-	_World = world;
-}
-
-
-void Backend_Set_Terrain(TerrainBatchClass const & batch, LayerRectClass const & region)
-{
-	if (!_Initialized) {
-		return;
-	}
-	_Terrain.Upload(batch);
-	_TerrainRegion = region;
-	_TerrainTime = std::chrono::steady_clock::now();
-}
-
-
-void Backend_Draw_Terrain(int destx, int desty, int destwidth, int destheight)
-{
-	if (!_Initialized || _FrameWidth <= 0 || _FrameHeight <= 0 || _TerrainRegion.Width <= 0
-			|| std::chrono::steady_clock::now() - _TerrainTime > std::chrono::seconds(1)) {
-		return;
-	}
-
-	float const scalex = (float)destwidth / (float)_FrameWidth;
-	float const scaley = (float)destheight / (float)_FrameHeight;
-	_Terrain.Draw(VIEW_TERRAIN, _TerrainRegion, destx + _TerrainRegion.X * scalex, desty + _TerrainRegion.Y * scaley,
-		_TerrainRegion.Width * scalex, _TerrainRegion.Height * scaley);
-}
-
-
 /// <summary>
 /// Draws the uploaded frame into the window through the configured scale filter.
 /// </summary>
@@ -574,10 +501,8 @@ static bool Present_Filtered(int destx, int desty, int destwidth, int destheight
 		ramp = 65536.0f;
 	}
 
-	LayerRectClass const world = _Layering ? _World : LayerRectClass{0, 0, _FrameWidth, _FrameHeight};
 	GpuScalerClass::RequestType const request = {
 		_ScaleFilter, _Sharpness, ramp, _FrameWidth, _FrameHeight, destwidth, destheight,
-		world.X, world.Y, world.X + world.Width, world.Y + world.Height,
 	};
 	bgfx::ProgramHandle const program = _Scaler.Prepare(request);
 	if (!bgfx::isValid(program)) {
@@ -585,7 +510,6 @@ static bool Present_Filtered(int destx, int desty, int destwidth, int destheight
 	}
 
 	_FramePointSampled = false;
-	_Scaler.Bind_Layer(_LayerTexture);
 	return(Submit_Quad(VIEW_PRESENT, _FrameTexture, (float)destx, (float)desty, (float)destwidth, (float)destheight,
 		BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP | BGFX_SAMPLER_POINT, false, program));
 }
@@ -646,6 +570,11 @@ bool Backend_Present(void const * pixels, int pitch, int destx, int desty, int d
 	bgfx::setViewClear(VIEW_PRESENT, BGFX_CLEAR_COLOR, 0x000000FF);
 	Set_View_Transform(VIEW_PRESENT, _DrawableWidth, _DrawableHeight);
 
+	// VIEW_SPRITE runs after VIEW_PRESENT, so this draws over the frame.
+	if (_SpriteTestQuad) {
+		Sprite_Renderer_Draw_Test_Quad(destx, desty, destwidth, destheight, _FrameWidth, _FrameHeight);
+	}
+
 	if (Present_Filtered(destx, desty, destwidth, destheight, mode)) {
 		return(true);
 	}
@@ -688,6 +617,12 @@ bool Backend_Present(void const * pixels, int pitch, int destx, int desty, int d
 
 	bool flipv = from_prescale && bgfx::getCaps()->originBottomLeft;
 	return(Submit_Quad(VIEW_PRESENT, source, (float)destx, (float)desty, (float)destwidth, (float)destheight, samplerflags, flipv));
+}
+
+
+void Backend_Set_Sprite_Test_Quad(bool enabled)
+{
+	_SpriteTestQuad = enabled;
 }
 
 

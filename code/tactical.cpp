@@ -23,9 +23,12 @@
 #include "_rtti.h"
 #include "_rules.h"
 #include "_surface.h"
-#include "worldoverlay.h"
+#include "goptions.h"
 #include "bgfxbackend.h"
-#include "terrainbatch.h"
+#include "dbgprint.h"
+#include <chrono>
+#include "_alpha.h"
+#include "abuffer.h"
 #include "_tactica.h"
 #include "_zbuffer.h"
 #include "alphashp.h"
@@ -53,8 +56,10 @@
 #include "isotype.h"
 #include "laser.h"
 #include "layer.h"
+#include "lightcon.h"
 #include "mixfile.h"
 #include "mouse.h"
+#include "goptions.h"
 #include "overtype.h"
 #include "ovrlight.h"
 #include "rules.h"
@@ -65,6 +70,7 @@
 #include "sun.h"
 #include "terrain.h"
 #include "terrtype.h"
+#include "tilerecorder.h"
 #include "vector.h"
 #include "vein.h"
 #include "waypoint.h"
@@ -74,6 +80,12 @@
 #include "scrspeed.hh"
 #include "side.h"
 
+#include "_palette.h"
+
+#include <algorithm>
+#include <map>
+#include <set>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -1246,7 +1258,9 @@ void Tactical::Render(Surface & surface, bool fullredraw, int drawpass)
 
 			Wipe_Depth(fullredraw, xoffset, yoffset, bounds);
 			Render_Shroud(xpanrect, ypanrect, bounds, fullredraw);
+			Tile_Recorder_Begin_Pass();
 			Render_Tiles(xpanrect, ypanrect, fullredraw);
+			Tile_Recorder_End_Pass();
 			Render_Fogged_Objects(xpanrect, ypanrect, fullredraw);
 			Render_Overlays(xpanrect, ypanrect, fullredraw);
 			Render_Terrain(xpanrect, ypanrect, fullredraw);
@@ -1283,7 +1297,6 @@ void Tactical::Render(Surface & surface, bool fullredraw, int drawpass)
 		Surface * savedlogical = LogicalSurface;
 		LogicalSurface = composite;
 		{
-			OverlayScopeClass const overlay(composite);
 			Draw_Waypoints(false);
 			Draw_Rally_Points(false);
 			Draw_Placement(false);
@@ -1301,7 +1314,6 @@ void Tactical::Render(Surface & surface, bool fullredraw, int drawpass)
 		LaserDrawClass::Draw_All();
 
 		{
-			OverlayScopeClass const overlay(composite);
 
 			for (i = 0; i < CurrentObject.Count(); i++) {
 				ObjectClass * object = CurrentObject[i];
@@ -1330,7 +1342,6 @@ void Tactical::Render(Surface & surface, bool fullredraw, int drawpass)
 		LogicalSurface = savedlogical;
 		composite->Unlock();
 		{
-			OverlayScopeClass const overlay(composite);
 			Draw_Screen_Text(ScreenText);
 		}
 
@@ -1439,6 +1450,14 @@ void Tactical::Draw_Placement(bool drawtrans)
 		dims = Map.Get_Occupy_Dimensions(Map.CursorSize);
 	}
 
+	Cell const anchor = Map.ZoneCell + Map.ZoneOffset;
+	bool const placing_building = !Debug_Map && Map.PendingObject->Fetch_RTTI() == RTTI_BUILDINGTYPE;
+
+	// The outline lies on the ground, so it goes down before the objects do.
+	if (placing_building && Options.BuildArea && !drawtrans) {
+		Draw_Buildable_Area();
+	}
+
 	/*
 	 * Mark every cell of the footprint, remembering whether they all accepted the object.
 	 */
@@ -1458,6 +1477,10 @@ void Tactical::Draw_Placement(bool drawtrans)
 	}
 
 	RTTIType rtti = Map.PendingObject->Fetch_RTTI();
+
+	if (placing_building && Options.PlacementPreview && drawtrans) {
+		Draw_Placement_Ghost(anchor, all_valid);
+	}
 
 	/*
 	 * The map editor moves the real object under the cursor and draws it there, so that
@@ -1491,6 +1514,246 @@ void Tactical::Draw_Placement(bool drawtrans)
 		} else if (bptr->Class->ToOverlay != NULL && bptr->Class->ToOverlay->IsWall) {
 			Draw_Wall_Placement(drawtrans, Cell(start.X, start.Y) + Map.ZoneCell + Map.ZoneOffset);
 		}
+	}
+}
+
+
+/// <summary>
+/// Outlines the ground open to the pending structure: every cell covered by at least one
+/// position that is in build range, unshrouded, buildable terrain and free of structures.
+/// Units are ignored. The dashed style also takes in slopes.
+/// </summary>
+void Tactical::Draw_Buildable_Area()
+{
+	BuildingTypeClass * type = (BuildingTypeClass *)Map.PendingObject;
+
+	// An upgrade goes on a building, so there is no open ground to outline.
+	if (!type->PowersUpBuilding.empty()) {
+		return;
+	}
+
+	// Units come and go, so only terrain and structures shape the area.
+	bool const dashed = Options.BuildAreaDashed;
+
+	auto const is_open = [type, dashed](Cell const & cell) -> bool {
+		CellClass const & cellref = Map[cell];
+
+		// A structure the player cannot see is left out, so that the outline does not reveal it.
+		BuildingClass * occupant = cellref.Cell_Building();
+		if (occupant != NULL && (PlayerPtr->Is_Ally(occupant->House)
+				|| (!cellref.IsFogged && occupant->Visual_Character() == VISUAL_NORMAL))) {
+			return(false);
+		}
+
+		if (!Map.In_Local_Radar(&cellref) || cellref.Cell_Terrain() != NULL) {
+			return(false);
+		}
+
+		if (cellref.Overlay != OVERLAY_NONE
+				&& (OverlayTypes[cellref.Overlay]->IsWall || !OverlayTypes[cellref.Overlay]->Can_Build_Over())) {
+			return(false);
+		}
+
+		if (type->ToTile != NULL && (cellref.Land_Type() == LAND_ROAD
+				|| (cellref.ITType >= ISOTILE_FIRST && cellref.ITType < IsometricTileTypes.Count()
+					&& !IsometricTileTypes[cellref.ITType]->IsMorphable))) {
+			return(false);
+		}
+
+		if (type->Speed == SPEED_NONE) {
+			return(!cellref.Is_Bridge_Here() && !cellref.WasUnderBridge && (dashed || cellref.Ramp == RAMP_NONE)
+					&& Rule->Ground[cellref.Land_Type()].Build);
+		}
+		return(Rule->Ground[cellref.Land_Type()].Cost[type->Speed] != 0);
+	};
+
+	int const width = type->Width();
+	int const height = type->Height();
+	int const reach = type->Adjacent + 1;
+
+	std::set<std::pair<int, int>> tried;
+	std::set<std::pair<int, int>> buildable;
+
+	auto const try_anchor = [&](int x, int y) {
+		if (!tried.emplace(x, y).second) {
+			return;
+		}
+
+		bool adds_cells = false;
+		for (int cy = y; cy < y + height; cy++) {
+			for (int cx = x; cx < x + width; cx++) {
+				Cell const cell(cx, cy);
+				if (!Map.In_Radar(cell) || !is_open(cell)) {
+					return;
+				}
+				adds_cells = adds_cells || !buildable.contains({cx, cy});
+			}
+		}
+
+		// The range test is the costly one, so it runs only where the answer matters.
+		Cell const anchor(x, y);
+		if (!adds_cells || !DisplayClass::Is_Anchored_Placement(type, PlayerPtr, anchor)
+				|| !DisplayClass::Is_Unshrouded_Placement(type, PlayerPtr, anchor)) {
+			return;
+		}
+
+		for (int cy = y; cy < y + height; cy++) {
+			for (int cx = x; cx < x + width; cx++) {
+				buildable.emplace(cx, cy);
+			}
+		}
+	};
+
+	// Only positions near a friendly structure can be in range.
+	for (int index = 0; index < Buildings.Count(); index++) {
+		BuildingClass const * base = Buildings[index];
+		if (base->IsInLimbo || !PlayerPtr->Is_Ally(base->House)) {
+			continue;
+		}
+
+		Cell const origin = base->Get_Cell();
+		for (int y = origin.Y - reach - height; y <= origin.Y + base->Class->Height() + reach; y++) {
+			for (int x = origin.X - reach - width; x <= origin.X + base->Class->Width() + reach; x++) {
+				try_anchor(x, y);
+			}
+		}
+	}
+
+	int const color = DSurface::Build_Hicolor_Pixel(0, 255, 0);
+
+	// The point is held a lepton inside the cell, so that a slope or cliff gives that cell's height.
+	auto const corner = [](Cell const & cell, int x, int y) -> Coord {
+		Coord inside(cell.X * CELL_LEPTON_W + (x != 0 ? CELL_LEPTON_W - 1 : 1),
+					cell.Y * CELL_LEPTON_H + (y != 0 ? CELL_LEPTON_H - 1 : 1), 0);
+		return(Coord((cell.X + x) * CELL_LEPTON_W, (cell.Y + y) * CELL_LEPTON_H, Map.Get_Height_GL(inside)));
+	};
+
+	auto const draw_edge = [&](Coord const & start, Coord const & end) {
+		if (!dashed) {
+			Draw_3D_Line(start, end, color, false);
+			return;
+		}
+
+		// Three dashes and two gaps to a cell side.
+		constexpr int PARTS = 5;
+		auto const along = [&](int part) -> Coord {
+			return(Coord(start.X + (end.X - start.X) * part / PARTS,
+						start.Y + (end.Y - start.Y) * part / PARTS,
+						start.Z + (end.Z - start.Z) * part / PARTS));
+		};
+		for (int part = 0; part < PARTS; part += 2) {
+			Draw_3D_Line(along(part), along(part + 1), color, false);
+		}
+	};
+
+	for (auto const & [x, y] : buildable) {
+		Cell const cell(x, y);
+
+		// The side runs between two corners of this cell; (ax, ay) and (bx, by) name them.
+		auto const side = [&](Cell const & neighbor, int ax, int ay, int bx, int by) {
+			Coord const start = corner(cell, ax, ay);
+			Coord const end = corner(cell, bx, by);
+
+			if (buildable.contains({neighbor.X, neighbor.Y})) {
+				// The same two points seen from the neighbor differ where a cliff divides them.
+				Coord const other_start = corner(neighbor, ax - (neighbor.X - x), ay - (neighbor.Y - y));
+				Coord const other_end = corner(neighbor, bx - (neighbor.X - x), by - (neighbor.Y - y));
+				constexpr int STEP = 16;
+				if (abs(other_start.Z - start.Z) <= STEP && abs(other_end.Z - end.Z) <= STEP) {
+					return;
+				}
+			}
+
+			draw_edge(start, end);
+		};
+
+		side(Cell(x, y - 1), 0, 0, 1, 0);
+		side(Cell(x + 1, y), 1, 0, 1, 1);
+		side(Cell(x, y + 1), 1, 1, 0, 1);
+		side(Cell(x - 1, y), 0, 1, 0, 0);
+	}
+}
+
+
+/// <summary>
+/// Draws the pending structure see-through where it would be built, fainter if the footprint
+/// is not accepted. Turrets and animations are not included.
+/// </summary>
+/// <param name="anchor">The top cell of the structure's footprint.</param>
+/// <param name="valid">Did every cell of the footprint accept the structure?</param>
+void Tactical::Draw_Placement_Ghost(Cell const & anchor, bool valid)
+{
+	ObjectClass * object = Map.PendingObjectPtr;
+	if (object == NULL || object->RTTI != RTTI_BUILDING || !Map.In_Radar(anchor)) {
+		return;
+	}
+
+	BuildingClass * building = (BuildingClass *)object;
+	BuildingTypeClass const * type = building->Class;
+
+	// Walls are already previewed by the run they would join.
+	if (type->IsInvisibleInGame || (type->ToOverlay != NULL && type->ToOverlay->IsWall)) {
+		return;
+	}
+
+	bool const custom_shape = type->PlacementShape != NULL;
+	ShapeSet const * shape = custom_shape ? type->PlacementShape : (ShapeSet const *)building->Get_Image_Data();
+	if (shape == NULL) {
+		return;
+	}
+
+	ConvertClass * drawer = ColorSchemes[PlayerPtr->Scheme]->Converter;
+	if (type->IsTerrainPalette) {
+		CellClass & cell = Map[anchor];
+		if (cell.Drawer == NULL) {
+			cell.Init_Drawer();
+		}
+		drawer = cell.Drawer;
+		if (drawer == NULL) {
+			return;
+		}
+	}
+
+	// One drawer is built per palette file and kept for the rest of the run.
+	static std::map<std::string, ConvertClass *> palette_drawers;
+	if (type->PlacementPalette[0] != '\0') {
+		auto const [entry, added] = palette_drawers.try_emplace(type->PlacementPalette, nullptr);
+		if (added) {
+			PaletteClass palette;
+			AssetRef<PaletteClass> const source(entry->first.c_str());
+			if (source.Copy_To(palette)) {
+				// The file holds six bits to a color.
+				for (int index = 0; index < PaletteClass::COLOR_COUNT; index++) {
+					palette[index] = RGBClass((unsigned char)(palette[index].Get_Red() << 2),
+							(unsigned char)(palette[index].Get_Green() << 2),
+							(unsigned char)(palette[index].Get_Blue() << 2));
+				}
+				entry->second = new ConvertClass(palette, GamePalette, *VisibleSurface, NUM_INTENSITY_LEVELS);
+			} else {
+				DebugString("PlacementPalette %s not found.\n", entry->first.c_str());
+			}
+		}
+		if (entry->second != nullptr) {
+			drawer = entry->second;
+		}
+	}
+
+	Coord coord = Coord_Whole(Coord(anchor));
+	coord.Z = Map.Get_Height_GL(coord);
+
+	Point2D pixel;
+	Coord_To_Pixel(coord, pixel);
+
+	// A refused footprint shows one step fainter.
+	int const translucency = std::clamp(type->PlacementTranslucency + (valid ? 0 : 25), 0, 75);
+	int const fade = translucency >= 63 ? SHAPE_TRANSLUCENT75
+			: translucency >= 38 ? SHAPE_TRANSLUCENT50
+			: translucency >= 13 ? SHAPE_TRANSLUCENT25 : 0;
+	ShapeFlags_Type const flags = ShapeFlags_Type(SHAPE_WIN_REL | SHAPE_CENTER | fade);
+
+	Draw_Shape(*LogicalSurface, *drawer, shape, 0, pixel, TacticalRect, flags);
+	if (!custom_shape && type->BibShape != NULL) {
+		Draw_Shape(*LogicalSurface, *drawer, type->BibShape, 0, pixel, TacticalRect, flags);
 	}
 }
 
@@ -2774,17 +3037,14 @@ void Tactical::Draw_Objects(bool forced)
 			Render_Move_Flashes((LayerType)layer);
 		}
 
-		for (int index = 0; index < (int)DisplayClass::Layer[layer].size(); index++) {
+		for (int index = 0; index < DisplayClass::Layer[layer].Count(); index++) {
 			ObjectClass * obj = DisplayClass::Layer[layer][index];
 			RTTIType rtti = obj->RTTI;
 
 			if (rtti == RTTI_BUILDING) {
 				Point2D pixel;
 				if (TacticalMap->Coord_To_Pixel(obj->Center_Coord(), pixel)) {
-					{
-						OverlayScopeClass const overlay(LogicalSurface, obj->IsSelected);
-						obj->Draw_Pre_Render(pixel, TacticalRect);
-					}
+					obj->Draw_Pre_Render(pixel, TacticalRect);
 					decorated.push_back({obj, pixel});
 				}
 				obj->Render(TacticalRect, forced, true);
@@ -2852,9 +3112,6 @@ void Tactical::Draw_Objects(bool forced)
 			Render_Move_Flashes((LayerType)layer);
 		}
 	}
-
-	// Selection boxes, health bars and the icons over buildings are interface.
-	OverlayScopeClass const overlay(LogicalSurface);
 
 	for (Decorated const & entry : decorated) {
 		entry.Object->Draw_Post_Render(entry.Pixel, TacticalRect);
@@ -3860,48 +4117,4 @@ void Tactical::Draw_Radial_Indicators(void)
 			obj->Draw_Radial_Indicator();
 		}
 	}
-}
-
-
-/// <summary>
-/// Gathers the explored ground in view and hands it to the renderer, to be drawn over the
-/// right half of the battlefield. dest and source are the rectangles the finished frame
-/// was just copied between.
-/// </summary>
-void Tactical::Preview_Terrain(Rect const & dest, Rect const & source)
-{
-	static TerrainBatchClass batch;
-	batch.Clear();
-
-	int const xoffset = dest.X - source.X;
-	int const yoffset = dest.Y - source.Y;
-
-	Coord lepton = Coord(Pixel_To_Lepton(Point2D(TacPixelX, TacPixelY)), 0);
-	Cell origin = lepton.As_Cell();
-	Cell base(origin.X - 2, origin.Y);
-
-	int const ycount = TacticalRect.Height / (ISO_TILE_PIXEL_H / 2) + 17;
-	int const xcount = TacticalRect.Width / ISO_TILE_PIXEL_W + 4;
-
-	for (int iy = 0; iy < ycount; iy++) {
-		Cell cell = base + Cell(iy / 2, (iy + 1) / 2);
-
-		for (int ix = xcount; ix > 0; ix--) {
-			if (Map.In_Radar(cell)) {
-				CellClass * cellptr = &Map[cell];
-				Rect const render = cellptr->Cell_Render_Rect();
-
-				// Unexplored ground stays black, so the preview reveals nothing.
-				if (render.Is_Valid() && Intersect(TacticalRect, render).Is_Valid() && !cellptr->Is_Shrouded()) {
-					Point2D pixel;
-					Coord_To_Pixel(Coord_Whole(Coord(cell)), pixel);
-					cellptr->Record_Ground(batch, pixel.X - ISO_TILE_PIXEL_W / 2 + xoffset, pixel.Y + TacticalRect.Y + yoffset);
-				}
-			}
-			cell += Cell(1, -1);
-		}
-	}
-
-	int const half = TacticalRect.Width / 2;
-	Backend_Set_Terrain(batch, {TacticalRect.X + half + xoffset, TacticalRect.Y + yoffset, TacticalRect.Width - half, TacticalRect.Height});
 }

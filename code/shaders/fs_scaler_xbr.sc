@@ -179,5 +179,5 @@ void main()
 	vec3 res1b = mix(res1, res2, step(xd(E, res1), xd(E, res2)));
 	vec3 res = mix(res1a, res1b, step(xd(E, res1a), xd(E, res1b)));
 
-	gl_FragColor = wsCompose(v_texcoord0 * u_scaleSize.xy, res);
+	gl_FragColor = vec4(res, 1.0);
 }

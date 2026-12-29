@@ -12,16 +12,14 @@
 
 #pragma once
 
+#include "pakmanifest.h"
+
 #include <string>
 #include <vector>
 
 
 //----------------------------------------------------------------------------
 // .otspak archives: ordinary zip files whose entries override MIX contents.
-//
-// PNG art never stands in for another name. It is used where its own .PNG name is
-// asked for: MYICON.PNG gives shape data built from myicon.png, or from frames
-// myicon_0000.png, myicon_0001.png and on. A PCX loader reads a .PNG directly.
 //
 // As in a MIX, a file is known by its name alone, whatever folder holds it in
 // the zip, and case does not matter. A loose file on disk still wins.
@@ -36,7 +34,6 @@ struct PakFileStruct
 	std::string Path;		// Where it sits inside the zip.
 	unsigned int Index = 0;
 	int Size = 0;
-	std::vector<unsigned int> Parts;		// Set for a run of numbered PNG frames.
 };
 
 
@@ -45,7 +42,7 @@ struct PakInfoStruct
 	std::string Path;
 	std::string Name;		// File name of the archive.
 	std::string Version;	// From otspak.json, empty without a usable one.
-	bool Loose = false;		// PNG files on disk, not an archive.
+	ArtOptionsStruct Art;	// Also from otspak.json.
 	std::vector<PakFileStruct> Files;		// Sorted by Key.
 };
 
@@ -60,17 +57,6 @@ struct PakStore
 
 	// The newest mount wins. Returns false if the file is not a readable zip.
 	static bool Mount(std::string const & path);
-
-	// Mounts the PNG art lying loose in these folders. It beats every archive
-	// mounted before it. Returns the number of names it offers.
-	static int Mount_Loose(std::vector<std::string> const & folders);
-
-	// The .PNG name inside an art request, or empty. The engine appends its own
-	// extension to art names, so MYICON.PNG.SHP asks for MYICON.PNG.
-	static std::string Png_Name(char const * name);
-
-	// Shape data built from the PNG art of this name, kept until the program ends.
-	static bool Find_Shape(char const * name, void const ** data, int * size);
 
 	static bool Contains(char const * name);
 

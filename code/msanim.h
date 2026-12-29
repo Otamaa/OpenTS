@@ -9,6 +9,7 @@
 
 #pragma once
 
+#include "artcatalog.h"
 #include "rect.h"
 #include "stimer.h"
 #include "timer.h"
@@ -231,7 +232,7 @@ class MSVQAnim : public MSAnim
 		 * Pointer to the still picture loaded from the PCX file sharing the movie's name. It
 		 * takes the movie's place when it ends, so the screen is not left blank.
 		 */
-		Surface * Background;
+		std::shared_ptr<ArtPictureStruct const> Background;
 
 		/*
 		 * If the anim is to stay on the list after the movie has ended, then this flag will
@@ -403,7 +404,7 @@ class MSPCXAnim : public MSAnim
 		 * Pointer to the picture read out of the PCX file. The anim owns it and frees it
 		 * again on destruction. If the file could not be found, then this is NULL.
 		 */
-		Surface * Image;
+		std::shared_ptr<ArtPictureStruct const> Image;
 
 		/*
 		 * If the anim is to be retired by its owner rather than by itself, then this flag

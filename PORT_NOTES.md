@@ -1,20 +1,19 @@
-# GPU port, step 3a: ground preview
+# Stage 1: clean base
 
-Copy these files over your step 2 tree, reconfigure CMake (new source files) and build.
+Keeps the scale filters ported from Tiberian Sun Definitive Edition. Removes the interface
+separation and the GPU ground preview, which were not taken from that project.
 
-    [Video]
-    GPUTerrainPreview=yes   ; default no
+Apply ONE of these on top of your current tree:
 
-The right half of the battlefield is then drawn by the GPU: explored ground tiles with
-their cliff overhangs and cell lighting, and nothing else. Units, buildings, overlays,
-smudges, shroud edges, fog and spotlights are hidden there. The left half is the game's
-own drawing. This is a comparison tool, not a way to play.
+- `git apply --ignore-whitespace OpenTS-stage1.patch`  (keeps your other edits)
+- or copy the zip over the tree, then delete the files listed in DELETE.txt
 
-Needs Direct3D 11, Vulkan or OpenGL (not Direct3D 12).
+Then reconfigure CMake (source files were removed) and build Release.
 
-## What to check
+Settings under [Video] in SUN.INI:
 
-1. Ground lines up across the middle of the battlefield, at several scroll positions.
-2. Colors match on both sides, in day and tinted lighting and in an ion storm.
-3. Cliffs and ramps overlap the same way on both sides.
-4. Load a second map of a different theater in the same session.
+    ScaleFilter=None|CatmullRom|Lanczos2|xBR|xBRNoBlend|xBRZ
+    Sharpness=0..100
+
+The filters take the whole frame. FilterBattlefieldOnly, FilterSharpMarkers and the
+GPUTerrain keys no longer do anything.

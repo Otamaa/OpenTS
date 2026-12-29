@@ -109,11 +109,6 @@ void GpuScalerClass::Init(bgfx::RendererType::Enum renderer)
 	Programs[FAMILY_XBRZ] = Create_Program(set.Vertex, set.Xbrz);
 	SizeUniform = bgfx::createUniform("u_scaleSize", bgfx::UniformType::Vec4);
 	ParamUniform = bgfx::createUniform("u_scaleParam", bgfx::UniformType::Vec4);
-	WorldUniform = bgfx::createUniform("u_scaleWorld", bgfx::UniformType::Vec4);
-	LayerSampler = bgfx::createUniform("s_layer", bgfx::UniformType::Sampler);
-
-	static std::uint32_t const clear = 0;
-	EmptyLayer = bgfx::createTexture2D(1, 1, false, 1, bgfx::TextureFormat::BGRA8, 0, bgfx::makeRef(&clear, sizeof(clear)));
 }
 
 
@@ -133,25 +128,6 @@ void GpuScalerClass::Shutdown(void)
 		bgfx::destroy(ParamUniform);
 		ParamUniform = BGFX_INVALID_HANDLE;
 	}
-	if (bgfx::isValid(WorldUniform)) {
-		bgfx::destroy(WorldUniform);
-		WorldUniform = BGFX_INVALID_HANDLE;
-	}
-	if (bgfx::isValid(LayerSampler)) {
-		bgfx::destroy(LayerSampler);
-		LayerSampler = BGFX_INVALID_HANDLE;
-	}
-	if (bgfx::isValid(EmptyLayer)) {
-		bgfx::destroy(EmptyLayer);
-		EmptyLayer = BGFX_INVALID_HANDLE;
-	}
-}
-
-
-void GpuScalerClass::Bind_Layer(bgfx::TextureHandle layer) const
-{
-	bgfx::setTexture(1, LayerSampler, bgfx::isValid(layer) ? layer : EmptyLayer,
-		BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP | BGFX_SAMPLER_POINT);
 }
 
 
@@ -208,13 +184,5 @@ bgfx::ProgramHandle GpuScalerClass::Prepare(RequestType const & request) const
 	};
 	bgfx::setUniform(SizeUniform, size);
 	bgfx::setUniform(ParamUniform, param);
-
-	float const world[4] = {
-		static_cast<float>(request.WorldLeft),
-		static_cast<float>(request.WorldTop),
-		static_cast<float>(request.WorldRight),
-		static_cast<float>(request.WorldBottom),
-	};
-	bgfx::setUniform(WorldUniform, world);
 	return(Programs[family]);
 }

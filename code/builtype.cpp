@@ -286,6 +286,9 @@ BuildingTypeClass::BuildingTypeClass(char const * ininame) :
 	SpecialZOverlay(NULL),
 	SpecialZOverlayZAdjust(0),
 	BibShape(NULL),
+	PlacementShape(NULL),
+	PlacementTranslucency(50),
+	PlacementPalette(),
 	NormalZAdjust(0),
 	AntiAirValue(0),
 	AntiArmorValue(0),
@@ -1082,6 +1085,17 @@ void BuildingTypeClass::Fetch_Building_Normal_Image(TheaterType theater)
 		ObjectTypeClass::Theater_Naming_Convention(fullname, theater);
 		BibShape = (ShapeSet const *)MFCD::Retrieve(fullname);
 	}
+
+	PlacementShape = NULL;
+	ArtINI.Get_String(Graphic_Name(), "PlacementShape", "", buffer, sizeof(buffer));
+	if (strlen(buffer) != 0) {
+		_makepath(fullname, NULL, NULL, buffer, ".SHP");
+		ObjectTypeClass::Theater_Naming_Convention(fullname, theater);
+		PlacementShape = (ShapeSet const *)MFCD::Retrieve(fullname);
+	}
+
+	PlacementTranslucency = ArtINI.Get_Int(Graphic_Name(), "PlacementTranslucency", 50);
+	ArtINI.Get_String(Graphic_Name(), "PlacementPalette", "", PlacementPalette, sizeof(PlacementPalette));
 
 	char ext[16];
 	ArtINI.Get_String(Graphic_Name(), "Image", "", buffer, sizeof(buffer));

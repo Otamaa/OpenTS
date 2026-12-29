@@ -214,5 +214,3 @@ add_test(NAME toolkitheaders
         -P "${CMAKE_SOURCE_DIR}/cmake/CheckToolkitHeaders.cmake"
 )
 add_subdirectory(scalefilter)
-add_subdirectory(worldlayer)
-add_subdirectory(terrainbatch)

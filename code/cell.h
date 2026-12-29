@@ -62,8 +62,6 @@ typedef DynamicVectorClass<FoggedObjectClass *> FOGGED_OBJECT_LIST;
 /****************************************************************************
 **	Each cell on the map is controlled by the following structure.
 */
-class TerrainBatchClass;
-
 class CellClass : public AbstractClass
 {
 	MEMORY_POOL_GLUE(CellClass)
@@ -654,7 +652,6 @@ class CellClass : public AbstractClass
 		void Draw_Overlay(Point2D const & point, Rect const & cliprect);
 		Point2D Overlay_Draw_Offset(void) const;
 		void Register_As_Dirty(void);
-		void Record_Ground(TerrainBatchClass & batch, int x, int y);
 		void Fetch_Icon(IsometricTileTypeClass *& ittype, int& subtile, int * icon, bool doicon) const;
 
 		/*

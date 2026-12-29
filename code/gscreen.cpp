@@ -64,7 +64,6 @@
 #include "tactical.h"
 #include "uitooltip.h"
 #include "video.h"
-#include "worldoverlay.h"
 
 #include "bench.hh"
 
@@ -394,40 +393,34 @@ void GScreenClass::Render(void)
 	bool redraw = DrawFlags != GS_REDRAW_DIRTY;
 	bool complete = DrawFlags == GS_REDRAW_ALL;
 
-	World_Overlay_New_Frame();
-
 	TacticalMap->Render(*CompositeSurface, redraw, DRAW_PASS_PAN);
 	TacticalMap->Render(*CompositeSurface, redraw, DRAW_PASS_BACKGROUND);
 	Draw_It(complete);
 	TacticalMap->Render(*CompositeSurface, redraw, DRAW_PASS_FOREGROUND);
 
-	{
-		OverlayScopeClass const overlay(CompositeSurface);
-
-		if (Buttons) Buttons->Draw_All(false);
+	if (Buttons) Buttons->Draw_All(false);
 
 #ifdef _DEBUG
-		/*
-		**	Draw the Editor's buttons
-		*/
-		if (Debug_Map) {
-			if (Buttons) {
-				Buttons->Draw_All();
-			}
+	/*
+	**	Draw the Editor's buttons
+	*/
+	if (Debug_Map) {
+		if (Buttons) {
+			Buttons->Draw_All();
 		}
+	}
 #endif
-		/*
-		**	Draw the multiplayer message system to the Hidpage at this point.
-		**	This way, they'll Blit along with the rest of the map.
-		*/
-		Session.Messages.Draw();
-		if (Session.ShowInternetDebug) {
-			Multiplayer_Debug_Print();
-		}
+	/*
+	**	Draw the multiplayer message system to the Hidpage at this point.
+	**	This way, they'll Blit along with the rest of the map.
+	*/
+	Session.Messages.Draw();
+	if (Session.ShowInternetDebug) {
+		Multiplayer_Debug_Print();
+	}
 
-		if (ToolTips != NULL) {
-			ToolTips->Draw_Current();
-		}
+	if (ToolTips != NULL) {
+		ToolTips->Draw_Current();
 	}
 
 	Blit_Display();
@@ -568,10 +561,6 @@ void Update_Visible_Surface(Surface *surface, Rect *rect)
 	 * Now blit the source surface to the visible surface
 	 */
 	VisibleSurface->Blit_From(dest_rect, *surface, src_rect, false, true);
-	World_Overlay_Capture(surface, dest_rect, src_rect);
-	if (Options.GPUTerrainPreview && TacticalMap != NULL && surface == CompositeSurface) {
-		TacticalMap->Preview_Terrain(dest_rect, src_rect);
-	}
 
 	Video_Present_If_Dirty();
 }

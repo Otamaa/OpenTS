@@ -90,6 +90,21 @@ class UIGameControlsEngineServiceClass : public UIGameControlsServiceClass
 			Options.AutoScroll = on;
 		}
 
+		virtual void Set_Placement_Preview(bool on) override
+		{
+			Options.PlacementPreview = on;
+		}
+
+		virtual void Set_Build_Area(bool on) override
+		{
+			Options.BuildArea = on;
+		}
+
+		virtual void Set_Build_Area_Dashed(bool on) override
+		{
+			Options.BuildAreaDashed = on;
+		}
+
 		virtual void Set_Difficulty(int difficulty) override
 		{
 			Options.Difficulty = difficulty;
@@ -134,6 +149,9 @@ void UI_Game_Controls_State(UIGameControlsState & state)
 	state.ToolTips = Options.ToolTips;
 	state.Coasting = (Options.ScrollMethod == 0);
 	state.EdgeScroll = Options.AutoScroll;
+	state.PlacementPreview = Options.PlacementPreview;
+	state.BuildArea = Options.BuildArea;
+	state.BuildAreaDashed = Options.BuildAreaDashed;
 	state.InGame = GameActive;
 	state.HasDifficulty = !GameActive;
 	state.SoundEnabled = AudioEngine.Is_Available();

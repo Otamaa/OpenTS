@@ -560,6 +560,8 @@ int CALLBACK WinMain ( HINSTANCE instance , HINSTANCE , char * , int )
 		Options.WindowHeight = ConfigINI.Get_Int("Video", "WindowHeight", Options.WindowHeight);
 		Options.VSync = ConfigINI.Get_Bool("Video", "VSync", Options.VSync);
 		Options.Renderer = ConfigINI.Get_Int("Video", "Renderer", Options.Renderer);
+		Options.SpriteTestQuad = ConfigINI.Get_Bool("Video", "SpriteTestQuad", Options.SpriteTestQuad);
+		Options.GpuTerrain = ConfigINI.Get_Bool("Video", "GpuTerrain", Options.GpuTerrain);
 
 		/*
 		 * The command line asks for a window regardless of what the settings say.

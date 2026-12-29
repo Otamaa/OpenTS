@@ -18,6 +18,7 @@
 #include "crc.h"
 #include "dbgprint.h"
 #include "mixfile.h"
+#include "artcatalog.h"
 #include "pakfile.h"
 
 #include <algorithm>
@@ -455,7 +456,7 @@ void AssetManager::Install(char const * root)
 	std::filesystem::create_directories(state.Root + "pak", error);
 	PakStore::Report = [](char const * text) { DebugString("%s", text); };
 	PakStore::Mount_Folder(state.Root + "pak");
-	PakStore::Mount_Loose({state.Root + "shapes", state.Root + "images"});
+	AssetHooks::ArtShape = ArtCatalog::Shape;
 
 	AssetHooks::FileOpened = [](void const * file, char const * name, MixFileClass const * mix) {
 		if (_Quiet) {

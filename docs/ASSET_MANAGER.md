@@ -65,6 +65,25 @@ Put the files in a pak, or loose in `assets/shapes` and `assets/images`.
 - Art whose name is fixed in code, such as `SELECT.SHP`, cannot use PNG.
 - If nothing provides a name, or it cannot be built, the log says so and the art is missing.
 
+## PNG art
+
+PNG art is used where its `.PNG` name is asked for. It never replaces an SHP or PCX name.
+Put the files in a pak, or directly in `assets/shapes` or `assets/images`.
+
+| Asked for as   | Provide                                              | Becomes      |
+|----------------|------------------------------------------------------|--------------|
+| `MYICON.PNG` shape, such as `Cameo=` | `myicon_0000.png`, ..., or `myicon.png` | `ShapeSet` |
+| `TITLE.PNG` picture                  | `title.png`                             | `BSurface` |
+
+- Shape frames must be indexed PNGs of one size. Index 0 is transparent and the colors
+  come from the game palette.
+- Pictures may be indexed, RGB or RGBA.
+- A picture's soft edges are the artist's choice. `"alpha": "keep"` (the default) blends
+  them, and `"alpha": "discard"` makes each pixel solid or absent. `"alphaFiles"` sets
+  one file apart. A pak says this in `otspak.json`, loose art in `assets/images/art.json`.
+- Art is not stored in saves. Only its name is, and loading asks for it again.
+- The asset manager does not list built art yet.
+
 ## Markers
 
 `[open N | held N | requests N | reads N]`. The Help button in the window explains them.

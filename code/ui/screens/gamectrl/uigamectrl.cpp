@@ -63,6 +63,12 @@ void UIGameControlsPresenterClass::Execute(UIIntent const & intent)
 		State.Coasting = (intent.Value != 0);
 	} else if (intent.Name == "edge") {
 		State.EdgeScroll = (intent.Value != 0);
+	} else if (intent.Name == "preview") {
+		State.PlacementPreview = (intent.Value != 0);
+	} else if (intent.Name == "area") {
+		State.BuildArea = (intent.Value != 0);
+	} else if (intent.Name == "dashed") {
+		State.BuildAreaDashed = (intent.Value != 0);
 	} else if (intent.Name == "ok") {
 		Apply();
 		Result = UI_RESULT_ACCEPTED;
@@ -99,6 +105,9 @@ void UIGameControlsPresenterClass::Apply(void)
 	Service.Set_Tool_Tips(State.ToolTips);
 	Service.Set_Scroll_Coasting(State.Coasting);
 	Service.Set_Edge_Scroll(State.EdgeScroll);
+	Service.Set_Placement_Preview(State.PlacementPreview);
+	Service.Set_Build_Area(State.BuildArea);
+	Service.Set_Build_Area_Dashed(State.BuildAreaDashed);
 	if (State.HasDifficulty) {
 		Service.Set_Difficulty(State.Difficulty);
 	}
@@ -138,6 +147,9 @@ class UIGameControlsViewClass : public UIRmlViewClass
 			Model.DirtyVariable("tooltips");
 			Model.DirtyVariable("coasting");
 			Model.DirtyVariable("edge");
+			Model.DirtyVariable("preview");
+			Model.DirtyVariable("area");
+			Model.DirtyVariable("dashed");
 			Model.DirtyVariable("speedname");
 			Model.DirtyVariable("scrollname");
 			Model.DirtyVariable("detailname");
@@ -157,6 +169,9 @@ class UIGameControlsViewClass : public UIRmlViewClass
 				&& model.Bind("tooltips", &state.ToolTips)
 				&& model.Bind("coasting", &state.Coasting)
 				&& model.Bind("edge", &state.EdgeScroll)
+				&& model.Bind("preview", &state.PlacementPreview)
+				&& model.Bind("area", &state.BuildArea)
+				&& model.Bind("dashed", &state.BuildAreaDashed)
 				&& model.Bind("ingame", &state.InGame)
 				&& model.Bind("hasdifficulty", &state.HasDifficulty)
 				&& model.Bind("soundenabled", &state.SoundEnabled)

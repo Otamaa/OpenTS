@@ -1,0 +1,425 @@
+diff --git a/code/CMakeLists.txt b/code/CMakeLists.txt
+index 43f6058..9cd3ae0 100644
+--- a/code/CMakeLists.txt
++++ b/code/CMakeLists.txt
+@@ -144,10 +144,10 @@ target_include_directories(OpenTS PRIVATE
+ # The generated build stamp has to exist before anything compiles.
+ add_dependencies(OpenTS OpenTSBuildStamp)
+ 
+-# bgfx's include paths and settings apply only to the two files that include it: the frame
+-# renderer and the UI overlay renderer.
++# bgfx's include paths and settings apply only to the files that include it.
+ set(OPENTS_BGFX_SOURCES
+     "${CMAKE_CURRENT_SOURCE_DIR}/bgfxbackend.cpp"
++    "${CMAKE_CURRENT_SOURCE_DIR}/bgfx_sprite_renderer.cpp"
+     "${CMAKE_CURRENT_SOURCE_DIR}/gpuscaler.cpp"
+     "${CMAKE_CURRENT_SOURCE_DIR}/ui/rml/rmlrender.cpp"
+ )
+@@ -169,12 +169,12 @@ set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/ui/rml/rmlrender.cpp" APPEND PR
+     INCLUDE_DIRECTORIES "${OPENTS_BGFX_DIR}/examples/common/debugdraw"
+ )
+ 
+-# The scale filter shaders are compiled to C headers with bgfx's shaderc, which compiles
++# The engine's shaders are compiled to C headers with bgfx's shaderc, which compiles
+ # Direct3D bytecode on Windows only.
+ set(OPENTS_SHADER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/shaders")
+ set(OPENTS_SHADER_OUT "${OPENTS_GENERATED_DIR}/shaders")
+ set(OPENTS_SHADER_HEADERS)
+-foreach(shader vs_scaler fs_scaler_basic fs_scaler_xbr fs_scaler_xbrz)
++foreach(shader vs_scaler fs_scaler_basic fs_scaler_xbr fs_scaler_xbrz vs_sprite fs_sprite)
+     if(shader MATCHES "^vs_")
+         set(type vertex)
+     else()
+@@ -210,7 +210,10 @@ foreach(shader vs_scaler fs_scaler_basic fs_scaler_xbr fs_scaler_xbrz)
+ endforeach()
+ add_custom_target(OpenTSShaders DEPENDS ${OPENTS_SHADER_HEADERS})
+ add_dependencies(OpenTS OpenTSShaders)
+-set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/gpuscaler.cpp" APPEND PROPERTY
++set_property(SOURCE
++    "${CMAKE_CURRENT_SOURCE_DIR}/bgfx_sprite_renderer.cpp"
++    "${CMAKE_CURRENT_SOURCE_DIR}/gpuscaler.cpp"
++    APPEND PROPERTY
+     INCLUDE_DIRECTORIES "${OPENTS_SHADER_OUT}"
+ )
+ 
+diff --git a/code/bgfx_sprite_renderer.cpp b/code/bgfx_sprite_renderer.cpp
+new file mode 100644
+index 0000000..f29e35c
+--- /dev/null
++++ b/code/bgfx_sprite_renderer.cpp
+@@ -0,0 +1,173 @@
++/*******************************************************************************
++ *                                O P E N  T S
++ *******************************************************************************
++ * SPDX-License-Identifier: GPL-3.0-or-later
++ * Copyright 2026 OpenTS contributors
++ *
++ * See LICENSE.md for applicable additional terms and warranty disclaimers.
++ ******************************************************************************/
++
++#include "bgfx_sprite_renderer.hh"
++
++#include "bgfxbackend.h"
++#include "bgfxviews.hh"
++
++#include <bgfx/bgfx.h>
++#include <bgfx/embedded_shader.h>
++#include <cstddef>
++#include <cstdint>
++
++#include "glsl/vs_sprite.sc.bin.h"
++#include "glsl/fs_sprite.sc.bin.h"
++#include "spirv/vs_sprite.sc.bin.h"
++#include "spirv/fs_sprite.sc.bin.h"
++#if defined(_WIN32)
++#include "dxbc/vs_sprite.sc.bin.h"
++#include "dxbc/fs_sprite.sc.bin.h"
++#endif
++
++
++struct SpriteVertex
++{
++	float X;
++	float Y;
++	float U;
++	float V;
++	std::uint32_t Color;	// Bytes in R, G, B, A order.
++};
++
++static_assert(sizeof(SpriteVertex) == 20);
++static_assert(offsetof(SpriteVertex, U) == 8);
++static_assert(offsetof(SpriteVertex, Color) == 16);
++
++
++static bgfx::VertexLayout _Layout;
++static bgfx::ProgramHandle _Program = BGFX_INVALID_HANDLE;
++static bgfx::UniformHandle _Sampler = BGFX_INVALID_HANDLE;
++static bgfx::TextureHandle _TestTexture = BGFX_INVALID_HANDLE;
++
++
++// Direct3D 12 has no shaders here, as with the scale filters.
++static bgfx::ProgramHandle Create_Program(void)
++{
++	std::uint8_t const * vs = nullptr;
++	std::uint8_t const * fs = nullptr;
++	std::uint32_t vssize = 0;
++	std::uint32_t fssize = 0;
++
++#define SPRITE_SET(suffix) \
++	vs = vs_sprite_##suffix; vssize = sizeof(vs_sprite_##suffix); \
++	fs = fs_sprite_##suffix; fssize = sizeof(fs_sprite_##suffix)
++
++	switch (bgfx::getRendererType()) {
++#if defined(_WIN32)
++		case bgfx::RendererType::Direct3D11:
++			SPRITE_SET(dxbc);
++			break;
++#endif
++		case bgfx::RendererType::Vulkan:
++			SPRITE_SET(spv);
++			break;
++
++		case bgfx::RendererType::OpenGL:
++			SPRITE_SET(glsl);
++			break;
++
++		default:
++			return BGFX_INVALID_HANDLE;
++	}
++#undef SPRITE_SET
++
++	bgfx::ShaderHandle const vertex = bgfx::createShader(bgfx::makeRef(vs, vssize));
++	bgfx::ShaderHandle const fragment = bgfx::createShader(bgfx::makeRef(fs, fssize));
++	if (!bgfx::isValid(vertex) || !bgfx::isValid(fragment)) {
++		if (bgfx::isValid(vertex)) {
++			bgfx::destroy(vertex);
++		}
++		if (bgfx::isValid(fragment)) {
++			bgfx::destroy(fragment);
++		}
++		return BGFX_INVALID_HANDLE;
++	}
++	return(bgfx::createProgram(vertex, fragment, true));
++}
++
++
++bool Sprite_Renderer_Init(void)
++{
++	_Layout.begin()
++		.add(bgfx::Attrib::Position, 2, bgfx::AttribType::Float)
++		.add(bgfx::Attrib::TexCoord0, 2, bgfx::AttribType::Float)
++		.add(bgfx::Attrib::Color0, 4, bgfx::AttribType::Uint8, true)
++		.end();
++
++	_Program = Create_Program();
++	_Sampler = bgfx::createUniform("s_tex", bgfx::UniformType::Sampler);
++
++	// Red, green / blue, half transparent white: shows orientation and blending.
++	static std::uint8_t const texels[16] = {
++		255, 0, 0, 255,		0, 255, 0, 255,
++		0, 0, 255, 255,		255, 255, 255, 128,
++	};
++	_TestTexture = bgfx::createTexture2D(2, 2, false, 1, bgfx::TextureFormat::RGBA8, 0, bgfx::makeRef(texels, sizeof(texels)));
++
++	if (!bgfx::isValid(_Program) || !bgfx::isValid(_Sampler) || !bgfx::isValid(_TestTexture)) {
++		Sprite_Renderer_Shutdown();
++		return(false);
++	}
++	return(true);
++}
++
++
++void Sprite_Renderer_Shutdown(void)
++{
++	if (bgfx::isValid(_TestTexture)) {
++		bgfx::destroy(_TestTexture);
++		_TestTexture = BGFX_INVALID_HANDLE;
++	}
++	if (bgfx::isValid(_Sampler)) {
++		bgfx::destroy(_Sampler);
++		_Sampler = BGFX_INVALID_HANDLE;
++	}
++	if (bgfx::isValid(_Program)) {
++		bgfx::destroy(_Program);
++		_Program = BGFX_INVALID_HANDLE;
++	}
++}
++
++
++void Sprite_Renderer_Draw_Test_Quad(int destx, int desty, int destwidth, int destheight, int framewidth, int frameheight)
++{
++	if (!bgfx::isValid(_Program) || bgfx::getAvailTransientVertexBuffer(6, _Layout) < 6) {
++		return;
++	}
++
++	float projection[16];
++	Backend_Build_Ortho_Projection(projection, framewidth, frameheight);
++	bgfx::setViewFrameBuffer(VIEW_SPRITE, BGFX_INVALID_HANDLE);
++	bgfx::setViewMode(VIEW_SPRITE, bgfx::ViewMode::Sequential);
++	bgfx::setViewRect(VIEW_SPRITE, (std::int16_t)destx, (std::int16_t)desty, (std::uint16_t)destwidth, (std::uint16_t)destheight);
++	bgfx::setViewTransform(VIEW_SPRITE, nullptr, projection);
++
++	bgfx::TransientVertexBuffer buffer;
++	bgfx::allocTransientVertexBuffer(&buffer, 6, _Layout);
++
++	SpriteVertex * vertex = (SpriteVertex *)buffer.data;
++	std::uint32_t const white = 0xFFFFFFFF;
++	float const left = 8.0f;
++	float const top = 8.0f;
++	float const right = left + 64.0f;
++	float const bottom = top + 64.0f;
++
++	vertex[0] = { left, top, 0.0f, 0.0f, white };
++	vertex[1] = { right, top, 1.0f, 0.0f, white };
++	vertex[2] = { right, bottom, 1.0f, 1.0f, white };
++	vertex[3] = { left, top, 0.0f, 0.0f, white };
++	vertex[4] = { right, bottom, 1.0f, 1.0f, white };
++	vertex[5] = { left, bottom, 0.0f, 1.0f, white };
++
++	bgfx::setVertexBuffer(0, &buffer);
++	bgfx::setTexture(0, _Sampler, _TestTexture, BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP | BGFX_SAMPLER_POINT);
++	bgfx::setState(BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_BLEND_ALPHA);
++	bgfx::submit(VIEW_SPRITE, _Program);
++}
+diff --git a/code/bgfx_sprite_renderer.hh b/code/bgfx_sprite_renderer.hh
+new file mode 100644
+index 0000000..25f5020
+--- /dev/null
++++ b/code/bgfx_sprite_renderer.hh
+@@ -0,0 +1,23 @@
++/*******************************************************************************
++ *                                O P E N  T S
++ *******************************************************************************
++ * SPDX-License-Identifier: GPL-3.0-or-later
++ * Copyright 2026 OpenTS contributors
++ *
++ * See LICENSE.md for applicable additional terms and warranty disclaimers.
++ ******************************************************************************/
++
++#pragma once
++
++
++// The GPU sprite path's renderer side. Callers need no bgfx headers.
++
++// Call after bgfx has started. On failure the path draws nothing.
++bool Sprite_Renderer_Init(void);
++
++// Call before bgfx shuts down.
++void Sprite_Renderer_Shutdown(void);
++
++// Draws the validation quad at (8, 8) in game pixels. The destination rectangle is where
++// the game frame lands in the window, in physical pixels.
++void Sprite_Renderer_Draw_Test_Quad(int destx, int desty, int destwidth, int destheight, int framewidth, int frameheight);
+diff --git a/code/bgfxbackend.cpp b/code/bgfxbackend.cpp
+index 2b7c282..9e99752 100644
+--- a/code/bgfxbackend.cpp
++++ b/code/bgfxbackend.cpp
+@@ -12,6 +12,7 @@
+ 
+ #include "bgfxbackend.h"
+ 
++#include "bgfx_sprite_renderer.hh"
+ #include "dbgprint.h"
+ #include "except.h"
+ #include "gpuscaler.h"
+@@ -57,6 +58,8 @@ static int _Sharpness = 0;
+ static bool _FramePending = false;
+ static bool _FramePointSampled = false;
+ 
++static bool _SpriteTestQuad = false;
++
+ static int _PrescaleWidth = 0;
+ static int _PrescaleHeight = 0;
+ static int _DrawableWidth = 0;
+@@ -358,6 +361,9 @@ bool Backend_Init(NativeWindow const & window, int drawablewidth, int drawablehe
+ 	}
+ 
+ 	_Scaler.Init(type);
++	if (!Sprite_Renderer_Init()) {
++		DebugString("Sprite renderer is unavailable on this graphics API\n");
++	}
+ 
+ 	_Initialized = true;
+ 	return(true);
+@@ -375,6 +381,7 @@ void Backend_Shutdown(void)
+ 
+ 	Destroy_Prescale_Target();
+ 	_Scaler.Shutdown();
++	Sprite_Renderer_Shutdown();
+ 
+ 	if (bgfx::isValid(_FrameTexture)) {
+ 		bgfx::destroy(_FrameTexture);
+@@ -563,6 +570,11 @@ bool Backend_Present(void const * pixels, int pitch, int destx, int desty, int d
+ 	bgfx::setViewClear(VIEW_PRESENT, BGFX_CLEAR_COLOR, 0x000000FF);
+ 	Set_View_Transform(VIEW_PRESENT, _DrawableWidth, _DrawableHeight);
+ 
++	// VIEW_SPRITE runs after VIEW_PRESENT, so this draws over the frame.
++	if (_SpriteTestQuad) {
++		Sprite_Renderer_Draw_Test_Quad(destx, desty, destwidth, destheight, _FrameWidth, _FrameHeight);
++	}
++
+ 	if (Present_Filtered(destx, desty, destwidth, destheight, mode)) {
+ 		return(true);
+ 	}
+@@ -608,6 +620,12 @@ bool Backend_Present(void const * pixels, int pitch, int destx, int desty, int d
+ }
+ 
+ 
++void Backend_Set_Sprite_Test_Quad(bool enabled)
++{
++	_SpriteTestQuad = enabled;
++}
++
++
+ bool Backend_Frame_Is_Point_Sampled(void)
+ {
+ 	return(_FramePointSampled);
+diff --git a/code/bgfxbackend.h b/code/bgfxbackend.h
+index a365e96..2c0a258 100644
+--- a/code/bgfxbackend.h
++++ b/code/bgfxbackend.h
+@@ -42,6 +42,9 @@ void Backend_Set_Scale_Filter(ScaleFilter::Type filter, int sharpness);
+ bool Backend_Present(void const * pixels, int pitch, int destx, int desty, int destwidth, int destheight, BackendScaleMode mode);
+ void Backend_End_Frame(void);
+ 
++// Draws the GPU sprite path's validation quad over each presented frame.
++void Backend_Set_Sprite_Test_Quad(bool enabled);
++
+ void Backend_Build_Ortho_Projection(float * result, int width, int height);
+ 
+ bool Backend_Frame_Is_Point_Sampled(void);
+diff --git a/code/bgfxviews.hh b/code/bgfxviews.hh
+index c7ded48..a4b6511 100644
+--- a/code/bgfxviews.hh
++++ b/code/bgfxviews.hh
+@@ -14,6 +14,7 @@ enum BgfxViewType : unsigned short
+ {
+ 	VIEW_PRESCALE,
+ 	VIEW_PRESENT,
++	VIEW_SPRITE,
+ 	VIEW_UI,
+ 	VIEW_DEV,
+ };
+diff --git a/code/options.cpp b/code/options.cpp
+index b937151..d18f03c 100644
+--- a/code/options.cpp
++++ b/code/options.cpp
+@@ -146,6 +146,7 @@ OptionsClass::OptionsClass(void) :
+ 	IntegerScaling(false),
+ 	VSync(false),
+ 	Renderer(0),
++	SpriteTestQuad(false),
+ 	CursorScale(0),
+ 	SystemCursor(false),
+ 	SoundLatency(9),
+diff --git a/code/options.h b/code/options.h
+index 1d298ba..1767749 100644
+--- a/code/options.h
++++ b/code/options.h
+@@ -211,6 +211,9 @@ class OptionsClass {
+ 		 */
+ 		int Renderer;
+ 
++		// Shows the GPU sprite path's validation quad. It is read but never saved.
++		bool SpriteTestQuad;
++
+ 		/*
+ 		 * This is how many times larger than its artwork the mouse pointer is drawn.
+ 		 * Zero follows the size of the frame on screen, and a negative value leaves the
+diff --git a/code/shaders/fs_sprite.sc b/code/shaders/fs_sprite.sc
+new file mode 100644
+index 0000000..4be6552
+--- /dev/null
++++ b/code/shaders/fs_sprite.sc
+@@ -0,0 +1,10 @@
++$input v_color0, v_texcoord0
++
++#include <bgfx_shader.sh>
++
++SAMPLER2D(s_tex, 0);
++
++void main()
++{
++	gl_FragColor = texture2D(s_tex, v_texcoord0) * v_color0;
++}
+diff --git a/code/shaders/vs_sprite.sc b/code/shaders/vs_sprite.sc
+new file mode 100644
+index 0000000..ce38a96
+--- /dev/null
++++ b/code/shaders/vs_sprite.sc
+@@ -0,0 +1,11 @@
++$input a_position, a_texcoord0, a_color0
++$output v_color0, v_texcoord0
++
++#include <bgfx_shader.sh>
++
++void main()
++{
++	gl_Position = mul(u_viewProj, vec4(a_position.xy, 0.0, 1.0));
++	v_texcoord0 = a_texcoord0;
++	v_color0    = a_color0;
++}
+diff --git a/code/startup.cpp b/code/startup.cpp
+index ae7f1aa..352a5e9 100644
+--- a/code/startup.cpp
++++ b/code/startup.cpp
+@@ -560,6 +560,7 @@ int CALLBACK WinMain ( HINSTANCE instance , HINSTANCE , char * , int )
+ 		Options.WindowHeight = ConfigINI.Get_Int("Video", "WindowHeight", Options.WindowHeight);
+ 		Options.VSync = ConfigINI.Get_Bool("Video", "VSync", Options.VSync);
+ 		Options.Renderer = ConfigINI.Get_Int("Video", "Renderer", Options.Renderer);
++		Options.SpriteTestQuad = ConfigINI.Get_Bool("Video", "SpriteTestQuad", Options.SpriteTestQuad);
+ 
+ 		/*
+ 		 * The command line asks for a window regardless of what the settings say.
+diff --git a/code/video.cpp b/code/video.cpp
+index 55d8296..6f54faa 100644
+--- a/code/video.cpp
++++ b/code/video.cpp
+@@ -183,6 +183,7 @@ bool Video_Init(NativeWindow const & window, int drawablewidth, int drawableheig
+ 
+ 	DebugString("Video: renderer is %s\n", Backend_Renderer_Name());
+ 	Backend_Set_Scale_Filter(static_cast<ScaleFilter::Type>(Options.ScaleFilterType), Options.Sharpness);
++	Backend_Set_Sprite_Test_Quad(Options.SpriteTestQuad);
+ 
+ 	_Initialized = true;
+ 

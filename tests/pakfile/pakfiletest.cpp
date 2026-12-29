@@ -1,6 +1,7 @@
 #include "pakfile.h"
 #include "asset/assetdecode.h"
 #include "pakmanifest.h"
+#include "pngart.h"
 
 #include <doctest/doctest.h>
 #include <miniz/miniz.h>
@@ -8,6 +9,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <string>
 #include <utility>
 #include <vector>
@@ -228,77 +230,92 @@ static AssetDecode::Palette Index_Palette(void)
 }
 
 
-static std::vector<std::uint8_t> Shape_Of(char const * name)
+// Stands in for the game's file layer.
+static std::map<std::string, std::string> Art_Files;
+
+
+static bool Read_Art(char const * name, std::vector<std::uint8_t> & bytes)
 {
-	void const * data = nullptr;
-	int size = 0;
-	if (!PakStore::Find_Shape(name, &data, &size)) {
-		return(std::vector<std::uint8_t>());
+	auto const found = Art_Files.find(name);
+	if (found == Art_Files.end()) {
+		return(false);
 	}
-	auto const * bytes = static_cast<std::uint8_t const *>(data);
-	return(std::vector<std::uint8_t>(bytes, bytes + size));
+	bytes.assign(found->second.begin(), found->second.end());
+	return(true);
+}
+
+
+static int Frames_Of(char const * stem)
+{
+	std::vector<std::uint8_t> shp;
+	std::string reason;
+	if (!PngArt::Shape_From_Files(stem, Read_Art, shp, reason)) {
+		return(0);
+	}
+	return(AssetDecode::Shp_Frames(shp));
 }
 
 
 TEST_CASE("an art request is recognised by its PNG name")
 {
-	CHECK(PakStore::Png_Name("myicon.png") == "MYICON.PNG");
-	CHECK(PakStore::Png_Name("MYICON.PNG.SHP") == "MYICON.PNG");
-	CHECK(PakStore::Png_Name("dir/gapowr.png.tem") == "GAPOWR.PNG");
-	CHECK(PakStore::Png_Name("E1.SHP").empty());
-	CHECK(PakStore::Png_Name("A.PNGX").empty());
-	CHECK(PakStore::Png_Name(nullptr).empty());
+	CHECK(PngArt::Stem("myicon.png") == "MYICON");
+	CHECK(PngArt::Stem("MYICON.PNG.SHP") == "MYICON");
+	CHECK(PngArt::Stem("gapowr.png.tem") == "GAPOWR");
+	CHECK(PngArt::Stem("E1.SHP").empty());
+	CHECK(PngArt::Stem("A.PNGX").empty());
+	CHECK(PngArt::Stem(nullptr).empty());
 }
 
 
-TEST_CASE("numbered frames build one shape, under the PNG name only")
+TEST_CASE("numbered frames come before a single PNG")
 {
-	std::vector<unsigned char> const first = {0, 0, 0, 0, 0, 16, 0, 200, 0, 0, 255, 0};
-	std::vector<unsigned char> const empty(12, 0);
-	std::filesystem::path const folder = Fresh_Folder("opents_png_shp");
-	Write_Pak(folder / "a.otspak", {{"e1_0000.png", Make_Png(4, 3, 3, first)}, {"e1_0001.png", Make_Png(4, 3, 3, empty)},
-		{"e1.shp", "native"}, {"icon.png", Make_Png(4, 3, 3, first)}});
-	REQUIRE(PakStore::Mount_Folder(folder.string()) == 1);
+	std::string const one = Make_Png(2, 2, 3, {1, 2, 3, 4});
+	Art_Files = {{"E1_0000.PNG", one}, {"E1_0001.PNG", one}, {"E1.PNG", one}, {"ICON.PNG", one}, {"BAD_0000.PNG", "junk"}};
 
-	std::vector<std::uint8_t> const shp = Shape_Of("E1.PNG.SHP");
-	REQUIRE(AssetDecode::Shp_Frames(shp) == 2);
-	CHECK(AssetDecode::Shp_Frames(Shape_Of("icon.png")) == 1);
-	CHECK(Read("e1.shp") == "native");
+	CHECK(Frames_Of("E1") == 2);
+	CHECK(Frames_Of("ICON") == 1);
+	CHECK(Frames_Of("BAD") == 0);
+	CHECK(Frames_Of("NONE") == 0);
+}
 
+
+TEST_CASE("RGBA keeps its alpha and frames keep their indices")
+{
+	std::vector<unsigned char> const rgba = {10, 20, 30, 0, 40, 50, 60, 128};
+	std::string const png = Make_Png(2, 1, 6, rgba);
+
+	PngImageStruct image;
+	std::string reason;
+	REQUIRE(PngArt::Decode(std::span(reinterpret_cast<std::uint8_t const *>(png.data()), png.size()), image, reason));
+	CHECK(image.Pixels == std::vector<std::uint8_t>{10, 20, 30, 40, 50, 60});
+	CHECK(image.Alpha == std::vector<std::uint8_t>{0, 128});
+
+	std::vector<unsigned char> const indices = {0, 16, 200, 255};
+	Art_Files = {{"A.PNG", Make_Png(2, 2, 3, indices)}};
+	std::vector<std::uint8_t> shp;
+	REQUIRE(PngArt::Shape_From_Files("A", Read_Art, shp, reason));
 	AssetDecode::Picture const picture = AssetDecode::Shp(shp, 0, Index_Palette());
-	REQUIRE(picture.Pixels.size() == 12);
-	for (std::size_t at = 0; at < 12; at++) {
-		CHECK((picture.Pixels[at] & 0xFF) == first[at]);
+	REQUIRE(picture.Pixels.size() == 4);
+	for (std::size_t at = 0; at < 4; at++) {
+		CHECK((picture.Pixels[at] & 0xFF) == indices[at]);
 	}
-	PakStore::Unmount_All();
 }
 
 
-TEST_CASE("art that cannot be built gives nothing")
+TEST_CASE("the artist chooses to keep or discard alpha")
 {
-	std::vector<unsigned char> const rgb(12, 9);
-	std::filesystem::path const folder = Fresh_Folder("opents_png_bad");
-	Write_Pak(folder / "a.otspak", {{"x.png", Make_Png(2, 2, 2, rgb)}, {"y_0001.png", "gap"}, {"z.png", "broken"}});
+	ArtOptionsStruct options;
+	std::string reason;
+	CHECK(options.Keeps("any.png"));
+	REQUIRE(ArtOptionsStruct::Parse("{\"alpha\":\"discard\",\"alphaFiles\":{\"glow.png\":\"keep\"}}", options, reason));
+	CHECK_FALSE(options.Keeps("title.png"));
+	CHECK(options.Keeps("GLOW.PNG"));
+	CHECK_FALSE(ArtOptionsStruct::Parse("{\"alpha\":\"soft\"}", options, reason));
+
+	std::filesystem::path const folder = Fresh_Folder("opents_art_options");
+	Write_Pak(folder / "a.otspak", {{"otspak.json", "{\"version\":\"1\",\"alpha\":\"discard\"}"}, {"x.png", "x"}});
 	REQUIRE(PakStore::Mount_Folder(folder.string()) == 1);
-
-	CHECK(Shape_Of("x.png").empty());
-	CHECK(Shape_Of("y.png").empty());
-	CHECK(Shape_Of("z.png").empty());
-	CHECK(Shape_Of("missing.png").empty());
-	PakStore::Unmount_All();
-}
-
-
-TEST_CASE("loose PNG art beats a pak")
-{
-	std::filesystem::path const folder = Fresh_Folder("opents_png_loose");
-	std::filesystem::create_directories(folder / "shapes" / "infantry");
-	Write_Pak(folder / "a.otspak", {{"e2.png", "broken"}});
-	std::ofstream(folder / "shapes" / "infantry" / "e2_0000.png", std::ios::binary) << Make_Png(2, 2, 3, {1, 2, 3, 4});
-
-	REQUIRE(PakStore::Mount_Folder(folder.string()) == 1);
-	CHECK(PakStore::Mount_Loose({(folder / "shapes").string(), (folder / "missing").string()}) == 2);
-	CHECK(AssetDecode::Shp_Frames(Shape_Of("e2.png")) == 1);
-	CHECK(PakStore::Source_Of("E2.PNG") == 1);
+	CHECK(PakStore::Archives()[0].Version == "1");
+	CHECK_FALSE(PakStore::Archives()[0].Art.Keeps("x.png"));
 	PakStore::Unmount_All();
 }

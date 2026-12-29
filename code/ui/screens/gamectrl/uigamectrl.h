@@ -30,6 +30,9 @@ class UIGameControlsServiceClass
 		virtual void Set_Tool_Tips(bool on) = 0;
 		virtual void Set_Scroll_Coasting(bool on) = 0;
 		virtual void Set_Edge_Scroll(bool on) = 0;
+		virtual void Set_Placement_Preview(bool on) = 0;
+		virtual void Set_Build_Area(bool on) = 0;
+		virtual void Set_Build_Area_Dashed(bool on) = 0;
 		virtual void Set_Difficulty(int difficulty) = 0;
 		virtual void Save(void) = 0;
 };
@@ -46,6 +49,9 @@ struct UIGameControlsState
 	bool ToolTips = false;
 	bool Coasting = false;
 	bool EdgeScroll = false;
+	bool PlacementPreview = false;
+	bool BuildArea = false;
+	bool BuildAreaDashed = false;
 	bool InGame = false;
 	bool HasDifficulty = true;
 	bool SoundEnabled = false;

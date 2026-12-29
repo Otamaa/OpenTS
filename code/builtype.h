@@ -342,6 +342,11 @@ class BuildingTypeClass : public TechnoTypeClass
 		 */
 		ShapeSet const * BibShape;
 
+		// Placement preview overrides from art.ini, fetched with the other artwork.
+		ShapeSet const * PlacementShape;
+		int PlacementTranslucency;
+		char PlacementPalette[32];
+
 		/*
 		 * This is the depth bias applied when the building is drawn against its Z shape, so
 		 * that its artwork masks the objects around it at the right depth.

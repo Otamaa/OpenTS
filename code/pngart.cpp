@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 
@@ -188,71 +189,20 @@ bool PngArt::Decode(std::span<std::uint8_t const> file, PngImageStruct & image, 
 		}
 		above = line + 1;
 		Store_Row(above, layout, image.Width, image.Pixels.data() + static_cast<std::size_t>(y) * image.Width * out_channels);
+		if (layout.Channels == 4) {
+			for (int x = 0; x < image.Width; x++) {
+				image.Alpha.push_back(above[x * 4 + 3]);
+			}
+		}
 	}
 	return(true);
 }
 
 
-//----------------------------------------------------------------------------
-// PCX writing
-//----------------------------------------------------------------------------
 static void Put_16(ByteList & out, std::size_t at, int value)
 {
 	out[at] = static_cast<std::uint8_t>(value & 0xFF);
 	out[at + 1] = static_cast<std::uint8_t>((value >> 8) & 0xFF);
-}
-
-
-// PCX run length: a count byte with the top bits set, then the value. A lone
-// value in that range needs a count too.
-static void Pack_Pcx_Row(ByteList const & row, ByteList & out)
-{
-	for (std::size_t at = 0; at < row.size();) {
-		std::size_t run = 1;
-		while (run < 63 && at + run < row.size() && row[at + run] == row[at]) {
-			run++;
-		}
-		if (run > 1 || row[at] >= 0xC0) {
-			out.push_back(static_cast<std::uint8_t>(0xC0 | run));
-		}
-		out.push_back(row[at]);
-		at += run;
-	}
-}
-
-
-std::vector<std::uint8_t> PngArt::To_Pcx(PngImageStruct const & image)
-{
-	int const planes = image.Indexed ? 1 : 3;
-	int const stride = image.Width + (image.Width & 1);
-
-	ByteList pcx(128, 0);
-	pcx[0] = 10;		// Manufacturer
-	pcx[1] = 5;			// Version
-	pcx[2] = 1;			// Run length coded
-	pcx[3] = 8;			// Bits a pixel
-	Put_16(pcx, 8, image.Width - 1);
-	Put_16(pcx, 10, image.Height - 1);
-	pcx[65] = static_cast<std::uint8_t>(planes);
-	Put_16(pcx, 66, stride);
-	Put_16(pcx, 68, 1);
-
-	ByteList row(stride, 0);
-	for (int y = 0; y < image.Height; y++) {
-		std::uint8_t const * const source = image.Pixels.data() + static_cast<std::size_t>(y) * image.Width * planes;
-		for (int plane = 0; plane < planes; plane++) {
-			for (int x = 0; x < image.Width; x++) {
-				row[x] = source[x * planes + plane];
-			}
-			Pack_Pcx_Row(row, pcx);
-		}
-	}
-
-	if (image.Indexed) {
-		pcx.push_back(12);
-		pcx.insert(pcx.end(), image.Palette.begin(), image.Palette.end());
-	}
-	return(pcx);
 }
 
 
@@ -414,4 +364,48 @@ bool PngArt::To_Shp(std::span<PngImageStruct const> frames, std::vector<std::uin
 		Append_Frame(shp, number, Make_Frame(frames[number]));
 	}
 	return(true);
+}
+
+
+//----------------------------------------------------------------------------
+// Gathering frames
+//----------------------------------------------------------------------------
+static bool Add_Frame(std::vector<std::uint8_t> const & file, std::vector<PngImageStruct> & frames, std::string & reason)
+{
+	PngImageStruct image;
+	if (!PngArt::Decode(file, image, reason)) {
+		reason = "frame " + std::to_string(frames.size()) + " " + reason;
+		return(false);
+	}
+	frames.push_back(std::move(image));
+	return(true);
+}
+
+
+bool PngArt::Shape_From_Files(std::string const & stem, ReaderType read, std::vector<std::uint8_t> & shp, std::string & reason)
+{
+	std::vector<PngImageStruct> frames;
+	std::vector<std::uint8_t> file;
+
+	for (int number = 0; number <= 9999; number++) {
+		char suffix[16];
+		std::snprintf(suffix, sizeof(suffix), "_%04d.PNG", number);
+		if (!read((stem + suffix).c_str(), file)) {
+			break;
+		}
+		if (!Add_Frame(file, frames, reason)) {
+			return(false);
+		}
+	}
+
+	if (frames.empty()) {
+		if (!read((stem + ".PNG").c_str(), file)) {
+			reason = "has no PNG, single or numbered from 0000";
+			return(false);
+		}
+		if (!Add_Frame(file, frames, reason)) {
+			return(false);
+		}
+	}
+	return(To_Shp(frames, shp, reason));
 }

@@ -9,7 +9,7 @@
 
 #include "always.h"
 
-#include "pakfile.h"
+#include "pngart.h"
 #include "msanim.h"
 
 #include "_mixfile.h"
@@ -42,7 +42,7 @@ ShapeFlags_Type FadeStages[4] = { ShapeFlags_Type(SHAPE_WIN_REL | SHAPE_TRANSLUC
 // A picture is a PCX unless the name asks for a PNG. False if there is no name.
 static bool Picture_Name(char * name)
 {
-	if (!PakStore::Png_Name(name).empty()) {
+	if (!PngArt::Stem(name).empty()) {
 		return(true);
 	}
 
@@ -577,7 +577,7 @@ MSVQAnim::MSVQAnim(char const * name, Surface * surface, MS_ANIM_LIST * vector, 
 	Anims(vector),
 	Movie(NULL),
 	TargetSurface(surface),
-	Background(NULL),
+	Background(),
 	Persistent(persistent),
 	Done(false)
 {
@@ -592,7 +592,7 @@ MSVQAnim::MSVQAnim(char const * name, Surface * surface, MS_ANIM_LIST * vector, 
 		if (Picture_Name(pcx_name)) {
 			CCFileClass file(pcx_name);
 			if (file.Is_Available()) {
-				Background = Read_PCX_File(file);
+				Background = ArtCatalog::Picture(file.File_Name());
 			}
 		}
 	}
@@ -605,9 +605,6 @@ MSVQAnim::MSVQAnim(char const * name, Surface * surface, MS_ANIM_LIST * vector, 
 /// </summary>
 MSVQAnim::~MSVQAnim(void)
 {
-	if (Background != NULL) {
-		delete Background;
-	}
 
 	if (Movie != NULL) {
 		Movie_Destroy(Movie);
@@ -644,7 +641,7 @@ bool MSVQAnim::Advance(Surface * surface, Rect & rect)
 
 			if (is_done == true) {
 				if (Background != NULL) {
-					TargetSurface->Blit_From(Movie->InitialRect, *Background, Background->Get_Rect());
+					Background->Blit(*TargetSurface, Movie->InitialRect, Background->Get_Rect());
 					Redraw(surface);
 					rect = Movie->StretchRect;
 
@@ -667,7 +664,7 @@ bool MSVQAnim::Advance(Surface * surface, Rect & rect)
 	if (!Done) {
 		if (Background != NULL) {
 			Rect backdrop_rect = Background->Get_Rect();
-			TargetSurface->Blit_From(backdrop_rect, *Background, backdrop_rect);
+			Background->Blit(*TargetSurface, backdrop_rect, backdrop_rect);
 			Redraw(surface);
 			rect = backdrop_rect;
 
@@ -709,7 +706,7 @@ void MSVQAnim::Redraw(Surface * surface, const Rect * rect)
 void MSVQAnim::Restore(const Rect & rect)
 {
 	if (Done && Movie != NULL && Background != NULL) {
-		TargetSurface->Blit_From(Movie->InitialRect, *Background, Background->Get_Rect());
+		Background->Blit(*TargetSurface, Movie->InitialRect, Background->Get_Rect());
 	}
 }
 
@@ -1310,7 +1307,7 @@ MSPCXAnim::MSPCXAnim(const char * name, MS_ANIM_LIST * vector, bool transient) :
 	MSAnim(0, 0, false),
 	TargetSurface(AlternateSurface),
 	Anims(vector),
-	Image(NULL),
+	Image(),
 	Transient(transient),
 	Drawn(false),
 	Area(0, 0, 0, 0)
@@ -1324,7 +1321,7 @@ MSPCXAnim::MSPCXAnim(const char * name, MS_ANIM_LIST * vector, bool transient) :
 		if (Picture_Name(buffer)) {
 			CCFileClass file(buffer);
 			if (file.Is_Available()) {
-				Image = Read_PCX_File(file);
+				Image = ArtCatalog::Picture(file.File_Name());
 				if (Image != NULL) {
 					Area = Image->Get_Rect();
 					Rect surface_rect = TargetSurface->Get_Rect();
@@ -1348,7 +1345,7 @@ MSPCXAnim::MSPCXAnim(const char * name, MS_ANIM_LIST * vector, const Point2D & p
 	MSAnim(0, 0, false),
 	TargetSurface(AlternateSurface),
 	Anims(vector),
-	Image(NULL),
+	Image(),
 	Transient(transient),
 	Drawn(false),
 	Area(0, 0, 0, 0)
@@ -1362,7 +1359,7 @@ MSPCXAnim::MSPCXAnim(const char * name, MS_ANIM_LIST * vector, const Point2D & p
 		if (Picture_Name(buffer)) {
 			CCFileClass file(buffer);
 			if (file.Is_Available()) {
-				Image = Read_PCX_File(file);
+				Image = ArtCatalog::Picture(file.File_Name());
 				if (Image != NULL) {
 					Area = Image->Get_Rect();
 					Area.X = position.X;
@@ -1380,9 +1377,6 @@ MSPCXAnim::MSPCXAnim(const char * name, MS_ANIM_LIST * vector, const Point2D & p
 /// </summary>
 MSPCXAnim::~MSPCXAnim(void)
 {
-	if (Image) {
-		delete Image;
-	}
 }
 
 
@@ -1398,7 +1392,7 @@ bool MSPCXAnim::Advance(Surface * surface, Rect & rect)
 	if (!Drawn) {
 		if (Active) {
 			if (Image != NULL) {
-				TargetSurface->Blit_From(Area, *Image, Image->Get_Rect());
+				Image->Blit(*TargetSurface, Area, Image->Get_Rect());
 				Redraw(surface);
 
 				Rect rect2 = Area;
@@ -1429,7 +1423,7 @@ void MSPCXAnim::Redraw(Surface * surface, const Rect * rect)
 {
 	if (Image != NULL && !Drawn && Active) {
 		if (rect == NULL || Intersect(*rect, Area).Is_Valid()) {
-			surface->Blit_From(Area, *Image, Image->Get_Rect());
+			Image->Blit(*surface, Area, Image->Get_Rect());
 		}
 	}
 }
@@ -1443,7 +1437,7 @@ void MSPCXAnim::Redraw(Surface * surface, const Rect * rect)
 void MSPCXAnim::Restore(const Rect & rect)
 {
 	if (Image != NULL && Active) {
-		TargetSurface->Blit_From(Area, *Image, Image->Get_Rect());
+		Image->Blit(*TargetSurface, Area, Image->Get_Rect());
 	}
 }
 

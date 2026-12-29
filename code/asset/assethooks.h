@@ -27,6 +27,8 @@ struct AssetHooks
 	// Returns true when it took ownership of a new[] char block.
 	static inline bool (*Retain)(char const * name, char * data, int size) = nullptr;
 	static inline bool (*Holding)(void) = nullptr;
+	// Shape data for a .PNG art name, which never comes from a mix.
+	static inline void const * (*ArtShape)(char const * name) = nullptr;
 
 	// Advances whenever a name may resolve to a different address. AssetRef watches it.
 	static inline std::atomic<unsigned> Epoch{1};

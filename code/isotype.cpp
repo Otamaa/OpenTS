@@ -28,7 +28,6 @@
 #include "_zbuffer.h"
 #include "abuffer.h"
 #include "alphalighting.h"
-#include "terrainbatch.h"
 #include "animtype.h"
 #include "ccfile.h"
 #include "ccini.h"
@@ -48,6 +47,7 @@
 #include "shapeset.h"
 #include "sun.h"
 #include "swizzle.h"
+#include "tilerecorder.h"
 #include "tracker.h"
 #include "vector.h"
 #include "zbuffer.h"
@@ -1771,6 +1771,16 @@ void IsometricTileTypeClass::Draw_Tile(LightConvertClass * drawer, int subtile, 
 					return;
 				}
 
+				if (Tile_Recorder_Is_Recording()) {
+					Tile_Recorder_Add({
+						record, (unsigned short const *)drawer->IntensityTranslator,
+						x, y, cliprect.X, cliprect.Y, cliprect.Width, cliprect.Height,
+						brightness, drawer->IntensityLevels,
+						(unsigned short)(use_z ? IsoDrawData.BaseDepth : 0),
+						use_z, fill, depth_only, fog,
+					});
+				}
+
 				IsoDrawData.SpanWidth = spanw;
 				IsoDrawData.SpanHeight = spanh;
 				IsoDrawData.ClipLeft = 0;
@@ -2889,52 +2899,4 @@ IsometricTileType Pick_Ice_Tile_Set(void)
 		return(IsometricTileTypeClass::Ice2Set);
 	}
 	return(IsometricTileTypeClass::Ice3Set);
-}
-
-
-/// <summary>
-/// Adds the tile Draw_Tile would draw to a GPU terrain batch. The position, height,
-/// brightness and variation mean what they do there.
-/// </summary>
-void IsometricTileTypeClass::Record_Tile(TerrainBatchClass & batch, LightConvertClass * drawer, int subtile, int x, int y, int height, int brightness, int cell_variation) const
-{
-	if (drawer == NULL || drawer->IntensityTranslator == NULL) {
-		return;
-	}
-
-	IsometricTileTypeClass const * tileptr = this;
-	if (cell_variation != 0 && tileptr->NumTileTypesInSet > 0) {
-		if (cell_variation > tileptr->NumTileTypesInSet - 1) {
-			cell_variation %= tileptr->NumTileTypesInSet;
-		}
-		while (cell_variation-- > 0 && tileptr->NextTileTypeInSet != NULL) {
-			tileptr = tileptr->NextTileTypeInSet;
-		}
-	}
-
-	IsoTileSet const * set = (IsoTileSet const *)tileptr->Get_Image_Data();
-	if (set == NULL) {
-		return;
-	}
-	IsoTileRecord const * record = set->Fetch_Record_Pointer(subtile);
-	if (record == NULL) {
-		return;
-	}
-
-	// 127 is the neutral value the alpha buffer is filled with.
-	AlphaLightingRemapClass * remap = AlphaLightingRemapInit.Init(drawer->IntensityLevels);
-	unsigned short const * colors = (unsigned short const *)drawer->IntensityTranslator + remap->Get_Table(brightness)[127];
-	AlphaLightingRemapInit.Deinit(remap);
-
-	// Draw_Tile's base depth, moved to the middle of the range so it cannot wrap.
-	int const depth = 32768 - y - set->Pixel_Height() - height * set->Pixel_Height() / 2;
-	unsigned char const * base = (unsigned char const *)record;
-
-	batch.Add({(unsigned char const *)(record + 1), record->IsHasZData ? base + record->ZDataOffset : NULL, 0, 0, true},
-		x, y, depth, colors);
-
-	if (record->IsHasExtraData) {
-		batch.Add({base + record->ExtraOffset, record->IsHasZData ? base + record->ExtraZOffset : NULL, record->ExtraWidth, record->ExtraHeight, false},
-			x + record->ExtraX - record->X, y + record->ExtraY - record->Y, depth, colors);
-	}
 }

@@ -12,13 +12,18 @@
 
 #pragma once
 
+#include <map>
 #include <string>
 
 
 //----------------------------------------------------------------------------
 // The optional otspak.json at the root of an archive:
 //
-//     { "version": "1.2.0" }
+//     {
+//         "version": "1.2.0",
+//         "alpha": "keep",
+//         "alphaFiles": { "title.png": "discard" }
+//     }
 //
 // Members this build does not know are ignored, so a newer pak still mounts.
 //
@@ -32,6 +37,19 @@
 // Multiplayer also needs a content hash of the mounted paks compared between
 // peers, since a version string only says what its author claims.
 //----------------------------------------------------------------------------
+struct ArtOptionsStruct
+{
+	bool KeepAlpha = true;
+	std::map<std::string, bool> Files;		// Upper case file name to its own choice.
+
+	bool Keeps(std::string const & name) const;
+
+	// Reads "alpha" and "alphaFiles". Each is "keep" or "discard". False, with a
+	// reason, if the text is not JSON or a value is something else.
+	static bool Parse(std::string const & text, ArtOptionsStruct & options, std::string & reason);
+};
+
+
 struct PakManifestStruct
 {
 	std::string Version;

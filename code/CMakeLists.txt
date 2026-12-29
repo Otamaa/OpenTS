@@ -144,12 +144,11 @@ target_include_directories(OpenTS PRIVATE
 # The generated build stamp has to exist before anything compiles.
 add_dependencies(OpenTS OpenTSBuildStamp)
 
-# bgfx's include paths and settings apply only to the two files that include it: the frame
-# renderer and the UI overlay renderer.
+# bgfx's include paths and settings apply only to the files that include it.
 set(OPENTS_BGFX_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/bgfxbackend.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/bgfx_sprite_renderer.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/gpuscaler.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/gputerrain.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/ui/rml/rmlrender.cpp"
 )
 set_source_files_properties(${OPENTS_BGFX_SOURCES} PROPERTIES
@@ -170,17 +169,12 @@ set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/ui/rml/rmlrender.cpp" APPEND PR
     INCLUDE_DIRECTORIES "${OPENTS_BGFX_DIR}/examples/common/debugdraw"
 )
 
-# The scale filter shaders are compiled to C headers with bgfx's shaderc, which compiles
+# The engine's shaders are compiled to C headers with bgfx's shaderc, which compiles
 # Direct3D bytecode on Windows only.
 set(OPENTS_SHADER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/shaders")
 set(OPENTS_SHADER_OUT "${OPENTS_GENERATED_DIR}/shaders")
 set(OPENTS_SHADER_HEADERS)
-foreach(shader vs_scaler fs_scaler_basic fs_scaler_xbr fs_scaler_xbrz vs_terrain fs_terrain)
-    if(shader MATCHES "terrain")
-        set(varying varying_terrain.def.sc)
-    else()
-        set(varying varying_scaler.def.sc)
-    endif()
+foreach(shader vs_scaler fs_scaler_basic fs_scaler_xbr fs_scaler_xbrz vs_sprite fs_sprite)
     if(shader MATCHES "^vs_")
         set(type vertex)
     else()
@@ -201,13 +195,13 @@ foreach(shader vs_scaler fs_scaler_basic fs_scaler_xbr fs_scaler_xbrz vs_terrain
             COMMAND bgfx::shaderc
                 -f "${OPENTS_SHADER_DIR}/${shader}.sc" -o "${output}"
                 --type ${type} --platform ${platform} --profile ${profile} -O 3
-                --varyingdef "${OPENTS_SHADER_DIR}/${varying}"
+                --varyingdef "${OPENTS_SHADER_DIR}/varying_scaler.def.sc"
                 -i "${OPENTS_BGFX_DIR}/src" -i "${OPENTS_SHADER_DIR}"
                 --bin2c ${shader}_${suffix}
             DEPENDS
                 "${OPENTS_SHADER_DIR}/${shader}.sc"
                 "${OPENTS_SHADER_DIR}/scaler_common.sh"
-                "${OPENTS_SHADER_DIR}/${varying}"
+                "${OPENTS_SHADER_DIR}/varying_scaler.def.sc"
                 bgfx::shaderc
             VERBATIM
         )
@@ -216,7 +210,10 @@ foreach(shader vs_scaler fs_scaler_basic fs_scaler_xbr fs_scaler_xbrz vs_terrain
 endforeach()
 add_custom_target(OpenTSShaders DEPENDS ${OPENTS_SHADER_HEADERS})
 add_dependencies(OpenTS OpenTSShaders)
-set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/gpuscaler.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/gputerrain.cpp" APPEND PROPERTY
+set_property(SOURCE
+    "${CMAKE_CURRENT_SOURCE_DIR}/bgfx_sprite_renderer.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/gpuscaler.cpp"
+    APPEND PROPERTY
     INCLUDE_DIRECTORIES "${OPENTS_SHADER_OUT}"
 )
 

@@ -1,0 +1,235 @@
+diff --git a/code/isotype.cpp b/code/isotype.cpp
+index 29f440e..186a575 100644
+--- a/code/isotype.cpp
++++ b/code/isotype.cpp
+@@ -47,6 +47,7 @@
+ #include "shapeset.h"
+ #include "sun.h"
+ #include "swizzle.h"
++#include "tilerecorder.h"
+ #include "tracker.h"
+ #include "vector.h"
+ #include "zbuffer.h"
+@@ -1770,6 +1771,16 @@ void IsometricTileTypeClass::Draw_Tile(LightConvertClass * drawer, int subtile,
+ 					return;
+ 				}
+ 
++				if (Tile_Recorder_Is_Recording()) {
++					Tile_Recorder_Add({
++						record, (unsigned short const *)drawer->IntensityTranslator,
++						x, y, cliprect.X, cliprect.Y, cliprect.Width, cliprect.Height,
++						brightness, drawer->IntensityLevels,
++						(unsigned short)(use_z ? IsoDrawData.BaseDepth : 0),
++						use_z, fill, depth_only, fog,
++					});
++				}
++
+ 				IsoDrawData.SpanWidth = spanw;
+ 				IsoDrawData.SpanHeight = spanh;
+ 				IsoDrawData.ClipLeft = 0;
+diff --git a/code/options.cpp b/code/options.cpp
+index d18f03c..d6e1f79 100644
+--- a/code/options.cpp
++++ b/code/options.cpp
+@@ -147,6 +147,7 @@ OptionsClass::OptionsClass(void) :
+ 	VSync(false),
+ 	Renderer(0),
+ 	SpriteTestQuad(false),
++	GpuTerrain(false),
+ 	CursorScale(0),
+ 	SystemCursor(false),
+ 	SoundLatency(9),
+diff --git a/code/options.h b/code/options.h
+index 1767749..7ac4767 100644
+--- a/code/options.h
++++ b/code/options.h
+@@ -214,6 +214,9 @@ class OptionsClass {
+ 		// Shows the GPU sprite path's validation quad. It is read but never saved.
+ 		bool SpriteTestQuad;
+ 
++		// Records terrain draws for the GPU comparison. It is read but never saved.
++		bool GpuTerrain;
++
+ 		/*
+ 		 * This is how many times larger than its artwork the mouse pointer is drawn.
+ 		 * Zero follows the size of the frame on screen, and a negative value leaves the
+diff --git a/code/startup.cpp b/code/startup.cpp
+index 352a5e9..6c0c24a 100644
+--- a/code/startup.cpp
++++ b/code/startup.cpp
+@@ -561,6 +561,7 @@ int CALLBACK WinMain ( HINSTANCE instance , HINSTANCE , char * , int )
+ 		Options.VSync = ConfigINI.Get_Bool("Video", "VSync", Options.VSync);
+ 		Options.Renderer = ConfigINI.Get_Int("Video", "Renderer", Options.Renderer);
+ 		Options.SpriteTestQuad = ConfigINI.Get_Bool("Video", "SpriteTestQuad", Options.SpriteTestQuad);
++		Options.GpuTerrain = ConfigINI.Get_Bool("Video", "GpuTerrain", Options.GpuTerrain);
+ 
+ 		/*
+ 		 * The command line asks for a window regardless of what the settings say.
+diff --git a/code/tactical.cpp b/code/tactical.cpp
+index 9494c03..8ca23db 100644
+--- a/code/tactical.cpp
++++ b/code/tactical.cpp
+@@ -70,6 +70,7 @@
+ #include "sun.h"
+ #include "terrain.h"
+ #include "terrtype.h"
++#include "tilerecorder.h"
+ #include "vector.h"
+ #include "vein.h"
+ #include "waypoint.h"
+@@ -1252,7 +1253,9 @@ void Tactical::Render(Surface & surface, bool fullredraw, int drawpass)
+ 
+ 			Wipe_Depth(fullredraw, xoffset, yoffset, bounds);
+ 			Render_Shroud(xpanrect, ypanrect, bounds, fullredraw);
++			Tile_Recorder_Begin_Pass();
+ 			Render_Tiles(xpanrect, ypanrect, fullredraw);
++			Tile_Recorder_End_Pass();
+ 			Render_Fogged_Objects(xpanrect, ypanrect, fullredraw);
+ 			Render_Overlays(xpanrect, ypanrect, fullredraw);
+ 			Render_Terrain(xpanrect, ypanrect, fullredraw);
+diff --git a/code/tilerecorder.cpp b/code/tilerecorder.cpp
+new file mode 100644
+index 0000000..c46dcd3
+--- /dev/null
++++ b/code/tilerecorder.cpp
+@@ -0,0 +1,66 @@
++/*******************************************************************************
++ *                                O P E N  T S
++ *******************************************************************************
++ * SPDX-License-Identifier: GPL-3.0-or-later
++ * Copyright 2026 OpenTS contributors
++ *
++ * See LICENSE.md for applicable additional terms and warranty disclaimers.
++ ******************************************************************************/
++
++#include "tilerecorder.h"
++
++#include <vector>
++
++
++static std::vector<TileDrawRecordType> _Records;
++static bool _Enabled = false;
++static bool _Recording = false;
++
++
++void Tile_Recorder_Enable(bool enabled)
++{
++	_Enabled = enabled;
++	_Recording = false;
++	_Records.clear();
++}
++
++
++void Tile_Recorder_Begin_Pass(void)
++{
++	if (_Enabled) {
++		_Records.clear();
++		_Recording = true;
++	}
++}
++
++
++void Tile_Recorder_End_Pass(void)
++{
++	_Recording = false;
++}
++
++
++bool Tile_Recorder_Is_Recording(void)
++{
++	return(_Recording);
++}
++
++
++void Tile_Recorder_Add(TileDrawRecordType const & record)
++{
++	if (_Recording) {
++		_Records.push_back(record);
++	}
++}
++
++
++TileDrawRecordType const * Tile_Recorder_Records(void)
++{
++	return(_Records.data());
++}
++
++
++std::size_t Tile_Recorder_Count(void)
++{
++	return(_Records.size());
++}
+diff --git a/code/tilerecorder.h b/code/tilerecorder.h
+new file mode 100644
+index 0000000..aad36dc
+--- /dev/null
++++ b/code/tilerecorder.h
+@@ -0,0 +1,48 @@
++/*******************************************************************************
++ *                                O P E N  T S
++ *******************************************************************************
++ * SPDX-License-Identifier: GPL-3.0-or-later
++ * Copyright 2026 OpenTS contributors
++ *
++ * See LICENSE.md for applicable additional terms and warranty disclaimers.
++ ******************************************************************************/
++
++#pragma once
++
++#include <cstddef>
++
++
++// One terrain tile draw, with the inputs the software blitter resolved for it. The
++// pointers are borrowed and are valid only until the next pass begins.
++struct alignas(64) TileDrawRecordType
++{
++	void const * Image;						// The subtile's IsoTileRecord.
++	unsigned short const * Translate;		// The drawer's color table.
++	int X;
++	int Y;
++	int ClipX;
++	int ClipY;
++	int ClipWidth;
++	int ClipHeight;
++	int Brightness;
++	int IntensityLevels;
++	unsigned short BaseDepth;				// Meaningful only when UseDepth is set.
++	// As passed in. The blitter drops it for an image without Z data only when the
++	// diamond survives clipping, so a clipped-out tile's extra image still tests depth.
++	bool UseDepth;
++	bool Fill;
++	bool DepthOnly;
++	bool Fog;
++};
++
++
++// Draws are kept only between Begin and End, and only while recording is enabled.
++void Tile_Recorder_Enable(bool enabled);
++void Tile_Recorder_Begin_Pass(void);
++void Tile_Recorder_End_Pass(void);
++bool Tile_Recorder_Is_Recording(void);
++void Tile_Recorder_Add(TileDrawRecordType const & record);
++
++// The last pass's draws, in the order the software renderer made them.
++TileDrawRecordType const * Tile_Recorder_Records(void);
++std::size_t Tile_Recorder_Count(void);
+diff --git a/code/video.cpp b/code/video.cpp
+index 6f54faa..5f62506 100644
+--- a/code/video.cpp
++++ b/code/video.cpp
+@@ -26,6 +26,7 @@
+ #include "misc.h"
+ #include "sdl/sdlwindow.h"
+ #include "surface.h"
++#include "tilerecorder.h"
+ #include "ui/uishell.h"
+ #include "videodirty.h"
+ #include "wwmouse.h"
+@@ -184,6 +185,7 @@ bool Video_Init(NativeWindow const & window, int drawablewidth, int drawableheig
+ 	DebugString("Video: renderer is %s\n", Backend_Renderer_Name());
+ 	Backend_Set_Scale_Filter(static_cast<ScaleFilter::Type>(Options.ScaleFilterType), Options.Sharpness);
+ 	Backend_Set_Sprite_Test_Quad(Options.SpriteTestQuad);
++	Tile_Recorder_Enable(Options.GpuTerrain);
+ 
+ 	_Initialized = true;
+ 

@@ -49,6 +49,7 @@
 #include "nameindex.h"
 
 #include "smudtype.h"
+#include "shapeset.h"
 
 #include "_map.h"
 #include "_mixfile.h"
