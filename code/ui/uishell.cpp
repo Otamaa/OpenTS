@@ -688,6 +688,7 @@ void UIShellClass::Tick(void)
 	{
 		UIReentryGuardClass updating(InContext);
 		Context->Update();
+		UIDev_Open_Reports(*Render);
 		UIDev_Tick();
 	}
 

@@ -9,6 +9,50 @@
 
 #pragma once
 
+#include <cstddef>
+#include <cstdint>
+
+
+// One rectangle of the terrain atlas, placed in target pixels.
+struct TerrainQuadType
+{
+	int X;
+	int Y;
+	int Width;
+	int Height;
+	int AtlasX;
+	int AtlasY;
+	int ColorRow;
+	int LightRow;
+	std::uint16_t BaseDepth;
+	bool DepthTest;		// Test and write depth, or draw over whatever is there.
+};
+
+
+// Everything one offscreen terrain pass reads. Rows are tightly packed.
+struct TerrainPassType
+{
+	int Width;
+	int Height;
+	std::uint16_t const * Color;		// Width x Height, before the pass.
+	std::uint16_t const * Depth;		// Width x Height, before the pass.
+	std::uint8_t const * Alpha;			// Width x Height.
+	std::uint8_t const * Atlas;			// AtlasWidth x AtlasHeight, 4 bytes per texel.
+	int AtlasWidth;
+	int AtlasHeight;
+	std::uint16_t const * ColorTables;	// 256 x ColorRows.
+	int ColorRows;
+	std::uint8_t const * LightTables;	// 256 x LightRows.
+	int LightRows;
+	TerrainQuadType const * Quads;		// In draw order.
+	std::size_t QuadCount;
+};
+
+
+// Debug comparison only: draws the pass offscreen and reads it back, stalling for the GPU
+// and advancing bgfx frames. False means nothing was read.
+bool Sprite_Renderer_Run_Terrain_Pass(TerrainPassType const & pass, std::uint16_t * color, std::uint16_t * depth);
+
 
 // The GPU sprite path's renderer side. Callers need no bgfx headers.
 

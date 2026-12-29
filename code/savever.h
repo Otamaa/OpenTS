@@ -11,6 +11,8 @@
 
 #include "win.h"
 
+#include <string>
+
 class SaveFileClass;
 
 enum {
@@ -30,6 +32,7 @@ enum {
 	PIDSI_SCENARIO_NUM = 100,
 	PIDSI_CAMPAIGN_NUM,
 	PIDSI_GAME_TYPE,
+	PIDSI_MOUNTED_PAKS,
 };
 
 class SaveVersionInfo
@@ -69,6 +72,9 @@ class SaveVersionInfo
 
 		void Set_Game_Type(int id);
 		int Get_Game_Type(void);
+
+		void Set_Mounted_Paks(std::string const & record) {MountedPaks = record;}
+		std::string const & Get_Mounted_Paks(void) const {return(MountedPaks);}
 
 		void Save(SaveFileClass & file) const;
 		bool Load(SaveFileClass const & file);
@@ -122,4 +128,7 @@ class SaveVersionInfo
 		 * This is the kind of session the save was made in, and the one it is restored into.
 		 */
 		int GameType;
+
+		// PakRecord text, empty for a save made before it was kept.
+		std::string MountedPaks;
 };

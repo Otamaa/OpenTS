@@ -1,6 +1,7 @@
 #include "pakfile.h"
 #include "asset/assetdecode.h"
 #include "pakmanifest.h"
+#include "pakrecord.h"
 #include "pngart.h"
 
 #include <doctest/doctest.h>
@@ -318,4 +319,61 @@ TEST_CASE("the artist chooses to keep or discard alpha")
 	CHECK(PakStore::Archives()[0].Version == "1");
 	CHECK_FALSE(PakStore::Archives()[0].Art.Keeps("x.png"));
 	PakStore::Unmount_All();
+}
+
+
+TEST_CASE("unpacked bytes are counted per archive")
+{
+	std::filesystem::path const folder = Fresh_Folder("opents_pak_bytes");
+	Write_Pak(folder / "a.otspak", {{"x.bin", std::string(100, 'x')}, {"y.bin", std::string(50, 'y')}});
+	REQUIRE(PakStore::Mount_Folder(folder.string()) == 1);
+
+	CHECK(PakStore::Cached_Bytes(0) == 0);
+	CHECK(Read("x.bin").size() == 100);
+	CHECK(PakStore::Cached_Bytes(0) == 101);		// One spare byte an entry.
+	CHECK(PakStore::Cached_Bytes(1) == 0);
+	PakStore::Unmount_All();
+}
+
+
+static PakInfoStruct Info(std::string const & name, std::string const & version)
+{
+	PakInfoStruct info;
+	info.Name = name;
+	info.Version = version;
+	return(info);
+}
+
+
+TEST_CASE("a save's pak record reports what differs")
+{
+	std::vector<PakInfoStruct> const saved = {Info("art.otspak", "1.0"), Info("rules.otspak", ""), Info("old.otspak", "2")};
+	std::string const record = PakRecord::Describe(saved);
+
+	CHECK(PakRecord::Compare(record, saved).empty());
+	CHECK(PakRecord::Compare("", saved).empty());
+	CHECK(PakRecord::Compare("junk", saved).empty());
+
+	std::vector<PakInfoStruct> const now = {Info("ART.otspak", "1.1"), Info("rules.otspak", ""), Info("new.otspak", "1")};
+	std::vector<std::string> const differences = PakRecord::Compare(record, now);
+	REQUIRE(differences.size() == 3);
+	CHECK(differences[0] == "ART.OTSPAK is version 1.1, the save used version 1.0");
+	CHECK(differences[1] == "OLD.OTSPAK is missing, the save used version 2");
+	CHECK(differences[2] == "NEW.OTSPAK was not there when the game was saved");
+
+	// A game saved without paks still has a record.
+	CHECK(PakRecord::Compare(PakRecord::Describe({}), now).size() == 3);
+}
+
+
+TEST_CASE("an oversized record is cut at a whole line")
+{
+	std::vector<PakInfoStruct> many;
+	for (int index = 0; index < 3000; index++) {
+		many.push_back(Info("pak" + std::to_string(index) + std::string(20, 'x'), "1"));
+	}
+	std::string const record = PakRecord::Describe(many);
+
+	CHECK(record.size() <= PakRecord::LIMIT + 3);
+	CHECK(PakRecord::Compare(record, many).empty());
 }

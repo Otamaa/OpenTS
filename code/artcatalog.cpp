@@ -23,9 +23,10 @@
 #include "rgb.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <cstring>
+#include <map>
 #include <string>
-#include <unordered_map>
 
 
 //----------------------------------------------------------------------------
@@ -44,6 +45,24 @@ static bool Read_Art_File(char const * name, std::vector<std::uint8_t> & bytes)
 	int const length = file.Read(bytes.data(), static_cast<int>(bytes.size()));
 	file.Close();
 	return(length == static_cast<int>(bytes.size()));
+}
+
+
+// Where the file layer gets a name from, or empty if it has none.
+static std::string Source_Of_File(char const * name)
+{
+	CCFileClass file(name);
+	if (!file.Open(FileClass::READ)) {
+		return(std::string());
+	}
+	bool const packed = file.Is_Resident();
+	file.Close();
+
+	if (!packed) {
+		return("loose");
+	}
+	int const source = PakStore::Source_Of(name);
+	return(source < 0 ? std::string("mix") : PakStore::Archives()[source].Name);
 }
 
 
@@ -78,35 +97,104 @@ static bool Keeps_Alpha(char const * name)
 
 
 //----------------------------------------------------------------------------
+// What has been built
+//----------------------------------------------------------------------------
+struct ShapeRecordStruct
+{
+	std::vector<std::uint8_t> Data;		// Empty if it failed.
+	std::string Source;
+	std::string Reason;
+};
+
+
+struct PictureRecordStruct
+{
+	std::weak_ptr<ArtPictureStruct const> Picture;
+	std::string Source;
+	std::string Reason;
+};
+
+
+// Keyed by the name ahead of ".PNG". Never destroyed.
+static std::map<std::string, ShapeRecordStruct> & Shapes(void)
+{
+	static auto * const shapes = new std::map<std::string, ShapeRecordStruct>;
+	return(*shapes);
+}
+
+
+// Keyed by the upper case file name. It holds no surfaces of its own.
+static std::map<std::string, PictureRecordStruct> & Pictures(void)
+{
+	static auto * const pictures = new std::map<std::string, PictureRecordStruct>;
+	return(*pictures);
+}
+
+
+//----------------------------------------------------------------------------
 // Shapes
 //----------------------------------------------------------------------------
-static std::unique_ptr<std::vector<std::uint8_t>> Build_Shape(std::string const & stem)
+
+// A shape's header: flags, width, height and frame count, two bytes each.
+static int Shape_Field(std::vector<std::uint8_t> const & shp, int field)
 {
-	auto shp = std::make_unique<std::vector<std::uint8_t>>();
-	std::string reason;
-	if (!PngArt::Shape_From_Files(stem, Read_Art_File, *shp, reason)) {
-		DebugString("[Art] %s.PNG %s\n", stem.c_str(), reason.c_str());
-		return(nullptr);
+	return(shp[field * 2] | (shp[field * 2 + 1] << 8));
+}
+
+
+// Frames are separate files, so they need not all come from one place.
+static std::string Shape_Source(std::string const & stem, int frames)
+{
+	std::string source = Source_Of_File((stem + "_0000.PNG").c_str());
+	if (source.empty()) {
+		return(Source_Of_File((stem + ".PNG").c_str()));
 	}
-	return(shp);
+
+	for (int number = 1; number < frames; number++) {
+		char suffix[16];
+		std::snprintf(suffix, sizeof(suffix), "_%04d.PNG", number);
+		if (Source_Of_File((stem + suffix).c_str()) != source) {
+			return("several");
+		}
+	}
+	return(source);
+}
+
+
+static ShapeRecordStruct Build_Shape(std::string const & stem)
+{
+	ShapeRecordStruct record;
+	if (!PngArt::Shape_From_Files(stem, Read_Art_File, record.Data, record.Reason)) {
+		DebugString("[Art] %s.PNG %s\n", stem.c_str(), record.Reason.c_str());
+		record.Data.clear();
+		return(record);
+	}
+
+	record.Source = Shape_Source(stem, Shape_Field(record.Data, 3));
+	return(record);
 }
 
 
 void const * ArtCatalog::Shape(char const * name)
 {
-	// A failure is kept as null, so it is logged once. Never destroyed.
-	static auto * const shapes = new std::unordered_map<std::string, std::unique_ptr<std::vector<std::uint8_t>>>;
-
 	std::string const stem = PngArt::Stem(name);
 	if (stem.empty()) {
 		return(nullptr);
 	}
 
-	auto found = shapes->find(stem);
-	if (found == shapes->end()) {
-		found = shapes->emplace(stem, Build_Shape(stem)).first;
+	// A failure is remembered too, so it is logged once.
+	auto found = Shapes().find(stem);
+	if (found == Shapes().end()) {
+		found = Shapes().emplace(stem, Build_Shape(stem)).first;
 	}
-	return(found->second != nullptr ? found->second->data() : nullptr);
+	return(found->second.Data.empty() ? nullptr : found->second.Data.data());
+}
+
+
+std::vector<std::uint8_t> ArtCatalog::Shape_Data(std::string const & name)
+{
+	auto const found = Shapes().find(PngArt::Stem(name.c_str()));
+	return(found != Shapes().end() ? found->second.Data : std::vector<std::uint8_t>());
 }
 
 
@@ -138,18 +226,16 @@ static void Fill_Colour(BSurface & surface, PngImageStruct const & image)
 }
 
 
-static std::shared_ptr<ArtPictureStruct> Load_Png(char const * name)
+static std::shared_ptr<ArtPictureStruct> Load_Png(char const * name, std::string & reason)
 {
 	std::vector<std::uint8_t> file;
 	if (!Read_Art_File(name, file)) {
-		DebugString("[Art] %s was asked for, but nothing provides it\n", name);
+		reason = "was asked for, but nothing provides it";
 		return(nullptr);
 	}
 
 	PngImageStruct image;
-	std::string reason;
 	if (!PngArt::Decode(file, image, reason)) {
-		DebugString("[Art] %s %s\n", name, reason.c_str());
 		return(nullptr);
 	}
 
@@ -175,12 +261,13 @@ static std::shared_ptr<ArtPictureStruct> Load_Png(char const * name)
 }
 
 
-static std::shared_ptr<ArtPictureStruct> Load_Pcx(char const * name)
+static std::shared_ptr<ArtPictureStruct> Load_Pcx(char const * name, std::string & reason)
 {
 	auto picture = std::make_shared<ArtPictureStruct>();
 	CCFileClass file(name);
 	Surface * const surface = Read_PCX_File(file, &picture->Palette);
 	if (surface == nullptr) {
+		reason = "could not be read as a PCX";
 		return(nullptr);
 	}
 
@@ -190,24 +277,91 @@ static std::shared_ptr<ArtPictureStruct> Load_Pcx(char const * name)
 }
 
 
+static std::string Upper(std::string text)
+{
+	for (char & letter : text) {
+		if (letter >= 'a' && letter <= 'z') {
+			letter = static_cast<char>(letter - 'a' + 'A');
+		}
+	}
+	return(text);
+}
+
+
 std::shared_ptr<ArtPictureStruct const> ArtCatalog::Picture(char const * name)
 {
-	static std::unordered_map<std::string, std::weak_ptr<ArtPictureStruct const>> pictures;
-
 	if (name == nullptr) {
 		return(nullptr);
 	}
 
-	std::string key(name);
-	std::ranges::transform(key, key.begin(), [](char letter) {return((letter >= 'a' && letter <= 'z') ? static_cast<char>(letter - 'a' + 'A') : letter);});
-
-	if (auto shared = pictures[key].lock(); shared != nullptr) {
+	PictureRecordStruct & record = Pictures()[Upper(name)];
+	if (auto shared = record.Picture.lock(); shared != nullptr) {
 		return(shared);
 	}
 
-	std::shared_ptr<ArtPictureStruct const> const picture = PngArt::Stem(name).empty() ? Load_Pcx(name) : Load_Png(name);
-	pictures[key] = picture;
+	// Loaded afresh, since the name may now come from somewhere else.
+	record.Reason.clear();
+	std::shared_ptr<ArtPictureStruct const> const picture = PngArt::Stem(name).empty() ? Load_Pcx(name, record.Reason) : Load_Png(name, record.Reason);
+	record.Picture = picture;
+	record.Source = Source_Of_File(name);
+
+	if (picture == nullptr) {
+		DebugString("[Art] %s %s\n", name, record.Reason.c_str());
+	}
 	return(picture);
+}
+
+
+//----------------------------------------------------------------------------
+// Report
+//----------------------------------------------------------------------------
+static ArtReportStruct Report_Shape(std::string const & stem, ShapeRecordStruct const & record)
+{
+	ArtReportStruct report;
+	report.Name = stem + ".PNG";
+	report.Source = record.Source;
+	report.Reason = record.Reason;
+	report.IsShape = true;
+	if (record.Data.empty()) {
+		return(report);
+	}
+
+	report.Width = Shape_Field(record.Data, 1);
+	report.Height = Shape_Field(record.Data, 2);
+	report.Frames = Shape_Field(record.Data, 3);
+	report.Bytes = record.Data.size();
+	return(report);
+}
+
+
+std::vector<ArtReportStruct> ArtCatalog::Report(void)
+{
+	std::vector<ArtReportStruct> reports;
+	for (auto const & [stem, record] : Shapes()) {
+		reports.push_back(Report_Shape(stem, record));
+	}
+
+	for (auto const & [name, record] : Pictures()) {
+		long const users = record.Picture.use_count();
+		auto const picture = record.Picture.lock();
+		if (picture == nullptr && record.Reason.empty()) {
+			continue;
+		}
+
+		ArtReportStruct report;
+		report.Name = name;
+		report.Source = record.Source;
+		report.Reason = record.Reason;
+		if (picture != nullptr) {
+			report.Width = picture->Pixels->Get_Width();
+			report.Height = picture->Pixels->Get_Height();
+			report.Bits = picture->Pixels->Bytes_Per_Pixel() * 8;
+			report.Bytes = static_cast<std::size_t>(report.Width) * report.Height * picture->Pixels->Bytes_Per_Pixel() + picture->Alpha.size();
+			report.Users = users;
+		}
+		reports.push_back(std::move(report));
+	}
+	return(reports);
 }
 
 

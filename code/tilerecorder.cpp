@@ -15,6 +15,7 @@
 static std::vector<TileDrawRecordType> _Records;
 static bool _Enabled = false;
 static bool _Recording = false;
+static int _OtherDraws = 0;
 
 
 void Tile_Recorder_Enable(bool enabled)
@@ -29,6 +30,7 @@ void Tile_Recorder_Begin_Pass(void)
 {
 	if (_Enabled) {
 		_Records.clear();
+		_OtherDraws = 0;
 		_Recording = true;
 	}
 }
@@ -63,4 +65,18 @@ TileDrawRecordType const * Tile_Recorder_Records(void)
 std::size_t Tile_Recorder_Count(void)
 {
 	return(_Records.size());
+}
+
+
+void Tile_Recorder_Note_Other_Draw(void)
+{
+	if (_Recording) {
+		_OtherDraws++;
+	}
+}
+
+
+int Tile_Recorder_Other_Draws(void)
+{
+	return(_OtherDraws);
 }

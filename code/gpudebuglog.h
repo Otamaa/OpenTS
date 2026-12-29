@@ -1,0 +1,24 @@
+/*******************************************************************************
+ *                                O P E N  T S
+ *******************************************************************************
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright 2026 OpenTS contributors
+ *
+ * See LICENSE.md for applicable additional terms and warranty disclaimers.
+ ******************************************************************************/
+
+#pragma once
+
+#include <cstddef>
+
+
+// The GPU path's session report, shown by the developer overlay. It is on only when the
+// DebugGPURendering setting is, and it works in every build.
+void GPU_Debug_Log_Enable(bool enabled);
+bool GPU_Debug_Log_Enabled(void);
+
+// Adds one line, without a newline, and copies it to the debug log.
+void GPU_Debug_Log(char const * format, ...);
+
+std::size_t GPU_Debug_Log_Count(void);
+char const * GPU_Debug_Log_Line(std::size_t index);

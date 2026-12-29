@@ -346,6 +346,8 @@ class BuildingTypeClass : public TechnoTypeClass
 		ShapeSet const * PlacementShape;
 		int PlacementTranslucency;
 		char PlacementPalette[32];
+		Point2D PlacementOffset;
+		Point3D PlacementOffset3D;
 
 		/*
 		 * This is the depth bias applied when the building is drawn against its Z shape, so

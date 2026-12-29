@@ -730,9 +730,7 @@ bool TechnoTypeClass::Read_INI(CCINIClass const & ini)
 			IsLeader = true;
 		}
 
-		char filename[512];
-		_makepath(filename, NULL, NULL, Graphic_Name(), ".SHP");
-		ImageData = MFCD::Retrieve(filename);
+		Load_Body_Shape();
 
 		FireAngle = ArtINI.Get_Angle(Graphic_Name(), "FireAngle", FireAngle);
 		TurretOffset = ArtINI.Get_Int(Graphic_Name(), "TurretOffset", TurretOffset);
@@ -745,12 +743,8 @@ bool TechnoTypeClass::Read_INI(CCINIClass const & ini)
 		TStringID<24> cameo;
 		if (ArtINI.Get_String(Graphic_Name(), "Cameo", "", cameo) > 0) {
 			CameoFilename = cameo;
-			_makepath(filename, NULL, NULL, CameoFilename, ".SHP");
-			CameoData = (ShapeSet const *)MFCD::Retrieve(filename);
 		}
-		if (CameoData == NULL) {
-			CameoData = (ShapeSet const *)MFCD::Retrieve("XXICON.SHP");
-		}
+		Load_Cameo();
 
 		Weapons[0].FireFLH = ArtINI.Get_Point(Graphic_Name(), "PrimaryFireFLH", Weapons[0].FireFLH);
 		Weapons[0].BarrelLength = ArtINI.Get_Int(Graphic_Name(), "PBarrelLength", Weapons[0].BarrelLength);
@@ -963,6 +957,32 @@ bool TechnoTypeClass::In_Range(Coord const & coord, AbstractClass * target, Weap
 
 
 /// <summary>
+/// Attaches the body shape named by GraphicName.
+/// </summary>
+void TechnoTypeClass::Load_Body_Shape(void)
+{
+	char filename[_MAX_PATH];
+	_makepath(filename, NULL, NULL, Graphic_Name(), ".SHP");
+	ImageData = MFCD::Retrieve(filename);
+}
+
+
+/// <summary>
+/// Attaches the cameo named by CameoFilename, or the generic icon.
+/// </summary>
+void TechnoTypeClass::Load_Cameo(void)
+{
+	char filename[_MAX_PATH];
+	_makepath(filename, NULL, NULL, CameoFilename, ".SHP");
+	CameoData = (ShapeSet const *)MFCD::Retrieve(filename);
+
+	if (CameoData == NULL) {
+		CameoData = (ShapeSet const *)MFCD::Retrieve("XXICON.SHP");
+	}
+}
+
+
+/// <summary>
 /// Re-attaches the artwork this techno type names.
 /// Artwork is never written to a save game, so the shape and the sidebar cameo are
 /// re-fetched from the mix files once the members have been read.
@@ -971,21 +991,9 @@ void TechnoTypeClass::Post_Load(void)
 {
 	BASECLASS::Post_Load();
 
-		char buffer[256];
-		char fname[_MAX_PATH];
-
-		_makepath(fname, NULL, NULL, (const char *)GraphicName, ".SHP");
-		ImageData = MFCD::Retrieve(fname);
-
-		ArtINI.Get_String((const char *)GraphicName, "Cameo", "XXICON", buffer, sizeof(buffer));
-		if (stricmp(buffer, "XXICON") == 0) {
-			ArtINI.Get_String((const char *)IniName, "Cameo", "XXICON", buffer, sizeof(buffer));
-		}
-		_makepath(fname, NULL, NULL, buffer, ".SHP");
-		CameoData = (const ShapeSet *)MFCD::Retrieve(fname);
-		if (CameoData == NULL) {
-			CameoData = (const ShapeSet *)MFCD::Retrieve("XXICON.SHP");
-		}
+	// The same lookups Read_INI uses, from the names the save carried.
+	Load_Body_Shape();
+	Load_Cameo();
 }
 
 

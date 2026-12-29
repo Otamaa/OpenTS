@@ -51,6 +51,10 @@ field it does not know costs nothing. A string longer than the buffer it is
 read into is cut on a character boundary, so a shortened description stays
 UTF-8. `SaveVersionInfo` in `code/savever.cpp` is the only writer and reader.
 
+The mounted `.otspak` archives are listed under identifier 103 as a string: a `1`
+line, then a name, a tab and a version for each. A save without the field loads as
+before.
+
 ## Content
 
 The content is the game state: the bytes `Put_All` in `code/saveload.cpp`

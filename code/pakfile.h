@@ -14,6 +14,7 @@
 
 #include "pakmanifest.h"
 
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -69,6 +70,9 @@ struct PakStore
 
 	// The position in Archives() of the one that serves the name, or -1.
 	static int Source_Of(char const * name);
+
+	// Unpacked bytes this archive holds in memory.
+	static std::size_t Cached_Bytes(int archive);
 
 	// A private copy of any listed file, shadowed ones included. Nothing is kept.
 	static bool Read(int archive, PakFileStruct const & file, std::vector<unsigned char> & bytes);

@@ -16,6 +16,7 @@
 #include "bench.h"
 #include "dbgprint.h"
 #include "globals.h"
+#include "gpudebuglog.h"
 #include "logic.h"
 #include "mono.h"
 #include "mpu.h"
@@ -32,6 +33,7 @@ static ImGuiContext * _Context = NULL;
 static bool _Shown = false;
 static bool _ShowAssets = false;
 static bool _ShowDemo = false;
+static bool _ShowGPUReport = false;
 static long long _LastFrameTicks = 0;
 
 static int _CPUSpeed = 0;
@@ -384,9 +386,39 @@ static void Draw_Benchmark_Window(void)
 }
 
 
+// It has no close button: it lasts as long as the setting does.
+static void Draw_GPU_Report_Window(void)
+{
+	ImGui::SetNextWindowPos(ImVec2(16.0f, 32.0f), ImGuiCond_FirstUseEver);
+	ImGui::SetNextWindowSize(ImVec2(620.0f, 220.0f), ImGuiCond_FirstUseEver);
+
+	if (!ImGui::Begin("GPU rendering report")) {
+		ImGui::End();
+		return;
+	}
+
+	if (ImGui::Button("Copy all")) {
+		ImGui::LogToClipboard();
+		for (std::size_t i = 0; i < GPU_Debug_Log_Count(); i++) {
+			ImGui::LogText("%s\n", GPU_Debug_Log_Line(i));
+		}
+		ImGui::LogFinish();
+	}
+	ImGui::Separator();
+
+	ImGui::BeginChild("lines");
+	for (std::size_t i = 0; i < GPU_Debug_Log_Count(); i++) {
+		ImGui::TextWrapped("%s", GPU_Debug_Log_Line(i));
+	}
+	ImGui::EndChild();
+
+	ImGui::End();
+}
+
+
 bool UIDev_Active(void)
 {
-	return(_Context != NULL && (_Shown || _ShowAssets));
+	return(_Context != NULL && (_Shown || _ShowAssets || _ShowGPUReport));
 }
 
 
@@ -414,6 +446,15 @@ static void Create_Context(UIRmlRenderClass const & render)
 		_SamplesValid = false;
 
 		DebugString("UI: Dear ImGui %s context created, processor %d MHz\n", ImGui::GetVersion(), _CPUSpeed);
+	}
+}
+
+
+void UIDev_Open_Reports(UIRmlRenderClass const & render)
+{
+	if (!_ShowGPUReport && GPU_Debug_Log_Enabled()) {
+		Create_Context(render);
+		_ShowGPUReport = true;
 	}
 }
 
@@ -468,6 +509,9 @@ void UIDev_Tick(void)
 	if (_Shown) {
 		Draw_Benchmark_Window();
 	}
+	if (_ShowGPUReport) {
+		Draw_GPU_Report_Window();
+	}
 	if (_ShowAssets) {
 		AssetManager::Draw(&_ShowAssets);
 	}
@@ -501,6 +545,7 @@ void UIDev_Shutdown(UIRmlRenderClass & render)
 	_Shown = false;
 	_ShowAssets = false;
 	_ShowDemo = false;
+	_ShowGPUReport = false;
 }
 
 

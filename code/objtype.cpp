@@ -628,7 +628,6 @@ void ObjectTypeClass::Fetch_Normal_Image(void)
 /// <returns>bool; Was the object type's section found and read?</returns>
 bool ObjectTypeClass::Read_INI(CCINIClass const & ini)
 {
-	char path[_MAX_PATH];
 
 	if (BASECLASS::Read_INI(ini)) {
 
@@ -658,10 +657,7 @@ bool ObjectTypeClass::Read_INI(CCINIClass const & ini)
 			Fetch_Normal_Image();
 		}
 
-		if (!AlphaGraphicName.empty()) {
-			_makepath(path, NULL, NULL, AlphaGraphicName, ".SHP");
-			AlphaImageData = MixFileClass::Retrieve(path);
-		}
+		Load_Alpha_Shape();
 
 		return(true);
 	}
@@ -751,6 +747,21 @@ void ObjectTypeClass::Compute_CRC(CRCEngine & crc) const
 
 
 /// <summary>
+/// Attaches the alpha shape, for the types that name one.
+/// </summary>
+void ObjectTypeClass::Load_Alpha_Shape(void)
+{
+	if (AlphaGraphicName.empty()) {
+		return;
+	}
+
+	char filename[_MAX_FNAME + _MAX_EXT];
+	_makepath(filename, NULL, NULL, AlphaGraphicName, ".SHP");
+	AlphaImageData = MFCD::Retrieve(filename);
+}
+
+
+/// <summary>
 /// Re-attaches the artwork this object type names.
 /// Whatever artwork the type was holding is discarded first, and then the alpha shape
 /// is fetched again by name. The voxel libraries are deliberately left empty, since
@@ -780,11 +791,7 @@ void ObjectTypeClass::Post_Load(void)
 	delete AuxVoxel2.MotLib;
 	AuxVoxel2.MotLib = NULL;
 
-	if (!AlphaGraphicName.empty()) {
-		char filename[_MAX_FNAME + _MAX_EXT];
-		_makepath(filename, NULL, NULL, AlphaGraphicName, ".SHP");
-		AlphaImageData = MFCD::Retrieve(filename);
-	}
+	Load_Alpha_Shape();
 }
 
 

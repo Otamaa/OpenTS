@@ -193,6 +193,7 @@ class ObjectTypeClass : public AbstractTypeClass
 
 		virtual void Serialize(SaveStreamClass & stream) override;
 		virtual void Post_Load(void) override;
+		void Load_Alpha_Shape(void);
 		virtual void Compute_CRC(CRCEngine & crc) const override;
 
 		static void One_Time(void);

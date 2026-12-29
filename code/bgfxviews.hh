@@ -17,4 +17,6 @@ enum BgfxViewType : unsigned short
 	VIEW_SPRITE,
 	VIEW_UI,
 	VIEW_DEV,
+	VIEW_TERRAIN_COMPARE,
+	VIEW_TERRAIN_READBACK,	// Blits run before their view's draws, so they need their own.
 };

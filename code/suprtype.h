@@ -39,6 +39,7 @@ class SuperWeaponTypeClass : public AbstractTypeClass
 
 		virtual void Serialize(SaveStreamClass & stream) override;
 		virtual void Post_Load(void) override;
+		void Load_Cameo(void);
 
 		virtual RTTIType Fetch_RTTI(void) const override;
 		virtual void Compute_CRC(CRCEngine & crc) const override;

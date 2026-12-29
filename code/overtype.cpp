@@ -485,15 +485,6 @@ void OverlayTypeClass::Post_Load(void)
 		Load_Uncached_Image(Scen->Theater);
 	} else {
 		Fetch_Normal_Image();
-		char fullname[_MAX_FNAME+_MAX_EXT];
-		if (IsTheater) {
-			_makepath(fullname, NULL, NULL, GraphicName, TheaterClass::As_Reference(Scen->Theater).Suffix);
-		} else {
-			_makepath(fullname, NULL, NULL, GraphicName, ".SHP");
-			Theater_Naming_Convention(fullname, Scen->Theater);
-		}
-
-		ImageData = MFCD::Retrieve(fullname);
 	}
 }
 

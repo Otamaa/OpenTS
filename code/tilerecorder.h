@@ -46,3 +46,13 @@ void Tile_Recorder_Add(TileDrawRecordType const & record);
 // The last pass's draws, in the order the software renderer made them.
 TileDrawRecordType const * Tile_Recorder_Records(void);
 std::size_t Tile_Recorder_Count(void);
+
+
+// The number of smudges the pass drew. The GPU path does not draw them.
+void Tile_Recorder_Note_Other_Draw(void);
+int Tile_Recorder_Other_Draws(void);
+
+// Describes one row of the software blitter's tile diamond: the first column, the pixel
+// count and the offset of the row's first pixel in the tile data. False past the last row.
+// Valid once a tile has been drawn.
+bool Iso_Tile_Row(int row, int & start, int & length, int & offset);

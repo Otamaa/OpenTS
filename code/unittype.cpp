@@ -465,9 +465,7 @@ bool UnitTypeClass::Read_INI(CCINIClass const & ini)
 
 		ini.Get_String(Name(), "AltImage", AltImageFile);
 
-		char filename[_MAX_PATH];
-		_makepath(filename, NULL, NULL, AltImageFile, ".SHP");
-		AltImageData = (ShapeSet const *)MFCD::Retrieve(filename);
+		Load_Alt_Shape();
 		return(true);
 	}
 	return(false);
@@ -578,6 +576,21 @@ void UnitTypeClass::Compute_CRC(CRCEngine & crc) const
 
 
 /// <summary>
+/// Attaches the alternate shape, for the types that name one.
+/// </summary>
+void UnitTypeClass::Load_Alt_Shape(void)
+{
+	if (AltImageFile.empty()) {
+		return;
+	}
+
+	char filename[_MAX_PATH];
+	_makepath(filename, NULL, NULL, AltImageFile, ".SHP");
+	AltImageData = (ShapeSet const *)MFCD::Retrieve(filename);
+}
+
+
+/// <summary>
 /// Re-attaches the artwork this unit type names.
 /// The artwork is fetched again once the members have been read, since image pointers
 /// cannot survive a save game.
@@ -589,11 +602,7 @@ void UnitTypeClass::Post_Load(void)
 	Fetch_Voxel_Image();
 	Fetch_Normal_Image();
 
-	if (!AltImageFile.empty()) {
-		char filename[_MAX_PATH];
-		_makepath(filename, NULL, NULL, AltImageFile, ".SHP");
-		AltImageData = (ShapeSet const *)MFCD::Retrieve(filename);
-	}
+	Load_Alt_Shape();
 }
 
 

@@ -26,6 +26,11 @@ void UIDev_Toggle_Assets(UIRmlRenderClass const &)
 }
 
 
+void UIDev_Open_Reports(UIRmlRenderClass const &)
+{
+}
+
+
 void UIDev_Tick(void)
 {
 }

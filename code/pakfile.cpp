@@ -357,6 +357,21 @@ bool PakStore::Read(int archive, PakFileStruct const & file, std::vector<unsigne
 }
 
 
+std::size_t PakStore::Cached_Bytes(int archive)
+{
+	PakStateStruct & state = State();
+	std::lock_guard const lock(state.Lock);
+
+	std::size_t total = 0;
+	for (auto const & [key, entry] : state.Entries) {
+		if (entry.Archive == archive && entry.Data != nullptr) {
+			total += entry.Data->size();
+		}
+	}
+	return(total);
+}
+
+
 void PakStore::Unmount_All(void)
 {
 	PakStateStruct & state = State();

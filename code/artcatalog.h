@@ -17,6 +17,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <string>
 #include <vector>
 
 
@@ -32,6 +33,22 @@ struct ArtPictureStruct
 	// Draws source into dest, scaling if the sizes differ. Without alpha this is
 	// Surface::Blit_From. With alpha, pixels are blended into a 16 bit surface.
 	void Blit(Surface & dest, Rect const & destrect, Rect const & sourcerect) const;
+};
+
+
+// One thing the catalogue built, or failed to build, for the asset manager.
+struct ArtReportStruct
+{
+	std::string Name;
+	std::string Source;		// Pak file name, "loose", "mix", "several" or empty.
+	std::string Reason;		// Why it failed. Empty when it was built.
+	bool IsShape = false;
+	int Width = 0;
+	int Height = 0;
+	int Frames = 0;			// Shapes only.
+	int Bits = 0;			// Pictures only.
+	std::size_t Bytes = 0;
+	long Users = 0;			// Pictures only. Shape pointers cannot be counted.
 };
 
 
@@ -51,4 +68,10 @@ struct ArtCatalog
 	// A .PNG or .PCX picture, or null. Shared while anything holds it, then
 	// freed, since a later MIX may carry other art under the same name.
 	static std::shared_ptr<ArtPictureStruct const> Picture(char const * name);
+
+	// Every shape built or failed, and every picture that is held or failed.
+	static std::vector<ArtReportStruct> Report(void);
+
+	// A copy of a built shape's data, empty if there is none under the name.
+	static std::vector<std::uint8_t> Shape_Data(std::string const & name);
 };

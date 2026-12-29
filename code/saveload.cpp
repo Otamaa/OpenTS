@@ -44,6 +44,8 @@
 
 #include "always.h"
 
+#include "pakfile.h"
+#include "pakrecord.h"
 #include "statedigest.h"
 
 #include "saveload.h"
@@ -1100,6 +1102,7 @@ bool Save_Game(const char *file_name, char const * descr)
 	info.Set_Scenario_Number(Scen->Scenario);
 	info.Set_Executable_Name("SUN.EXE");
 	info.Set_Game_Type(Session.Type);
+	info.Set_Mounted_Paks(PakRecord::Describe(PakStore::Archives()));
 
 	FILETIME FileTime;
 	GetSystemTimeAsFileTime(&FileTime);
@@ -1132,6 +1135,23 @@ bool Save_Game(const char *file_name, char const * descr)
 		SaveManager.Autosave.Schedule(Frame);
 	}
 	return(res);
+}
+
+
+// The save still loads. This says why its art or rules may not look as they did.
+static void Warn_About_Paks(std::string const & record)
+{
+	static constexpr std::size_t SHOWN = 4;
+
+	std::vector<std::string> const differences = PakRecord::Compare(record, PakStore::Archives());
+	for (std::size_t index = 0; index < differences.size(); index++) {
+		DebugString("[Pak] %s\n", differences[index].c_str());
+
+		if (index < SHOWN) {
+			Session.Messages.Add_Message(NULL, 0, differences[index].c_str(), PlayerPtr->Scheme,
+				TextPrintType(TPF_6PT_GRAD|TPF_USE_GRAD_PAL|TPF_FULLSHADOW), 1800);
+		}
+	}
 }
 
 
@@ -1266,6 +1286,7 @@ bool Load_Game(const char *file_name)
 	TacticalActive = true;
 	Sync_Recorder_Arm();
 	Sync_Report_Reset();
+	Warn_About_Paks(info.Get_Mounted_Paks());
 	SaveManager.Autosave.Schedule(Frame);
 	DebugString("LOADING GAME [%s] - Complete\n\n", file_name);
 	return(true);

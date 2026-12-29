@@ -13,17 +13,25 @@
 #include "bgfxviews.hh"
 
 #include <bgfx/bgfx.h>
-#include <bgfx/embedded_shader.h>
-#include <cstddef>
-#include <cstdint>
+#include <cstring>
+#include <vector>
 
 #include "glsl/vs_sprite.sc.bin.h"
 #include "glsl/fs_sprite.sc.bin.h"
+#include "glsl/vs_terrain.sc.bin.h"
+#include "glsl/fs_terrain.sc.bin.h"
+#include "glsl/fs_terrain_init.sc.bin.h"
 #include "spirv/vs_sprite.sc.bin.h"
 #include "spirv/fs_sprite.sc.bin.h"
+#include "spirv/vs_terrain.sc.bin.h"
+#include "spirv/fs_terrain.sc.bin.h"
+#include "spirv/fs_terrain_init.sc.bin.h"
 #if defined(_WIN32)
 #include "dxbc/vs_sprite.sc.bin.h"
 #include "dxbc/fs_sprite.sc.bin.h"
+#include "dxbc/vs_terrain.sc.bin.h"
+#include "dxbc/fs_terrain.sc.bin.h"
+#include "dxbc/fs_terrain_init.sc.bin.h"
 #endif
 
 
@@ -46,18 +54,59 @@ static bgfx::ProgramHandle _Program = BGFX_INVALID_HANDLE;
 static bgfx::UniformHandle _Sampler = BGFX_INVALID_HANDLE;
 static bgfx::TextureHandle _TestTexture = BGFX_INVALID_HANDLE;
 
+static bgfx::VertexLayout _TerrainLayout;
+static bgfx::ProgramHandle _TerrainProgram = BGFX_INVALID_HANDLE;
+static bgfx::ProgramHandle _TerrainInitProgram = BGFX_INVALID_HANDLE;
+static bgfx::UniformHandle _TerrainSamplers[4];
+static bgfx::UniformHandle _InitSamplers[2];
+static bgfx::UniformHandle _TerrainSize = BGFX_INVALID_HANDLE;
+static bgfx::UniformHandle _TerrainRows = BGFX_INVALID_HANDLE;
+
+struct TerrainVertex
+{
+	float X;
+	float Y;
+	float U;
+	float V;
+	float ColorRow;
+	float LightRow;
+	float BaseDepth;
+	float Unused;
+};
+
+
+struct ShaderBytesType
+{
+	std::uint8_t const * Data;
+	std::uint32_t Size;
+};
+
+
+static bgfx::ProgramHandle Link(ShaderBytesType vs, ShaderBytesType fs)
+{
+	bgfx::ShaderHandle const vertex = bgfx::createShader(bgfx::makeRef(vs.Data, vs.Size));
+	bgfx::ShaderHandle const fragment = bgfx::createShader(bgfx::makeRef(fs.Data, fs.Size));
+	if (!bgfx::isValid(vertex) || !bgfx::isValid(fragment)) {
+		if (bgfx::isValid(vertex)) {
+			bgfx::destroy(vertex);
+		}
+		if (bgfx::isValid(fragment)) {
+			bgfx::destroy(fragment);
+		}
+		return BGFX_INVALID_HANDLE;
+	}
+	return(bgfx::createProgram(vertex, fragment, true));
+}
+
 
 // Direct3D 12 has no shaders here, as with the scale filters.
-static bgfx::ProgramHandle Create_Program(void)
+static void Create_Programs(void)
 {
-	std::uint8_t const * vs = nullptr;
-	std::uint8_t const * fs = nullptr;
-	std::uint32_t vssize = 0;
-	std::uint32_t fssize = 0;
-
+#define BYTES(name) ShaderBytesType{name, sizeof(name)}
 #define SPRITE_SET(suffix) \
-	vs = vs_sprite_##suffix; vssize = sizeof(vs_sprite_##suffix); \
-	fs = fs_sprite_##suffix; fssize = sizeof(fs_sprite_##suffix)
+	_Program = Link(BYTES(vs_sprite_##suffix), BYTES(fs_sprite_##suffix)); \
+	_TerrainProgram = Link(BYTES(vs_terrain_##suffix), BYTES(fs_terrain_##suffix)); \
+	_TerrainInitProgram = Link(BYTES(vs_terrain_##suffix), BYTES(fs_terrain_init_##suffix))
 
 	switch (bgfx::getRendererType()) {
 #if defined(_WIN32)
@@ -74,34 +123,44 @@ static bgfx::ProgramHandle Create_Program(void)
 			break;
 
 		default:
-			return BGFX_INVALID_HANDLE;
+			break;
 	}
 #undef SPRITE_SET
-
-	bgfx::ShaderHandle const vertex = bgfx::createShader(bgfx::makeRef(vs, vssize));
-	bgfx::ShaderHandle const fragment = bgfx::createShader(bgfx::makeRef(fs, fssize));
-	if (!bgfx::isValid(vertex) || !bgfx::isValid(fragment)) {
-		if (bgfx::isValid(vertex)) {
-			bgfx::destroy(vertex);
-		}
-		if (bgfx::isValid(fragment)) {
-			bgfx::destroy(fragment);
-		}
-		return BGFX_INVALID_HANDLE;
-	}
-	return(bgfx::createProgram(vertex, fragment, true));
+#undef BYTES
 }
 
 
 bool Sprite_Renderer_Init(void)
 {
+	for (bgfx::UniformHandle & sampler : _TerrainSamplers) {
+		sampler = BGFX_INVALID_HANDLE;
+	}
+	for (bgfx::UniformHandle & sampler : _InitSamplers) {
+		sampler = BGFX_INVALID_HANDLE;
+	}
+
 	_Layout.begin()
 		.add(bgfx::Attrib::Position, 2, bgfx::AttribType::Float)
 		.add(bgfx::Attrib::TexCoord0, 2, bgfx::AttribType::Float)
 		.add(bgfx::Attrib::Color0, 4, bgfx::AttribType::Uint8, true)
 		.end();
 
-	_Program = Create_Program();
+	_TerrainLayout.begin()
+		.add(bgfx::Attrib::Position, 2, bgfx::AttribType::Float)
+		.add(bgfx::Attrib::TexCoord0, 2, bgfx::AttribType::Float)
+		.add(bgfx::Attrib::TexCoord1, 4, bgfx::AttribType::Float)
+		.end();
+
+	Create_Programs();
+
+	char const * const terrain[4] = { "s_atlas", "s_lut", "s_light", "s_alpha" };
+	_InitSamplers[0] = bgfx::createUniform("s_color", bgfx::UniformType::Sampler);
+	_InitSamplers[1] = bgfx::createUniform("s_depth", bgfx::UniformType::Sampler);
+	for (int i = 0; i < 4; i++) {
+		_TerrainSamplers[i] = bgfx::createUniform(terrain[i], bgfx::UniformType::Sampler);
+	}
+	_TerrainSize = bgfx::createUniform("u_terrainSize", bgfx::UniformType::Vec4);
+	_TerrainRows = bgfx::createUniform("u_terrainRows", bgfx::UniformType::Vec4);
 	_Sampler = bgfx::createUniform("s_tex", bgfx::UniformType::Sampler);
 
 	// Red, green / blue, half transparent white: shows orientation and blending.
@@ -119,8 +178,29 @@ bool Sprite_Renderer_Init(void)
 }
 
 
+template <typename HandleType>
+static void Release(HandleType & handle)
+{
+	if (bgfx::isValid(handle)) {
+		bgfx::destroy(handle);
+		handle = BGFX_INVALID_HANDLE;
+	}
+}
+
+
 void Sprite_Renderer_Shutdown(void)
 {
+	Release(_TerrainProgram);
+	Release(_TerrainInitProgram);
+	for (bgfx::UniformHandle & sampler : _TerrainSamplers) {
+		Release(sampler);
+	}
+	for (bgfx::UniformHandle & sampler : _InitSamplers) {
+		Release(sampler);
+	}
+	Release(_TerrainSize);
+	Release(_TerrainRows);
+
 	if (bgfx::isValid(_TestTexture)) {
 		bgfx::destroy(_TestTexture);
 		_TestTexture = BGFX_INVALID_HANDLE;
@@ -170,4 +250,157 @@ void Sprite_Renderer_Draw_Test_Quad(int destx, int desty, int destwidth, int des
 	bgfx::setTexture(0, _Sampler, _TestTexture, BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP | BGFX_SAMPLER_POINT);
 	bgfx::setState(BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_BLEND_ALPHA);
 	bgfx::submit(VIEW_SPRITE, _Program);
+}
+
+
+static void Add_Quad(std::vector<TerrainVertex> & vertices, TerrainQuadType const & quad)
+{
+	float const left = (float)quad.X;
+	float const top = (float)quad.Y;
+	float const right = left + (float)quad.Width;
+	float const bottom = top + (float)quad.Height;
+	float const u0 = (float)quad.AtlasX;
+	float const v0 = (float)quad.AtlasY;
+	float const u1 = u0 + (float)quad.Width;
+	float const v1 = v0 + (float)quad.Height;
+	float const color = (float)quad.ColorRow;
+	float const light = (float)quad.LightRow;
+	float const depth = (float)quad.BaseDepth;
+
+	vertices.push_back({ left, top, u0, v0, color, light, depth, 0.0f });
+	vertices.push_back({ right, top, u1, v0, color, light, depth, 0.0f });
+	vertices.push_back({ right, bottom, u1, v1, color, light, depth, 0.0f });
+	vertices.push_back({ left, top, u0, v0, color, light, depth, 0.0f });
+	vertices.push_back({ right, bottom, u1, v1, color, light, depth, 0.0f });
+	vertices.push_back({ left, bottom, u0, v1, color, light, depth, 0.0f });
+}
+
+
+static bgfx::TextureHandle Upload(int width, int height, bgfx::TextureFormat::Enum format, void const * data, std::size_t bytes)
+{
+	std::uint64_t const flags = BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP | BGFX_SAMPLER_POINT;
+	return(bgfx::createTexture2D((std::uint16_t)width, (std::uint16_t)height, false, 1, format, flags, bgfx::copy(data, (std::uint32_t)bytes)));
+}
+
+
+bool Sprite_Renderer_Run_Terrain_Pass(TerrainPassType const & pass, std::uint16_t * color, std::uint16_t * depth)
+{
+	bgfx::Caps const * caps = bgfx::getCaps();
+	int const limit = (int)caps->limits.maxTextureSize;
+
+	if (!bgfx::isValid(_TerrainProgram) || !bgfx::isValid(_TerrainInitProgram)) {
+		return(false);
+	}
+	if (pass.Width > limit || pass.Height > limit || pass.AtlasHeight > limit || pass.ColorRows > limit || pass.LightRows > limit) {
+		return(false);
+	}
+
+	std::size_t const pixels = (std::size_t)pass.Width * pass.Height;
+
+	// The first six vertices load the starting state, using the target itself as the atlas.
+	std::vector<TerrainVertex> vertices;
+	vertices.reserve((pass.QuadCount + 1) * 6);
+	Add_Quad(vertices, { 0, 0, pass.Width, pass.Height, 0, 0, 0, 0, 0, false });
+	for (std::size_t i = 0; i < pass.QuadCount; i++) {
+		Add_Quad(vertices, pass.Quads[i]);
+	}
+
+	bgfx::VertexBufferHandle buffer = bgfx::createVertexBuffer(bgfx::copy(vertices.data(), (std::uint32_t)(vertices.size() * sizeof(TerrainVertex))), _TerrainLayout);
+
+	bgfx::TextureHandle textures[] = {
+		Upload(pass.Width, pass.Height, bgfx::TextureFormat::RG8, pass.Color, pixels * 2),
+		Upload(pass.Width, pass.Height, bgfx::TextureFormat::RG8, pass.Depth, pixels * 2),
+		Upload(pass.AtlasWidth, pass.AtlasHeight, bgfx::TextureFormat::RGBA8, pass.Atlas, (std::size_t)pass.AtlasWidth * pass.AtlasHeight * 4),
+		Upload(256, pass.ColorRows, bgfx::TextureFormat::RG8, pass.ColorTables, (std::size_t)pass.ColorRows * 512),
+		Upload(256, pass.LightRows, bgfx::TextureFormat::R8, pass.LightTables, (std::size_t)pass.LightRows * 256),
+		Upload(pass.Width, pass.Height, bgfx::TextureFormat::R8, pass.Alpha, pixels),
+	};
+
+	std::uint16_t const width = (std::uint16_t)pass.Width;
+	std::uint16_t const height = (std::uint16_t)pass.Height;
+	bgfx::TextureFormat::Enum const depthformat = bgfx::isTextureValid(0, false, 1, bgfx::TextureFormat::D32F, BGFX_TEXTURE_RT_WRITE_ONLY)
+		? bgfx::TextureFormat::D32F : bgfx::TextureFormat::D24S8;
+	bgfx::TextureHandle const attachments[2] = {
+		bgfx::createTexture2D(width, height, false, 1, bgfx::TextureFormat::RGBA8, BGFX_TEXTURE_RT),
+		bgfx::createTexture2D(width, height, false, 1, depthformat, BGFX_TEXTURE_RT_WRITE_ONLY),
+	};
+	bgfx::FrameBufferHandle target = bgfx::createFrameBuffer(2, attachments, true);
+	bgfx::TextureHandle readback = bgfx::createTexture2D(width, height, false, 1, bgfx::TextureFormat::RGBA8, BGFX_TEXTURE_BLIT_DST | BGFX_TEXTURE_READ_BACK);
+
+	bool ready = bgfx::isValid(buffer) && bgfx::isValid(target) && bgfx::isValid(readback);
+	for (bgfx::TextureHandle texture : textures) {
+		ready = ready && bgfx::isValid(texture);
+	}
+
+	std::vector<std::uint8_t> result(pixels * 4);
+	if (ready) {
+		float projection[16];
+		Backend_Build_Ortho_Projection(projection, pass.Width, pass.Height);
+		bgfx::setViewFrameBuffer(VIEW_TERRAIN_COMPARE, target);
+		bgfx::setViewMode(VIEW_TERRAIN_COMPARE, bgfx::ViewMode::Sequential);
+		bgfx::setViewRect(VIEW_TERRAIN_COMPARE, 0, 0, width, height);
+		bgfx::setViewTransform(VIEW_TERRAIN_COMPARE, nullptr, projection);
+
+		float const size[4] = { (float)pass.Width, (float)pass.Height, (float)pass.AtlasWidth, (float)pass.AtlasHeight };
+		float const rows[4] = { (float)pass.ColorRows, (float)pass.LightRows, 0.0f, 0.0f };
+		std::uint64_t const writecolor = BGFX_STATE_WRITE_R | BGFX_STATE_WRITE_G;
+		std::uint64_t const writeall = writecolor | BGFX_STATE_WRITE_B | BGFX_STATE_WRITE_A | BGFX_STATE_WRITE_Z;
+
+		bgfx::setUniform(_TerrainSize, size);
+		bgfx::setTexture(0, _InitSamplers[0], textures[0]);
+		bgfx::setTexture(1, _InitSamplers[1], textures[1]);
+		bgfx::setVertexBuffer(0, buffer, 0, 6);
+		bgfx::setState(writeall | BGFX_STATE_DEPTH_TEST_ALWAYS);
+		bgfx::submit(VIEW_TERRAIN_COMPARE, _TerrainInitProgram);
+
+		// Neighbouring quads with the same depth rule share a submission, which keeps order.
+		std::size_t first = 0;
+		while (first < pass.QuadCount) {
+			bool const depthtest = pass.Quads[first].DepthTest;
+			std::size_t last = first + 1;
+			while (last < pass.QuadCount && pass.Quads[last].DepthTest == depthtest) {
+				last++;
+			}
+
+			bgfx::setUniform(_TerrainSize, size);
+			bgfx::setUniform(_TerrainRows, rows);
+			for (int i = 0; i < 4; i++) {
+				bgfx::setTexture((std::uint8_t)i, _TerrainSamplers[i], textures[2 + i]);
+			}
+			bgfx::setVertexBuffer(0, buffer, (std::uint32_t)((first + 1) * 6), (std::uint32_t)((last - first) * 6));
+			bgfx::setState(depthtest ? (writeall | BGFX_STATE_DEPTH_TEST_LEQUAL) : writecolor);
+			bgfx::submit(VIEW_TERRAIN_COMPARE, _TerrainProgram);
+			first = last;
+		}
+
+		bgfx::TextureRegion destination;
+		destination.handle = readback;
+		bgfx::TextureRegion source;
+		source.handle = attachments[0];
+		bgfx::blit(VIEW_TERRAIN_READBACK, destination, source);
+
+		std::uint32_t const frame = bgfx::read(destination, result.data());
+		while (bgfx::frame() < frame) {
+		}
+		bgfx::setViewFrameBuffer(VIEW_TERRAIN_COMPARE, BGFX_INVALID_HANDLE);
+
+		for (int y = 0; y < pass.Height; y++) {
+			int const row = caps->originBottomLeft ? pass.Height - 1 - y : y;
+			std::uint8_t const * in = result.data() + (std::size_t)row * pass.Width * 4;
+			for (int x = 0; x < pass.Width; x++, in += 4) {
+				color[y * pass.Width + x] = (std::uint16_t)(in[0] | (in[1] << 8));
+				depth[y * pass.Width + x] = (std::uint16_t)(in[2] | (in[3] << 8));
+			}
+		}
+	}
+
+	Release(buffer);
+	for (bgfx::TextureHandle & texture : textures) {
+		Release(texture);
+	}
+	Release(readback);
+	if (bgfx::isValid(target)) {
+		bgfx::destroy(target);		// Destroys its attachments.
+	}
+	return(ready);
 }

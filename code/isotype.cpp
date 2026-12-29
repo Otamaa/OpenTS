@@ -1582,6 +1582,20 @@ unsigned char _iso_run_lengths[ISO_DRAW_WIDTH][ISO_DRAW_WIDTH*ISO_DRAW_HEIGHT];
 char IsoSpanTablesBuilt;
 
 
+bool Iso_Tile_Row(int row, int & start, int & length, int & offset)
+{
+	if (!IsoSpanTablesBuilt || row < 0 || row >= ISO_DRAW_HEIGHT) {
+		return(false);
+	}
+
+	int const cell = row * ISO_DRAW_WIDTH;
+	start = _iso_start_cols[cell];
+	length = _iso_run_lengths[ISO_DRAW_WIDTH - 1][cell];
+	offset = _iso_row_offsets[cell];
+	return(true);
+}
+
+
 /// <summary>
 /// Draws a single isometric terrain tile.
 /// This is the low level tile blitter that the map renderer relies on for every terrain

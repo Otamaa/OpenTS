@@ -18,6 +18,8 @@
 #include "dbgprint.h"
 #include "globals.h"
 #include "mixfile.h"
+#include "artcatalog.h"
+#include "ccfile.h"
 #include "pakfile.h"
 #include "scenario.h"
 #include "theater.h"
@@ -758,6 +760,108 @@ static void Draw_Paks(void)
 }
 
 
+//----------------------------------------------------------------------------
+// Built art
+//----------------------------------------------------------------------------
+static std::string Kilobytes(std::size_t bytes)
+{
+	char text[32];
+	std::snprintf(text, sizeof(text), "%.1f KB", (double)bytes / 1024.0);
+	return(text);
+}
+
+
+// What the built art and the unpacked pak files cost, by kind and by source.
+static void Draw_Art_Totals(std::vector<ArtReportStruct> const & reports)
+{
+	std::size_t shapes = 0;
+	std::size_t pictures = 0;
+	std::map<std::string, std::size_t> sources;
+
+	for (ArtReportStruct const & report : reports) {
+		(report.IsShape ? shapes : pictures) += report.Bytes;
+		if (report.Bytes > 0) {
+			sources[report.Source] += report.Bytes;
+		}
+	}
+
+	ImGui::Text("Shapes %s, held pictures %s", Kilobytes(shapes).c_str(), Kilobytes(pictures).c_str());
+	for (auto const & [source, bytes] : sources) {
+		ImGui::BulletText("built from %s: %s", source.c_str(), Kilobytes(bytes).c_str());
+	}
+
+	std::vector<PakInfoStruct> const & paks = PakStore::Archives();
+	for (int archive = 0; archive < (int)paks.size(); archive++) {
+		ImGui::BulletText("unpacked from %s: %s", paks[archive].Name.c_str(), Kilobytes(PakStore::Cached_Bytes(archive)).c_str());
+	}
+}
+
+
+// A built shape previews as it is drawn. A picture previews from its file.
+static void Select_Art(ArtReportStruct const & report)
+{
+	if (report.IsShape) {
+		Select(report.Name, std::make_shared<AssetManager::Bytes>(ArtCatalog::Shape_Data(report.Name)));
+		return;
+	}
+
+	CCFileClass file(report.Name.c_str());
+	auto bytes = std::make_shared<AssetManager::Bytes>();
+	if (file.Open(FileClass::READ)) {
+		bytes->resize((std::size_t)file.Size());
+		file.Read(bytes->data(), (int)bytes->size());
+		file.Close();
+	}
+	Select(report.Name, std::move(bytes));
+}
+
+
+static void Draw_Art_Row(ArtReportStruct const & report)
+{
+	if (ImGui::Selectable(report.Name.c_str(), _View.Name == report.Name, ImGuiSelectableFlags_AllowOverlap, ImVec2(ImGui::CalcTextSize(report.Name.c_str()).x, 0))) {
+		Select_Art(report);
+	}
+	if (!report.Source.empty()) {
+		ImGui::SameLine();
+		ImGui::TextDisabled("%s", report.Source.c_str());
+	}
+
+	ImGui::Indent();
+	if (!report.Reason.empty()) {
+		ImGui::TextColored(ImVec4(1.0f, 0.3f, 0.3f, 1.0f), "failed: %s", report.Reason.c_str());
+	} else if (report.IsShape) {
+		ImGui::TextDisabled("ShapeSet, %d frames, %dx%d, %s, kept until exit", report.Frames, report.Width, report.Height, Kilobytes(report.Bytes).c_str());
+	} else {
+		ImGui::TextDisabled("Surface, %dx%d, %d bit, %s, %ld users", report.Width, report.Height, report.Bits, Kilobytes(report.Bytes).c_str(), report.Users);
+	}
+	ImGui::Unindent();
+}
+
+
+static void Draw_Art(void)
+{
+	std::vector<ArtReportStruct> const reports = ArtCatalog::Report();
+	Draw_Art_Totals(reports);
+	ImGui::Separator();
+
+	if (reports.empty()) {
+		ImGui::TextDisabled("No art is held. Pictures are listed only while something shows them.");
+		return;
+	}
+
+	for (ArtReportStruct const & report : reports) {
+		if (!_Filter.PassFilter(report.Name.c_str())) {
+			continue;
+		}
+		ImGui::PushID(report.Name.c_str());
+		ImGui::PushID(report.IsShape ? 1 : 0);
+		Draw_Art_Row(report);
+		ImGui::PopID();
+		ImGui::PopID();
+	}
+}
+
+
 static char const * Category(std::string const & name)
 {
 	static std::pair<char const *, char const *> const table[] = {
@@ -927,6 +1031,7 @@ static void Draw_Tabs(void)
 	tab("Folders", Draw_Folders);
 	tab("Mounted mixes", Draw_Mounted);
 	tab("Paks", Draw_Paks);
+	tab("Art", Draw_Art);
 	tab("In use", Draw_In_Use);
 	tab("Kept", Draw_Retained);
 	ImGui::EndTabBar();

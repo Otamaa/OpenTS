@@ -223,6 +223,9 @@ class OptionsClass {
 		// Records terrain draws for the GPU comparison. It is read but never saved.
 		bool GpuTerrain;
 
+		// Runs the GPU comparisons and shows their report. It is read but never saved.
+		bool DebugGPURendering;
+
 		/*
 		 * This is how many times larger than its artwork the mouse pointer is drawn.
 		 * Zero follows the size of the frame on screen, and a negative value leaves the

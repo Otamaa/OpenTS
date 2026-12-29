@@ -13,6 +13,8 @@
 
 #include "always.h"
 
+#include "partsys.h"
+
 #include "tactical.h"
 
 #include "_alpha.h"
@@ -69,6 +71,7 @@
 #include "stimer.h"
 #include "sun.h"
 #include "terrain.h"
+#include "terraincompare.h"
 #include "terrtype.h"
 #include "tilerecorder.h"
 #include "vector.h"
@@ -1259,7 +1262,13 @@ void Tactical::Render(Surface & surface, bool fullredraw, int drawpass)
 			Wipe_Depth(fullredraw, xoffset, yoffset, bounds);
 			Render_Shroud(xpanrect, ypanrect, bounds, fullredraw);
 			Tile_Recorder_Begin_Pass();
+			if (fullredraw) {
+				Terrain_Compare_Begin(*LogicalSurface);
+			}
 			Render_Tiles(xpanrect, ypanrect, fullredraw);
+			if (fullredraw) {
+				Terrain_Compare_End(*LogicalSurface);
+			}
 			Tile_Recorder_End_Pass();
 			Render_Fogged_Objects(xpanrect, ypanrect, fullredraw);
 			Render_Overlays(xpanrect, ypanrect, fullredraw);
@@ -1696,13 +1705,45 @@ void Tactical::Draw_Placement_Ghost(Cell const & anchor, bool valid)
 		return;
 	}
 
+	Coord coord = Coord_Whole(Coord(anchor));
+	coord.Z = Map.Get_Height_GL(coord);
+
+	ShapeSet const * shape = (ShapeSet const *)building->Get_Image_Data();
+	int shapenum = 0;
+	Point2D shift(0, 0);
+	bool attached = false;
+	bool house_colors = true;
+
+	// An upgrade shows as an animation on its host, at the offset the host's art gives the next free slot.
+	if (!type->PowersUpBuilding.empty()) {
+		BuildingClass * host = Map[anchor].Cell_Building();
+		if (host != NULL && host->UpgradeLevel < BUILDING_UPGRADE_MAX && host->Can_Upgrade(type, PlayerPtr)) {
+			attached = true;
+			coord = host->Render_Coord();
+			shift = host->Class->AnimData[host->UpgradeLevel].Location;
+
+			AnimType const animtype = AnimTypeClass::From_Name(type->Graphic_Name());
+			if (animtype != ANIM_NONE && AnimTypes[animtype]->Get_Image_Data() != NULL) {
+				AnimTypeClass const * anim = AnimTypes[animtype];
+				shape = (ShapeSet const *)anim->Get_Image_Data();
+				shapenum = anim->Start;
+				shift.Y += anim->YDrawOffset;
+				house_colors = anim->IsShouldUseCellDrawer;
+			}
+		}
+	}
+
 	bool const custom_shape = type->PlacementShape != NULL;
-	ShapeSet const * shape = custom_shape ? type->PlacementShape : (ShapeSet const *)building->Get_Image_Data();
+	if (custom_shape) {
+		shape = type->PlacementShape;
+		shapenum = 0;
+		house_colors = true;
+	}
 	if (shape == NULL) {
 		return;
 	}
 
-	ConvertClass * drawer = ColorSchemes[PlayerPtr->Scheme]->Converter;
+	ConvertClass * drawer = house_colors ? ColorSchemes[PlayerPtr->Scheme]->Converter : AnimDrawer;
 	if (type->IsTerrainPalette) {
 		CellClass & cell = Map[anchor];
 		if (cell.Drawer == NULL) {
@@ -1738,11 +1779,13 @@ void Tactical::Draw_Placement_Ghost(Cell const & anchor, bool valid)
 		}
 	}
 
-	Coord coord = Coord_Whole(Coord(anchor));
-	coord.Z = Map.Get_Height_GL(coord);
+	coord.X += type->PlacementOffset3D.X;
+	coord.Y += type->PlacementOffset3D.Y;
+	coord.Z += type->PlacementOffset3D.Z;
 
 	Point2D pixel;
 	Coord_To_Pixel(coord, pixel);
+	pixel += shift + type->PlacementOffset;
 
 	// A refused footprint shows one step fainter.
 	int const translucency = std::clamp(type->PlacementTranslucency + (valid ? 0 : 25), 0, 75);
@@ -1751,8 +1794,8 @@ void Tactical::Draw_Placement_Ghost(Cell const & anchor, bool valid)
 			: translucency >= 13 ? SHAPE_TRANSLUCENT25 : 0;
 	ShapeFlags_Type const flags = ShapeFlags_Type(SHAPE_WIN_REL | SHAPE_CENTER | fade);
 
-	Draw_Shape(*LogicalSurface, *drawer, shape, 0, pixel, TacticalRect, flags);
-	if (!custom_shape && type->BibShape != NULL) {
+	Draw_Shape(*LogicalSurface, *drawer, shape, shapenum, pixel, TacticalRect, flags);
+	if (!custom_shape && !attached && type->BibShape != NULL) {
 		Draw_Shape(*LogicalSurface, *drawer, type->BibShape, 0, pixel, TacticalRect, flags);
 	}
 }
@@ -3106,6 +3149,11 @@ void Tactical::Draw_Objects(bool forced)
 					decorated.push_back({obj, pixel});
 				}
 			}
+		}
+
+		// VisualOnly particles are in no display layer, so they are drawn after the air layer.
+		if (layer == LAYER_AIR) {
+			ParticleSystemClass::Draw_All_Visual(TacticalRect);
 		}
 
 		if (layer != LAYER_GROUND) {

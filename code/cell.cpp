@@ -128,6 +128,7 @@
 #include "tagtype.h"
 #include "terrain.h"
 #include "tiberium.h"
+#include "tilerecorder.h"
 #include "tracker.h"
 #include "tube.h"
 #include "unit.h"
@@ -2673,6 +2674,7 @@ void CellClass::Draw_It(Point2D const & xdrawpoint, Rect const & cliprect, bool 
 		**	Redraw any smudge.
 		*/
 		if (Smudge != SMUDGE_NONE) {
+			Tile_Recorder_Note_Other_Draw();
 			SmudgeTypes[Smudge]->Draw_It(drawpoint + Point2D(ISO_TILE_PIXEL_W / 2, TacticalRect.Y) - cliprect.TopLeft, cliprect, SmudgeData, LEVEL_LEPTON_H * Height, CellID);
 		}
 

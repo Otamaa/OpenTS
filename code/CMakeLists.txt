@@ -174,11 +174,17 @@ set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/ui/rml/rmlrender.cpp" APPEND PR
 set(OPENTS_SHADER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/shaders")
 set(OPENTS_SHADER_OUT "${OPENTS_GENERATED_DIR}/shaders")
 set(OPENTS_SHADER_HEADERS)
-foreach(shader vs_scaler fs_scaler_basic fs_scaler_xbr fs_scaler_xbrz vs_sprite fs_sprite)
+foreach(shader vs_scaler fs_scaler_basic fs_scaler_xbr fs_scaler_xbrz vs_sprite fs_sprite vs_terrain fs_terrain fs_terrain_init)
     if(shader MATCHES "^vs_")
         set(type vertex)
     else()
         set(type fragment)
+    endif()
+
+    if(shader MATCHES "terrain")
+        set(varying "${OPENTS_SHADER_DIR}/varying_terrain.def.sc")
+    else()
+        set(varying "${OPENTS_SHADER_DIR}/varying_scaler.def.sc")
     endif()
 
     # <output folder and name suffix>|<shaderc profile>|<shaderc platform>
@@ -195,13 +201,13 @@ foreach(shader vs_scaler fs_scaler_basic fs_scaler_xbr fs_scaler_xbrz vs_sprite 
             COMMAND bgfx::shaderc
                 -f "${OPENTS_SHADER_DIR}/${shader}.sc" -o "${output}"
                 --type ${type} --platform ${platform} --profile ${profile} -O 3
-                --varyingdef "${OPENTS_SHADER_DIR}/varying_scaler.def.sc"
+                --varyingdef "${varying}"
                 -i "${OPENTS_BGFX_DIR}/src" -i "${OPENTS_SHADER_DIR}"
                 --bin2c ${shader}_${suffix}
             DEPENDS
                 "${OPENTS_SHADER_DIR}/${shader}.sc"
                 "${OPENTS_SHADER_DIR}/scaler_common.sh"
-                "${OPENTS_SHADER_DIR}/varying_scaler.def.sc"
+                "${varying}"
                 bgfx::shaderc
             VERBATIM
         )

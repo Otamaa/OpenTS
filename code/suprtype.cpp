@@ -105,6 +105,20 @@ ClassID SuperWeaponTypeClass::Class_ID(void) const
 
 
 /// <summary>
+/// Attaches the sidebar shape named by SidebarImage, or the generic icon.
+/// </summary>
+void SuperWeaponTypeClass::Load_Cameo(void)
+{
+	char fullname[_MAX_FNAME+_MAX_EXT];
+	_makepath(fullname, NULL, NULL, SidebarImage, ".SHP");
+	CameoData = (ShapeSet *)MFCD::Retrieve(fullname);
+	if (CameoData == NULL) {
+		CameoData = (ShapeSet *)MFCD::Retrieve("XXICON.SHP");
+	}
+}
+
+
+/// <summary>
 /// Re-attaches the artwork this super weapon type names.
 /// The sidebar cameo is fetched from the mix files again once the members have been
 /// read, since artwork is never written to a save game.
@@ -113,12 +127,7 @@ void SuperWeaponTypeClass::Post_Load(void)
 {
 	BASECLASS::Post_Load();
 
-	char fullname[_MAX_FNAME+_MAX_EXT];
-	_makepath(fullname, NULL, NULL, SidebarImage, ".SHP");
-	CameoData = (ShapeSet *)MFCD::Retrieve(fullname);
-	if (CameoData == NULL) {
-		CameoData = (ShapeSet *)MFCD::Retrieve("XXICON.SHP");
-	}
+	Load_Cameo();
 }
 
 
@@ -232,12 +241,7 @@ bool SuperWeaponTypeClass::Read_INI(CCINIClass const & ini)
 
 		ini.Get_String(IniName, "SidebarImage", SidebarImage);
 
-		char fullname[_MAX_FNAME+_MAX_EXT];
-		_makepath(fullname, NULL, NULL, SidebarImage, ".SHP");
-		CameoData = (ShapeSet *)MFCD::Retrieve(fullname);
-		if (CameoData == NULL) {
-			CameoData = (ShapeSet *)MFCD::Retrieve("XXICON.SHP");
-		}
+		Load_Cameo();
 
 		return(true);
 	}
@@ -308,7 +312,7 @@ ActionType SuperWeaponTypeClass::What_Action(Cell const & cell, ObjectClass * ob
 	if (Type != SUPER_EM_PULSE) {
 		return(Action);
 	}
-	
+
 	AbstractClass * target;
 	Cell target_cell;
 

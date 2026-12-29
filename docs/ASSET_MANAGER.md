@@ -81,8 +81,13 @@ Put the files in a pak, or directly in `assets/shapes` or `assets/images`.
 - A picture's soft edges are the artist's choice. `"alpha": "keep"` (the default) blends
   them, and `"alpha": "discard"` makes each pixel solid or absent. `"alphaFiles"` sets
   one file apart. A pak says this in `otspak.json`, loose art in `assets/images/art.json`.
-- Art is not stored in saves. Only its name is, and loading asks for it again.
-- The asset manager does not list built art yet.
+- Art is not stored in saves. Only its name is, and loading asks for it again through
+  the same functions that reading the INI uses.
+- A save records each mounted pak's name and version. Loading with a different set logs
+  the differences and shows the first few in game. The save still loads. A pak edited
+  without a new version is not noticed.
+- The Art tab lists each built shape and held picture with its source and size, shows
+  why a failed one failed, and totals the memory used. A shape previews as built.
 
 ## Markers
 

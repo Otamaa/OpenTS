@@ -150,6 +150,7 @@ OptionsClass::OptionsClass(void) :
 	Renderer(0),
 	SpriteTestQuad(false),
 	GpuTerrain(false),
+	DebugGPURendering(false),
 	CursorScale(0),
 	SystemCursor(false),
 	SoundLatency(9),

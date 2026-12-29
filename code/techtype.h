@@ -793,6 +793,8 @@ class TechnoTypeClass : public ObjectTypeClass
 
 		virtual void Serialize(SaveStreamClass & stream) override;
 		virtual void Post_Load(void) override;
+		void Load_Body_Shape(void);
+		void Load_Cameo(void);
 
 		virtual void Compute_CRC(CRCEngine & crc) const override;
 		bool Is_Two_Shooter(void) const;

@@ -11,6 +11,8 @@
 
 #include "savever.h"
 
+#include <vector>
+
 #include "savefile.h"
 
 #include "dbgprint.h"
@@ -287,6 +289,7 @@ void SaveVersionInfo::Save(SaveFileClass & file) const
 	file.Set_Int(PIDSI_SCENARIO_NUM, ScenarioNumber);
 	file.Set_Int(PIDSI_CAMPAIGN_NUM, CampaignNumber);
 	file.Set_Int(PIDSI_GAME_TYPE, GameType);
+	file.Set_String(PIDSI_MOUNTED_PAKS, MountedPaks.c_str());
 }
 
 
@@ -306,6 +309,10 @@ bool SaveVersionInfo::Load(SaveFileClass const & file)
 	file.Get_Int(PIDSI_SCENARIO_NUM, &ScenarioNumber);
 	file.Get_Int(PIDSI_CAMPAIGN_NUM, &CampaignNumber);
 	file.Get_Int(PIDSI_GAME_TYPE, &GameType);
+
+	std::vector<char> record(0x10000 + 1);
+	file.Get_String(PIDSI_MOUNTED_PAKS, record.data(), static_cast<int>(record.size()));
+	MountedPaks = record.data();
 
 	return(file.Get_Int(PIDSI_INTERNAL_VER, &InternalVersion));
 }

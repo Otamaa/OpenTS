@@ -17,6 +17,8 @@ class UIRmlRenderClass;
 bool UIDev_Active(void);
 void UIDev_Toggle(UIRmlRenderClass const & render);
 void UIDev_Toggle_Assets(UIRmlRenderClass const & render);
+// Opens the report windows that settings ask for.
+void UIDev_Open_Reports(UIRmlRenderClass const & render);
 void UIDev_Tick(void);
 void UIDev_Render(UIRmlRenderClass & render);
 void UIDev_Shutdown(UIRmlRenderClass & render);

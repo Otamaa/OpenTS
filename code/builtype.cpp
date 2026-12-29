@@ -289,6 +289,8 @@ BuildingTypeClass::BuildingTypeClass(char const * ininame) :
 	PlacementShape(NULL),
 	PlacementTranslucency(50),
 	PlacementPalette(),
+	PlacementOffset(0, 0),
+	PlacementOffset3D(0, 0, 0),
 	NormalZAdjust(0),
 	AntiAirValue(0),
 	AntiArmorValue(0),
@@ -1096,6 +1098,8 @@ void BuildingTypeClass::Fetch_Building_Normal_Image(TheaterType theater)
 
 	PlacementTranslucency = ArtINI.Get_Int(Graphic_Name(), "PlacementTranslucency", 50);
 	ArtINI.Get_String(Graphic_Name(), "PlacementPalette", "", PlacementPalette, sizeof(PlacementPalette));
+	PlacementOffset = ArtINI.Get_Point(Graphic_Name(), "PlacementOffset", Point2D(0, 0));
+	PlacementOffset3D = ArtINI.Get_Point(Graphic_Name(), "PlacementOffset3D", Point3D(0, 0, 0));
 
 	char ext[16];
 	ArtINI.Get_String(Graphic_Name(), "Image", "", buffer, sizeof(buffer));
