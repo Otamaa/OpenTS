@@ -64,6 +64,7 @@
 #include "mouse.h"
 #include "goptions.h"
 #include "overtype.h"
+#include "pixelfx.h"
 #include "ovrlight.h"
 #include "rules.h"
 #include "savestream.h"
@@ -74,6 +75,7 @@
 #include "terrain.h"
 #include "terraincompare.h"
 #include "terrtype.h"
+#include "tiberium.h"
 #include "tilerecorder.h"
 #include "vector.h"
 #include "vein.h"
@@ -87,6 +89,7 @@
 #include "_palette.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <map>
 #include <set>
 #include <string>
@@ -1347,6 +1350,8 @@ void Tactical::Render(Surface & surface, bool fullredraw, int drawpass)
 			}
 		}
 
+		Draw_Sparkles(TacticalRect);
+
 		Render_Outside_Map(*composite);
 
 		LogicalSurface = savedlogical;
@@ -1358,6 +1363,90 @@ void Tactical::Render(Surface & surface, bool fullredraw, int drawpass)
 		IsFirstRender = false;
 		IsToRedraw = false;
 	}
+}
+
+
+/// <summary>
+/// Draws the glints on the visible Tiberium cells whose type sets PixelFX. Nothing is drawn
+/// at the lowest detail level or on a surface that is not 16-bit.
+/// </summary>
+/// <param name="area">The pixel rectangle to draw glints within.</param>
+void Tactical::Draw_Sparkles(Rect const & area)
+{
+	static unsigned int last_time = 0;
+
+	bool enabled = false;
+	for (int index = 0; index < Tiberiums.Count(); index++) {
+		enabled = enabled || Tiberiums[index]->IsPixelFX;
+	}
+
+	if (!enabled || Options.DetailLevel == 0 || LogicalSurface->Bytes_Per_Pixel() != 2) {
+		return;
+	}
+
+	std::byte * const buffer = static_cast<std::byte *>(LogicalSurface->Lock());
+	if (buffer == nullptr) {
+		return;
+	}
+
+	unsigned int const now = timeGetTime();
+	int const elapsed = static_cast<int>(std::min(now - last_time, 1000u));
+	last_time = now;
+
+	int const pitch = LogicalSurface->Stride();
+
+	Coord const lepton = Coord(Pixel_To_Lepton(Point2D(TacPixelX, TacPixelY) + area.Top_Left() - TacticalRect.Top_Left()), 0);
+	Cell const origin = lepton.As_Cell();
+	Cell const base(origin.X - 2, origin.Y);
+
+	int const ycount = area.Height / (ISO_TILE_PIXEL_H / 2) + 17;
+	int const xcount = area.Width / ISO_TILE_PIXEL_W + 4;
+
+	for (int iy = 0; iy < ycount; iy++) {
+		Cell cell = base + Cell(iy / 2, (iy + 1) / 2);
+
+		for (int ix = 0; ix < xcount; ix++, cell += Cell(1, -1)) {
+			if (!Map.In_Radar(cell)) {
+				continue;
+			}
+
+			CellClass & cellref = Map[cell];
+			if (cellref.Tiberium_Value() == 0 || !cellref.IsVisible[PlayerPtr] || cellref.Is_Shrouded()
+					|| (Scen->Special.IsFogOfWar && cellref.Is_Fogged())
+					|| cellref.Cell_Occupier() != nullptr || cellref.IsBridgeSurface) {
+				continue;
+			}
+
+			TiberiumClass const & tiberium = *Tiberiums[cellref.Tiberium_Type_Here()];
+			if (!tiberium.IsPixelFX) {
+				continue;
+			}
+
+			if (cellref.PixelFX == nullptr) {
+				cellref.PixelFX = std::make_unique<PixelFXClass>(tiberium);
+			} else if (cellref.PixelFX->Is_Finished()) {
+				cellref.PixelFX->Init(tiberium);
+			}
+
+			PixelFXClass & fx = *cellref.PixelFX;
+			if (!fx.Expire(elapsed)) {
+				continue;
+			}
+
+			Rect const render = cellref.Cell_Render_Rect();
+			Point2D const pixel(
+				TacticalRect.X + render.X + render.Width / 2 + fx.Offset_X(),
+				render.Y + render.Height / 2 + fx.Offset_Y());
+
+			if (render.Is_Valid() && area.Is_Point_Within(pixel)) {
+				fx.Update(elapsed);
+				unsigned short * const row = reinterpret_cast<unsigned short *>(buffer + pixel.Y * pitch);
+				row[pixel.X] = static_cast<unsigned short>(DSurface::Build_Hicolor_Pixel(fx.Current_Color()));
+			}
+		}
+	}
+
+	LogicalSurface->Unlock();
 }
 
 

@@ -67,7 +67,10 @@ TiberiumClass::TiberiumClass(char const * ininame) :
 	GrowthQueue(NULL),
 	GrowthState(NULL),
 	GrowthTimer(),
-	DamageToInfantry(-1)
+	DamageToInfantry(-1),
+	IsPixelFX(false),
+	PixelFXColor(255, 255, 240),
+	PixelFXDimColor(176, 144, 0)
 {
 	HeapID = (TiberiumType)Tiberiums.Count();
 	Tiberiums.Add(this);
@@ -111,6 +114,9 @@ bool TiberiumClass::Read_INI(CCINIClass const & ini)
 		Color = ini.Get_Scheme_Index(IniName, "Color", Color);
 		Debris = TGet_TypeList<AnimTypeClass>(ini, IniName, "Debris", Debris);
 		DamageToInfantry = ini.Get_Int(IniName, "DamageToInfantry", DamageToInfantry);
+		IsPixelFX = ini.Get_Bool(IniName, "PixelFX", IsPixelFX);
+		PixelFXColor = ini.Get_RGBClass(IniName, "PixelFXColor", PixelFXColor);
+		PixelFXDimColor = ini.Get_RGBClass(IniName, "PixelFXDimColor", PixelFXDimColor);
 
 		switch (ini.Get_Int(IniName, "Image", -1)) {
 			case -1:
@@ -273,6 +279,9 @@ void TiberiumClass::Serialize(SaveStreamClass & stream)
 	// GrowthState
 	stream.Serialize(GrowthTimer);
 	stream.Serialize(DamageToInfantry);
+	stream.Serialize(IsPixelFX);
+	stream.Serialize(PixelFXColor);
+	stream.Serialize(PixelFXDimColor);
 }
 
 

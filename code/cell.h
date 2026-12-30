@@ -46,10 +46,13 @@
 #include "smudge.hh"
 #include "tiberium.hh"
 
+#include <memory>
+
 class FoggedObjectClass;
 class LightConvertClass;
 class TagClass;
 class TiberiumClass;
+class PixelFXClass;
 class BuildingClass;
 class UnitClass;
 class TechnoClass;
@@ -509,6 +512,10 @@ class CellClass : public AbstractClass
 		 * FoggedObjects list, so the player keeps seeing whatever was last visible here.
 		 */
 		unsigned IsFogged:1;
+
+		//----------------------------------------------------------------
+		// The Tiberium glint of this cell. It is cosmetic and is not saved.
+		std::unique_ptr<PixelFXClass> PixelFX;
 
 		//----------------------------------------------------------------
 		CellClass(void);

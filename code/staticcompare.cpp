@@ -50,7 +50,17 @@ static bool _Enabled = false;
 static bool _Armed = false;
 static bool _InDraw = false;
 static bool _Capturing = false;
-static bool _Bad = false;
+// Why a draw could not be compared.
+enum SkipType
+{
+	SKIP_NONE,
+	SKIP_NO_ROWS,		// The blitter reached no rows, as when a shape is wholly clipped away.
+	SKIP_ALPHA,
+	SKIP_DEPTH,
+	SKIP_OTHER,			// Missing buffers, uneven rows or no room left on the canvas.
+	SKIP_COUNT,
+};
+static SkipType _Bad = SKIP_NONE;
 static DrawType _Draw;
 static unsigned short _Mask = 0;
 
@@ -68,7 +78,7 @@ static std::vector<std::uint16_t> _ColorTables;
 static std::vector<std::uint8_t> _LightTables;
 
 static int _Unsupported = 0;
-static int _Skipped = 0;
+static int _Skipped[SKIP_COUNT] = {};
 static int _CursorX = 0;
 static int _CursorY = 0;
 static int _ShelfHeight = 0;
@@ -88,7 +98,7 @@ static void Reset_Frame(void)
 	_ColorTables.clear();
 	_LightTables.clear();
 	_Unsupported = 0;
-	_Skipped = 0;
+	std::fill_n(_Skipped, (int)SKIP_COUNT, 0);
 	_CursorX = 0;
 	_CursorY = 0;
 	_ShelfHeight = 0;
@@ -165,7 +175,7 @@ void Static_Compare_Begin_Draw(ShapeSourceType source, bool supported, bool dark
 
 	_Draw = {source, darken, depth, colorrow->second, lightrow->second, 0, 0, _ColorBefore.size(), 0, 0};
 	_Mask = mask;
-	_Bad = false;
+	_Bad = SKIP_NONE;
 	_InDraw = true;
 	_Capturing = true;
 }
@@ -179,7 +189,7 @@ void Static_Compare_Row_Before(void const * source, bool rle, int skip, int widt
 	}
 	if (width <= 0 || depthrow == NULL || alpharow == NULL || (_Draw.Width != 0 && width != _Draw.Width)
 			|| _ColorBefore.size() + width > (std::size_t)CANVAS_WIDTH * CANVAS_HEIGHT) {
-		_Bad = true;
+		_Bad = SKIP_OTHER;
 		_Capturing = false;
 		return;
 	}
@@ -215,10 +225,10 @@ void Static_Compare_Row_Before(void const * source, bool rle, int skip, int widt
 			covered = false;		// Never nearer than anything stored.
 		}
 		if (covered && z < 0) {
-			_Bad = true;			// The software stores a wrapped value, which is not reproduced.
+			_Bad = SKIP_DEPTH;		// The software stores a wrapped value, which is not reproduced.
 		}
 		if (alpha > 255) {
-			_Bad = true;
+			_Bad = SKIP_ALPHA;
 		}
 
 		_Texels.push_back(indices[x]);
@@ -262,9 +272,15 @@ void Static_Compare_End_Draw(void)
 		_ShelfHeight = 0;
 	}
 
-	if (_Bad || _Draw.Height == 0 || _Draw.Width > CANVAS_WIDTH || _CursorY + _Draw.Height > CANVAS_HEIGHT) {
+	if (_Bad == SKIP_NONE && _Draw.Height == 0) {
+		_Bad = SKIP_NO_ROWS;
+	} else if (_Bad == SKIP_NONE && (_Draw.Width > CANVAS_WIDTH || _CursorY + _Draw.Height > CANVAS_HEIGHT)) {
+		_Bad = SKIP_OTHER;
+	}
+
+	if (_Bad != SKIP_NONE) {
 		Truncate(_Draw.First);
-		_Skipped++;
+		_Skipped[_Bad]++;
 		return;
 	}
 
@@ -284,7 +300,9 @@ void Static_Compare_End_Frame(void)
 	_Armed = false;
 
 	if (_Draws.empty()) {
-		GPU_Debug_Log("Static compare: nothing captured, %d draws not supported, %d skipped", _Unsupported, _Skipped);
+		GPU_Debug_Log("Static compare: nothing captured, %d draws not supported", _Unsupported);
+		GPU_Debug_Log("  skipped: %d reached no rows, %d alpha over 255, %d negative depth, %d other",
+				  _Skipped[SKIP_NO_ROWS], _Skipped[SKIP_ALPHA], _Skipped[SKIP_DEPTH], _Skipped[SKIP_OTHER]);
 		return;
 	}
 
@@ -370,8 +388,10 @@ void Static_Compare_End_Frame(void)
 
 	GPU_Debug_Log("Static compare: %d terrain object, %d overlay, %d overlay shadow draws (%d darkening)",
 				  counts[SHAPE_SOURCE_TERRAIN_OBJECT], counts[SHAPE_SOURCE_OVERLAY], counts[SHAPE_SOURCE_OVERLAY_SHADOW], shadows);
-	GPU_Debug_Log("  %d color and %d depth mismatches of %d pixels, %d draws not supported, %d skipped",
-				  badcolor, baddepth, (int)pixels, _Unsupported, _Skipped);
+	GPU_Debug_Log("  %d color and %d depth mismatches of %d pixels, %d draws not supported",
+				  badcolor, baddepth, (int)pixels, _Unsupported);
+	GPU_Debug_Log("  skipped: %d reached no rows, %d alpha over 255, %d negative depth, %d other",
+				  _Skipped[SKIP_NO_ROWS], _Skipped[SKIP_ALPHA], _Skipped[SKIP_DEPTH], _Skipped[SKIP_OTHER]);
 	if (described) {
 		GPU_Debug_Log("%s", first);
 	}

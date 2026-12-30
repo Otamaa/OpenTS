@@ -77,6 +77,7 @@
 #include "always.h"
 
 #include "cell.h"
+#include "pixelfx.h"
 
 #include "_alpha.h"
 #include "_bench.h"

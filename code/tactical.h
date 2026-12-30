@@ -240,6 +240,7 @@ class Tactical : public IPersistent
 		void Set_Caption_Text(int text_id);
 		void Clear_Caption_Text(void);
 		void Draw_Screen_Text(char const * text);
+		void Draw_Sparkles(Rect const & area);
 
 		void Draw_Rally_Points(bool inshroud);
 		void Draw_Waypoints(bool inshroud);

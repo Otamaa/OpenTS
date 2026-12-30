@@ -18,6 +18,9 @@ keys:
   - HarvesterLoadRate
   - HarvesterUnit
   - Image
+  - PixelFX
+  - PixelFXColor
+  - PixelFXDimColor
   - Power
   - Refinery
   - SiloDamage
@@ -272,6 +275,10 @@ An animation with [`TiberiumChainReaction=yes`](/keys/tiberiumchainreaction/) th
 With [`TiberiumExplosive=yes`](/keys/tiberiumexplosive/#scope-global-rules) in `[CombatDamage]`, a destroyed vehicle carrying Tiberium explodes over a radius of one and a half cells. The damage is the sum, over its compartments, of the amount held multiplied by that type's `Power`. A vehicle with no death explosion from [`Explosion`](/keys/explosion/) never sets it off, and a scenario with [`HarvesterImmune=yes`](/keys/harvesterimmune/) prevents it. [Spilled harvester loads](/systems/destruction-and-debris/#spilled-harvester-loads) covers when it goes off.
 
 Some effects remove stages outright. An animation with [`Crater=yes`](/keys/crater/#scope-animtype) that plays at ground level removes six stages from its cell. If it also sets [`Scorch=yes`](/keys/scorch/), it does so only half the time. Laying a [laser fence](/systems/laser-fences/) clears every cell along the run.
+
+## Glints
+
+A type that sets [`PixelFX=yes`](/keys/pixelfx/) shows single-pixel glints on its cells. [`PixelFXColor`](/keys/pixelfxcolor/) and [`PixelFXDimColor`](/keys/pixelfxdimcolor/) set their colors. The glints are cosmetic.
 
 ## Other sources of Tiberium
 

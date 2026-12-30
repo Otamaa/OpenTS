@@ -18,6 +18,7 @@
 #include "ftimer.h"
 #include "nodes.h"
 #include "priority.h"
+#include "rgb.h"
 #include "timer.h"
 #include "typelist.h"
 
@@ -211,6 +212,14 @@ class TiberiumClass : public AbstractTypeClass
 		 * The damage this Tiberium does to infantry.
 		 */
 		int DamageToInfantry;
+
+		/*
+		 * Should cells of this tiberium show glints? The glint fades from the dim color to
+		 * the peak color and back. These settings are cosmetic.
+		 */
+		bool IsPixelFX;
+		RGBClass PixelFXColor;
+		RGBClass PixelFXDimColor;
 };
 
 extern DynamicVectorClass<TiberiumClass *> Tiberiums;
