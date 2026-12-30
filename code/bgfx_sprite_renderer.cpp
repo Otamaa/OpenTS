@@ -59,6 +59,7 @@ static bgfx::ProgramHandle _TerrainProgram = BGFX_INVALID_HANDLE;
 static bgfx::ProgramHandle _TerrainInitProgram = BGFX_INVALID_HANDLE;
 static bgfx::UniformHandle _TerrainSamplers[4];
 static bgfx::UniformHandle _InitSamplers[2];
+static bgfx::UniformHandle _UnderSampler = BGFX_INVALID_HANDLE;
 static bgfx::UniformHandle _TerrainSize = BGFX_INVALID_HANDLE;
 static bgfx::UniformHandle _TerrainRows = BGFX_INVALID_HANDLE;
 
@@ -71,7 +72,7 @@ struct TerrainVertex
 	float ColorRow;
 	float LightRow;
 	float BaseDepth;
-	float Unused;
+	float Darken;
 };
 
 
@@ -159,6 +160,7 @@ bool Sprite_Renderer_Init(void)
 	for (int i = 0; i < 4; i++) {
 		_TerrainSamplers[i] = bgfx::createUniform(terrain[i], bgfx::UniformType::Sampler);
 	}
+	_UnderSampler = bgfx::createUniform("s_under", bgfx::UniformType::Sampler);
 	_TerrainSize = bgfx::createUniform("u_terrainSize", bgfx::UniformType::Vec4);
 	_TerrainRows = bgfx::createUniform("u_terrainRows", bgfx::UniformType::Vec4);
 	_Sampler = bgfx::createUniform("s_tex", bgfx::UniformType::Sampler);
@@ -198,6 +200,7 @@ void Sprite_Renderer_Shutdown(void)
 	for (bgfx::UniformHandle & sampler : _InitSamplers) {
 		Release(sampler);
 	}
+	Release(_UnderSampler);
 	Release(_TerrainSize);
 	Release(_TerrainRows);
 
@@ -266,13 +269,14 @@ static void Add_Quad(std::vector<TerrainVertex> & vertices, TerrainQuadType cons
 	float const color = (float)quad.ColorRow;
 	float const light = (float)quad.LightRow;
 	float const depth = (float)quad.BaseDepth;
+	float const darken = quad.Darken ? 1.0f : 0.0f;
 
-	vertices.push_back({ left, top, u0, v0, color, light, depth, 0.0f });
-	vertices.push_back({ right, top, u1, v0, color, light, depth, 0.0f });
-	vertices.push_back({ right, bottom, u1, v1, color, light, depth, 0.0f });
-	vertices.push_back({ left, top, u0, v0, color, light, depth, 0.0f });
-	vertices.push_back({ right, bottom, u1, v1, color, light, depth, 0.0f });
-	vertices.push_back({ left, bottom, u0, v1, color, light, depth, 0.0f });
+	vertices.push_back({ left, top, u0, v0, color, light, depth, darken });
+	vertices.push_back({ right, top, u1, v0, color, light, depth, darken });
+	vertices.push_back({ right, bottom, u1, v1, color, light, depth, darken });
+	vertices.push_back({ left, top, u0, v0, color, light, depth, darken });
+	vertices.push_back({ right, bottom, u1, v1, color, light, depth, darken });
+	vertices.push_back({ left, bottom, u0, v1, color, light, depth, darken });
 }
 
 
@@ -342,7 +346,7 @@ bool Sprite_Renderer_Run_Terrain_Pass(TerrainPassType const & pass, std::uint16_
 		bgfx::setViewTransform(VIEW_TERRAIN_COMPARE, nullptr, projection);
 
 		float const size[4] = { (float)pass.Width, (float)pass.Height, (float)pass.AtlasWidth, (float)pass.AtlasHeight };
-		float const rows[4] = { (float)pass.ColorRows, (float)pass.LightRows, 0.0f, 0.0f };
+		float const rows[4] = { (float)pass.ColorRows, (float)pass.LightRows, (float)pass.DarkenMask, 0.0f };
 		std::uint64_t const writecolor = BGFX_STATE_WRITE_R | BGFX_STATE_WRITE_G;
 		std::uint64_t const writeall = writecolor | BGFX_STATE_WRITE_B | BGFX_STATE_WRITE_A | BGFX_STATE_WRITE_Z;
 
@@ -358,7 +362,8 @@ bool Sprite_Renderer_Run_Terrain_Pass(TerrainPassType const & pass, std::uint16_
 		while (first < pass.QuadCount) {
 			bool const depthtest = pass.Quads[first].DepthTest;
 			std::size_t last = first + 1;
-			while (last < pass.QuadCount && pass.Quads[last].DepthTest == depthtest) {
+			bool const strict = pass.Quads[first].StrictDepth;
+			while (last < pass.QuadCount && pass.Quads[last].DepthTest == depthtest && pass.Quads[last].StrictDepth == strict) {
 				last++;
 			}
 
@@ -367,8 +372,10 @@ bool Sprite_Renderer_Run_Terrain_Pass(TerrainPassType const & pass, std::uint16_
 			for (int i = 0; i < 4; i++) {
 				bgfx::setTexture((std::uint8_t)i, _TerrainSamplers[i], textures[2 + i]);
 			}
+			bgfx::setTexture(4, _UnderSampler, textures[0]);
 			bgfx::setVertexBuffer(0, buffer, (std::uint32_t)((first + 1) * 6), (std::uint32_t)((last - first) * 6));
-			bgfx::setState(depthtest ? (writeall | BGFX_STATE_DEPTH_TEST_LEQUAL) : writecolor);
+			std::uint64_t const compare = strict ? BGFX_STATE_DEPTH_TEST_LESS : BGFX_STATE_DEPTH_TEST_LEQUAL;
+			bgfx::setState(depthtest ? (writeall | compare) : writecolor);
 			bgfx::submit(VIEW_TERRAIN_COMPARE, _TerrainProgram);
 			first = last;
 		}

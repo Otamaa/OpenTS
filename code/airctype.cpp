@@ -85,6 +85,8 @@ AssetRef<ShapeSet> const AircraftTypeClass::RRotorData("RROTOR.SHP");
 AircraftTypeClass::AircraftTypeClass(char const * ininame) :
 	BASECLASS(ininame, SPEED_WINGED),
 	IsLandable(false),
+	TrailParticleSystem(),
+	TrailParticleInterval(4),
 	IsRotorEquipped(false),
 	IsRotorCustom(false),
 	IsCarryall(false),
@@ -266,6 +268,8 @@ bool AircraftTypeClass::Read_INI(CCINIClass const & ini)
 	if (BASECLASS::Read_INI(ini)) {
 
 		IsLandable = ini.Get_Bool(Name(), "Landable", IsLandable);
+		std::snprintf(TrailParticleSystem, sizeof(TrailParticleSystem), "%s", ini.Get_String(Name(), "TrailParticleSystem", TrailParticleSystem).c_str());
+		TrailParticleInterval = std::max(ini.Get_Int(Name(), "TrailParticleInterval", TrailParticleInterval), 1);
 		IsCarryall = ini.Get_Bool(Name(), "Carryall", IsCarryall);
 		IsRotorEquipped = ArtINI.Get_Bool(Graphic_Name(), "Rotors", IsRotorEquipped);
 		IsRotorCustom = ArtINI.Get_Bool(Graphic_Name(), "CustomRotor", IsRotorCustom);
@@ -293,6 +297,10 @@ void AircraftTypeClass::Compute_CRC(CRCEngine & crc) const
 	crc(IsRotorEquipped);
 	crc(IsRotorCustom);
 	crc(IsLandable);
+	for (char letter : TrailParticleSystem) {
+		crc((int)letter);
+	}
+	crc(TrailParticleInterval);
 	crc(Salvo);
 	crc(AttackController);
 }
@@ -325,6 +333,8 @@ void AircraftTypeClass::Serialize(SaveStreamClass & stream)
 	stream.Serialize(IsRotorEquipped);
 	stream.Serialize(IsRotorCustom);
 	stream.Serialize(IsLandable);
+	stream.Serialize(TrailParticleSystem);
+	stream.Serialize(TrailParticleInterval);
 	stream.Serialize(Salvo);
 	stream.Serialize(AttackController);
 }

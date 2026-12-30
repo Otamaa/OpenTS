@@ -58,6 +58,10 @@ class AircraftTypeClass : public TechnoTypeClass
 		*/
 		bool IsLandable;
 
+		// A particle system started at this object every TrailParticleInterval frames.
+		char TrailParticleSystem[24];
+		int TrailParticleInterval;
+
 		// Zero and negative values select the default salvo size for the attack style.
 		int Salvo;
 

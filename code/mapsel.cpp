@@ -42,6 +42,7 @@
 #include "addon.h"
 #include "ccfile.h"
 #include "convert.h"
+#include "drawercache.h"
 #include "dbgprint.h"
 #include "audio/audioengine.h"
 #include "globals.h"
@@ -444,12 +445,12 @@ void MapSelect::Deinit(void)
 	}
 
 	if (OverlayDrawer != NULL) {
-		delete OverlayDrawer;
+		Drawer_Cache().Release(OverlayDrawer);
 		OverlayDrawer = NULL;
 	}
 
 	if (AnimDrawer != NULL) {
-		delete AnimDrawer;
+		Drawer_Cache().Release(AnimDrawer);
 		AnimDrawer = NULL;
 	}
 

@@ -3,7 +3,7 @@
 
 opents_add_test(RLEZShape
     NAME rlezshape
-    SOURCES rlezshapetest.cpp
+    SOURCES rlezshapetest.cpp ../staticcomparestub.cpp
     ENGINE
         zbuffer.cpp
         abuffer.cpp

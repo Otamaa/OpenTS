@@ -26,6 +26,7 @@
 #include "misc.h"
 #include "sdl/sdlwindow.h"
 #include "gpudebuglog.h"
+#include "staticcompare.h"
 #include "surface.h"
 #include "tilerecorder.h"
 #include "ui/uishell.h"
@@ -187,11 +188,14 @@ bool Video_Init(NativeWindow const & window, int drawablewidth, int drawableheig
 	Backend_Set_Scale_Filter(static_cast<ScaleFilter::Type>(Options.ScaleFilterType), Options.Sharpness);
 	Backend_Set_Sprite_Test_Quad(Options.SpriteTestQuad);
 	Tile_Recorder_Enable(Options.GpuTerrain);
+	Static_Compare_Enable(Options.GpuStaticObjects);
 	bool const firstreport = Options.DebugGPURendering && !GPU_Debug_Log_Enabled();
 	GPU_Debug_Log_Enable(Options.DebugGPURendering);
 	if (firstreport) {
 		GPU_Debug_Log(Options.GpuTerrain ? "Terrain compare: waiting for a full redraw of the map"
 										: "Terrain compare: off, set GpuTerrain=yes to run it");
+		GPU_Debug_Log(Options.GpuStaticObjects ? "Static compare: press Compare now"
+											   : "Static compare: off, set GpuStaticObjects=yes to run it");
 	}
 
 	_Initialized = true;

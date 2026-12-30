@@ -91,6 +91,7 @@
 #include "builtype.h"
 #include "conquer.h"
 #include "convert.h"
+#include "drawercache.h"
 #include "data.h"
 #include "dialog.h"
 #include "draw.h"
@@ -516,19 +517,14 @@ void SidebarClass::Init_For_House(void)
 
 	PaletteClass pal;
 
-	static AssetRef<PaletteClass> const sidebarpal("SIDEBAR.PAL");
-	sidebarpal.Copy_To(pal);
-
-	for (i = 0; i < PaletteClass::COLOR_COUNT; i++) {
-		pal[i] = RGBClass(pal[i].Get_Red() * 4, pal[i].Get_Green() * 4, pal[i].Get_Blue() * 4);
-	}
+	Load_Art_Palette("SIDEBAR.PAL", pal);
 
 	if (SidebarDrawer != NULL) {
-		delete SidebarDrawer;
+		Drawer_Cache().Release(SidebarDrawer);
 		SidebarDrawer = NULL;
 	}
 
-	SidebarDrawer = new ConvertClass(pal, pal, *VisibleSurface, 1, false);
+	SidebarDrawer = Drawer_Cache().Acquire(pal, pal, *VisibleSurface);
 
 	Upgrade.Set_Shape((ShapeSet *)MFCD::Retrieve("SELL.SHP"));
 	Upgrade.ShapeDrawer = SidebarDrawer;

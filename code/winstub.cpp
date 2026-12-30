@@ -50,6 +50,7 @@
 #include "audio/audioengine.h"
 #include "ccfile.h"
 #include "convert.h"
+#include "drawercache.h"
 #include "dbgprint.h"
 #include "draw.h"
 #include "globals.h"
@@ -157,9 +158,9 @@ void Load_Title_Screen(char const * name, Surface * surface, PaletteClass * pale
 		int x = (surface->Get_Width() - load_buffer->Get_Width()) / 2;
 		int y = (surface->Get_Height() - load_buffer->Get_Height()) / 2;
 		if (palette && load_buffer->Bytes_Per_Pixel() == 1) {
-			ConvertClass *drawer = new ConvertClass(*palette, *palette, *surface);
+			ConvertClass *drawer = Drawer_Cache().Acquire(*palette, *palette, *surface);
 			Blit_Block(*surface, *drawer, *load_buffer, load_buffer->Get_Rect(), Point2D(x, y), surface->Get_Rect());
-			delete drawer;
+			Drawer_Cache().Release(drawer);
 		} else {
 
 			picture->Blit(*surface, Rect(x, y, load_buffer->Get_Width(), load_buffer->Get_Height()), load_buffer->Get_Rect());

@@ -79,6 +79,8 @@
 BulletTypeClass::BulletTypeClass(char const * name) :
 	BASECLASS(name),
 	IsAirburst(false),
+	TrailParticleSystem(),
+	TrailParticleInterval(4),
 	IsFloater(false),
 	IsHigh(false),
 	IsVeryHigh(false),
@@ -186,6 +188,8 @@ bool BulletTypeClass::Read_INI(CCINIClass const & ini)
 		IsDegenerate = ini.Get_Bool(Name(), "Degenerates", IsDegenerate);
 		IsBouncy = ini.Get_Bool(Name(), "Bouncy", IsBouncy);
 		IsAirburst = ini.Get_Bool(Name(), "Airburst", IsAirburst);
+		std::snprintf(TrailParticleSystem, sizeof(TrailParticleSystem), "%s", ini.Get_String(Name(), "TrailParticleSystem", TrailParticleSystem).c_str());
+		TrailParticleInterval = std::max(ini.Get_Int(Name(), "TrailParticleInterval", TrailParticleInterval), 1);
 		Cluster = ini.Get_Int(Name(), "Cluster", Cluster);
 		IsAntiVehicle = ini.Get_Bool(Name(), "AV", IsAntiVehicle);
 		IsSplits = ini.Get_Bool(Name(), "Splits", IsAirburst);
@@ -307,6 +311,10 @@ void BulletTypeClass::Compute_CRC(CRCEngine & crc) const
 {
 	BASECLASS::Compute_CRC(crc);
 	crc(IsAirburst);
+	for (char letter : TrailParticleSystem) {
+		crc((int)letter);
+	}
+	crc(TrailParticleInterval);
 	crc(IsFloater);
 	crc(IsHigh);
 	crc(IsVeryHigh);
@@ -361,6 +369,8 @@ void BulletTypeClass::Serialize(SaveStreamClass & stream)
 	BASECLASS::Serialize(stream);
 
 	stream.Serialize(IsAirburst);
+	stream.Serialize(TrailParticleSystem);
+	stream.Serialize(TrailParticleInterval);
 	stream.Serialize(IsFloater);
 	stream.Serialize(IsHigh);
 	stream.Serialize(IsVeryHigh);

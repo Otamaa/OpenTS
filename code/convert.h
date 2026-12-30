@@ -64,6 +64,10 @@ class ConvertClass
 		friend class IsometricTileTypeClass;
 	public:
 		// Read only views for the GPU comparison.
+		// False for a blitter whose pixel rule the GPU path does not reproduce.
+		bool Comparable_Rule(Blitter const * blitter, bool & darken, bool & depth) const;
+		bool Comparable_Rule(RLEBlitter const * blitter, bool & darken, bool & depth) const;
+		unsigned short Shade_Mask(void) const { return((unsigned short)HalfbrightMask); }
 		Blitter const * Alpha_Blitter(void) const { return(BlitTransXlatAlphaPtr); }
 		RLEBlitter const * Alpha_RLE_Blitter(void) const { return(RLEBlitTransXlatAlphaPtr); }
 		unsigned short const * Alpha_Color_Table(void) const { return((unsigned short const *)IntensityTranslator); }

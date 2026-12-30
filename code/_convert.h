@@ -31,13 +31,15 @@
 
 #pragma once
 
+#include "tiledrawer.h"
+
 class ConvertClass;
 class LightConvertClass;
 
 class LightConvertClass;
 template<class T> class DynamicVectorClass;
 
-extern DynamicVectorClass<LightConvertClass *> TileDrawers;
+extern TileDrawerSetClass & TileDrawers;
 
 extern ConvertClass * CameoDrawer;
 extern ConvertClass * VoxelDrawer;

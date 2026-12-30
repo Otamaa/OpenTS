@@ -171,6 +171,10 @@ class BulletTypeClass : public ObjectTypeClass
 		 */
 		bool IsAntiVehicle;
 
+		// A particle system started at this object every TrailParticleInterval frames.
+		char TrailParticleSystem[24];
+		int TrailParticleInterval;
+
 		/*
 		 * This is the number of separate detonations this projectile produces. An ordinary
 		 * projectile applies its warhead this many times, scattering each blast a cell or two

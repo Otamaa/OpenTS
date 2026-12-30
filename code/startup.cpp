@@ -38,6 +38,7 @@
 #include "_alpha.h"
 #include "_command.h"
 #include "_convert.h"
+#include "drawercache.h"
 #include "_deploymentconfig.h"
 #include "_font.h"
 #include "_keyboar.h"
@@ -562,6 +563,7 @@ int CALLBACK WinMain ( HINSTANCE instance , HINSTANCE , char * , int )
 		Options.Renderer = ConfigINI.Get_Int("Video", "Renderer", Options.Renderer);
 		Options.SpriteTestQuad = ConfigINI.Get_Bool("Video", "SpriteTestQuad", Options.SpriteTestQuad);
 		Options.GpuTerrain = ConfigINI.Get_Bool("Video", "GpuTerrain", Options.GpuTerrain);
+		Options.GpuStaticObjects = ConfigINI.Get_Bool("Video", "GpuStaticObjects", Options.GpuStaticObjects);
 		Options.DebugGPURendering = ConfigINI.Get_Bool("Video", "DebugGPURendering", Options.DebugGPURendering);
 
 		/*
@@ -841,35 +843,35 @@ void __cdecl Prog_End(void)
 	}
 
 	if (TerrainDrawer != NULL) {
-		delete TerrainDrawer;
+		Drawer_Cache().Release(TerrainDrawer);
 		TerrainDrawer = NULL;
 	}
 	if (AnimDrawer != NULL) {
-		delete AnimDrawer;
+		Drawer_Cache().Release(AnimDrawer);
 		AnimDrawer = NULL;
 	}
 	if (NormalDrawer != NULL) {
-		delete NormalDrawer;
+		Drawer_Cache().Release(NormalDrawer);
 		NormalDrawer = NULL;
 	}
 	if (VoxelDrawer != NULL) {
-		delete VoxelDrawer;
+		Drawer_Cache().Release(VoxelDrawer);
 		VoxelDrawer = NULL;
 	}
 	if (MouseDrawer != NULL) {
-		delete MouseDrawer;
+		Drawer_Cache().Release(MouseDrawer);
 		MouseDrawer = NULL;
 	}
 	if (SidebarDrawer != NULL) {
-		delete SidebarDrawer;
+		Drawer_Cache().Release(SidebarDrawer);
 		SidebarDrawer = NULL;
 	}
 	if (CameoDrawer != NULL) {
-		delete CameoDrawer;
+		Drawer_Cache().Release(CameoDrawer);
 		CameoDrawer = NULL;
 	}
 	if (EightBitDrawer != NULL) {
-		delete EightBitDrawer;
+		Drawer_Cache().Release(EightBitDrawer);
 		EightBitDrawer = NULL;
 	}
 	if (EightBitSurface != NULL) {
@@ -884,9 +886,6 @@ void __cdecl Prog_End(void)
 
 	Map.Shutdown();
 
-	for (i = 0; i < TileDrawers.Count(); i++) {
-		delete TileDrawers[i];
-	}
 	TileDrawers.Clear();
 
 	if (TheaterData) {

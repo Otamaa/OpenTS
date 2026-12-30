@@ -61,6 +61,7 @@
 #include "gpudebuglog.h"
 #include "savestream.h"
 #include "session.h"
+#include "staticcompare.h"
 #include "surface.h"
 #include "tactical.h"
 #include "terraincompare.h"
@@ -394,6 +395,7 @@ void GScreenClass::Render(void)
 
 	if (GPU_Debug_Take_Compare_Request()) {
 		Terrain_Compare_Allow_One();
+		Static_Compare_Arm();
 		Flag_To_Redraw(GS_REDRAW_ALL);
 	}
 
@@ -429,6 +431,8 @@ void GScreenClass::Render(void)
 	if (ToolTips != NULL) {
 		ToolTips->Draw_Current();
 	}
+
+	Static_Compare_End_Frame();
 
 	Blit_Display();
 	DrawFlags = GS_REDRAW_DIRTY;

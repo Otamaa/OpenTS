@@ -57,6 +57,7 @@
 #include "_rules.h"
 #include "bsurface.h"
 #include "convert.h"
+#include "drawercache.h"
 #include "face.h"
 #include "findmake.h"
 #include "globals.h"
@@ -216,7 +217,7 @@ void UnitTypeClass::One_Time(void)
 	}
 
 	if (EightBitDrawer == NULL) {
-		EightBitDrawer = new ConvertClass(GamePalette, GamePalette, *EightBitSurface);
+		EightBitDrawer = Drawer_Cache().Acquire(GamePalette, GamePalette, *EightBitSurface);
 	}
 
 	/*

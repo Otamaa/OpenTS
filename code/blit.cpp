@@ -44,6 +44,7 @@
 #include "_zbuffer.h"
 #include "bsurface.h"
 #include "depthshape.h"
+#include "staticcompare.h"
 #include "rect.h"
 
 #include <algorithm>
@@ -363,7 +364,14 @@ bool Bit_Blit(Surface & dest, Rect const & dcliprect, Rect const & ddrect, Surfa
 			}
 		} else {
 			for (int y = 0; y < height; y++) {
+				if (Static_Compare_Capturing()) {
+					Static_Compare_Row_Before(sbuffer, false, 0, srect.Width, current_z, NULL,
+											  (unsigned short const *)dbuffer, zbuffer_offset, abuffer_offset);
+				}
 				blitter.BlitForward(dbuffer, sbuffer, srect.Width, current_z, zbuffer_offset, abuffer_offset, alpha);
+				if (Static_Compare_Capturing()) {
+					Static_Compare_Row_After((unsigned short const *)dbuffer, zbuffer_offset);
+				}
 				dbuffer = (void*)(((char*)dbuffer) + dstride);
 				sbuffer = (void*)(((char*)sbuffer) + sstride);
 				if (DepthBuffer != NULL) {
@@ -594,7 +602,14 @@ bool RLE_Blit(Surface & dest, Rect const & dcliprect, Rect const & ddrect, Surfa
 		/*
 		**	Blit the correct sub-portion to the destination surface.
 		*/
+		if (Static_Compare_Capturing()) {
+			Static_Compare_Row_Before(((unsigned short *)sbuffer) + 1, true, leftmargin, srect.Width, current_z, zshapelock,
+									  (unsigned short const *)dbuffer, zbuffer_offset, abuffer_offset);
+		}
 		blitter.Blit(dbuffer, ((unsigned short *)sbuffer) + 1, srect.Width, leftmargin, current_z, zbuffer_offset, abuffer_offset, alpha, 0, (void *)const_cast<short *>(zshapelock));
+		if (Static_Compare_Capturing()) {
+			Static_Compare_Row_After((unsigned short const *)dbuffer, zbuffer_offset);
+		}
 
 		/*
 		**	Advance the source and dest pointers for the next line processing.

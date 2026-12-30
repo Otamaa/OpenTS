@@ -86,7 +86,9 @@ ParticleClass::ParticleClass(ParticleTypeClass const * type, Coord const & origi
 	IsFireBelowGround(false),
 	StateAI(Class->StartStateAI),
 	Translucency(Class->Translucency),
-	IsToDie(false)
+	IsToDie(false),
+	Bounces(0),
+	HasImpacted(false)
 {
 	Create_ID();
 	Particles.Add(this);
@@ -94,7 +96,6 @@ ParticleClass::ParticleClass(ParticleTypeClass const * type, Coord const & origi
 	if (Class->BehavesLike == BEHAVIOR_SMOKE) {
 		Speed += Scen->RandomNumber() % 2;
 	}
-
 	Speed += Class->Extra_Speed();
 	StateAI += Class->Extra_State();
 
@@ -105,7 +106,6 @@ ParticleClass::ParticleClass(ParticleTypeClass const * type, Coord const & origi
 		int random = Scen->RandomNumber();
 		RemainingEC = Class->MaxEC + abs(random % Class->MaxEC);
 	}
-
 	RemainingEC += Class->Extra_Lifetime();
 
 	Coord coord = origin;
@@ -177,7 +177,9 @@ ParticleClass::ParticleClass(void) :
 	IsFireBelowGround(false),
 	StateAI(0),
 	Translucency(0),
-	IsToDie(false)
+	IsToDie(false),
+	Bounces(0),
+	HasImpacted(false)
 {
 	Particles.Add(this);
 }
@@ -248,7 +250,6 @@ void ParticleClass::Gas_Behavior_AI(void)
 			} else if (GasDrift.X > Class->MaxDriftSpeed) {
 				GasDrift.X = Class->MaxDriftSpeed;
 			}
-
 			if (GasDrift.Y < -Class->MaxDriftSpeed) {
 				GasDrift.Y = -Class->MaxDriftSpeed;
 			} else if (GasDrift.Y > Class->MaxDriftSpeed) {
@@ -386,6 +387,13 @@ void ParticleClass::Railgun_Behavior_AI(void)
 			ColorAccum = 1.0;
 		}
 	}
+
+	if (System != NULL) {
+		Coord const offset = System->Particle_Offset(*Class, PositionCoord);
+		if (offset != Coord(0, 0, 0)) {
+			Set_Coord(PositionCoord + offset);
+		}
+	}
 }
 
 
@@ -407,13 +415,11 @@ void ParticleClass::Smoke_Behavior_AI(void)
 				y = (int)abs(Scen->RandomNumber) % 3 - 1;
 			}
 			GasDrift += Point2D(x,y);
-
 			if (GasDrift.X < -Class->MaxDriftSpeed) {
 				GasDrift.X = -Class->MaxDriftSpeed;
 			} else if (GasDrift.X > Class->MaxDriftSpeed) {
 				GasDrift.X = Class->MaxDriftSpeed;
 			}
-
 			if (GasDrift.Y < -Class->MaxDriftSpeed) {
 				GasDrift.Y = -Class->MaxDriftSpeed;
 			} else if (GasDrift.Y > Class->MaxDriftSpeed) {
@@ -506,7 +512,17 @@ void ParticleClass::Spark_Behavior_AI(void)
 
 	if (sloped) {
 		Slope_Vector(velocity, coord2, 1);
-		IsToDie = true;
+
+		bool const ground = !start_under_bridge && !end_under_bridge && !blocked;
+		if (ground && Class->Try_Bounce(Bounces, MovementDirection.X, MovementDirection.Y, MovementDirection.Z)) {
+			position.Z = (float)height_gl;
+		} else {
+			IsToDie = true;
+			HasImpacted = true;
+			if (System != NULL) {
+				System->Spawn_Impact(*Class, Coord((int)position.X, (int)position.Y, (int)position.Z));
+			}
+		}
 	}
 
 	Point3D new_position(position.X, position.Y, position.Z);
@@ -518,6 +534,13 @@ void ParticleClass::Spark_Behavior_AI(void)
 			ColorAccum = 0;
 		} else {
 			ColorAccum = 1.0;
+		}
+	}
+
+	if (System != NULL) {
+		Coord const offset = System->Particle_Offset(*Class, PositionCoord);
+		if (offset != Coord(0, 0, 0)) {
+			Set_Coord(PositionCoord + offset);
 		}
 	}
 }
@@ -673,9 +696,8 @@ void ParticleClass::Draw_It(Point2D const & point, Rect const & cliprect) const
 				if (shape != NULL) {
 					ShapeFlags_Type flags = ShapeFlags_Type(SHAPE_ALPHA|SHAPE_ZGRAD);
 					int shapenum = Shape_Number();
-					int const translucency = Class->Shown_Translucency(StateAI, Translucency);
-
 					if (Options.DetailLevel == 2) {
+						int const translucency = Class->Shown_Translucency(StateAI, Translucency);
 						if (translucency == 25) {
 							flags = ShapeFlags_Type(SHAPE_TRANSLUCENT25|SHAPE_ALPHA|SHAPE_ZGRAD);
 						} else if (translucency == 50) {
@@ -684,7 +706,7 @@ void ParticleClass::Draw_It(Point2D const & point, Rect const & cliprect) const
 							flags = ShapeFlags_Type(SHAPE_TRANSLUCENT75|SHAPE_ALPHA|SHAPE_ZGRAD);
 						}
 					}
-					Draw_Shape(*LogicalSurface, Class->Drawer(), shape, shapenum, point, cliprect, (ShapeFlags_Type)(flags | SHAPE_CENTER | SHAPE_WIN_REL | SHAPE_ALPHA), 0, height_offset, ZGRAD_90DEG);
+					Draw_Shape(*LogicalSurface, Class->Drawer(), shape, shapenum, point, cliprect, (ShapeFlags_Type)(flags|SHAPE_CENTER|SHAPE_WIN_REL|SHAPE_ALPHA), 0, height_offset, ZGRAD_90DEG);
 				}
 			} else {
 				Point2D pixel;
@@ -752,6 +774,13 @@ void ParticleClass::Smoke_Motion_AI(void)
 	}
 
 	Set_Coord(coord);
+
+	if (System != NULL) {
+		Coord const offset = System->Particle_Offset(*Class, PositionCoord);
+		if (offset != Coord(0, 0, 0)) {
+			Set_Coord(PositionCoord + offset);
+		}
+	}
 }
 
 
@@ -788,6 +817,13 @@ void ParticleClass::Gas_Motion_AI(void)
 	}
 
 	PositionCoord = coord;
+
+	if (System != NULL) {
+		Coord const offset = System->Particle_Offset(*Class, PositionCoord);
+		if (offset != Coord(0, 0, 0)) {
+			Set_Coord(PositionCoord + offset);
+		}
+	}
 }
 
 
@@ -810,10 +846,21 @@ void ParticleClass::Fire_Motion_AI(void)
 		if (Map.Get_Height_GL(coord) > height) {
 			IsFireBelowGround = true;
 			IsToDie = true;
+			HasImpacted = true;
+			if (System != NULL) {
+				System->Spawn_Impact(*Class, coord);
+			}
 		}
 	}
 
 	PositionCoord = coord;
+
+	if (System != NULL) {
+		Coord const offset = System->Particle_Offset(*Class, PositionCoord);
+		if (offset != Coord(0, 0, 0)) {
+			Set_Coord(PositionCoord + offset);
+		}
+	}
 }
 
 
@@ -924,6 +971,8 @@ void ParticleClass::Serialize(SaveStreamClass & stream)
 	stream.Serialize(StateAI);
 	stream.Serialize(Translucency);
 	stream.Serialize(IsToDie);
+	stream.Serialize(Bounces);
+	stream.Serialize(HasImpacted);
 }
 
 

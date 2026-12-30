@@ -58,6 +58,7 @@
 
 #include "asset/assetmgr.h"
 #include "asset/assetref.h"
+#include "drawercache.h"
 #include "_ui.h"
 #include "ui/uishell.h"
 #include "init.h"
@@ -2152,17 +2153,8 @@ static void Init_Patch_Mixfiles(void)
 /// <param name="name">The palette file to read.</param>
 static void Read_Palette(PaletteClass & palette, char const * name)
 {
-	AssetRef<PaletteClass> const source(name);
-
-	if (!source.Copy_To(palette)) {
+	if (!Load_Art_Palette(name, palette)) {
 		DebugString("%s not found; leaving that palette unchanged.\n", name);
-		return;
-	}
-	for (int index = 0; index < PaletteClass::COLOR_COUNT; index++) {
-		palette[index] = RGBClass(
-				(unsigned char)(palette[index].Get_Red()<<2),
-				(unsigned char)(palette[index].Get_Green()<<2),
-				(unsigned char)(palette[index].Get_Blue()<<2));
 	}
 }
 
@@ -2449,24 +2441,24 @@ static bool Bootstrap(void)
 	/*
 	 * Drawer system initialization.
 	 */
-	TerrainDrawer = new ConvertClass(GamePalette, GamePalette, *VisibleSurface, NUM_INTENSITY_LEVELS);
+	TerrainDrawer = Drawer_Cache().Acquire(GamePalette, GamePalette, *VisibleSurface, NUM_INTENSITY_LEVELS);
 
 	PaletteClass pal = BlackPalette;
 
 	Read_Palette(pal, "ANIM.PAL");
-	AnimDrawer = new ConvertClass(pal, GamePalette, *VisibleSurface, NUM_INTENSITY_LEVELS);
+	AnimDrawer = Drawer_Cache().Acquire(pal, GamePalette, *VisibleSurface, NUM_INTENSITY_LEVELS);
 
 	Read_Palette(pal, "PALETTE.PAL");
-	NormalDrawer = new ConvertClass(pal, GamePalette, *VisibleSurface, NUM_INTENSITY_LEVELS);
+	NormalDrawer = Drawer_Cache().Acquire(pal, GamePalette, *VisibleSurface, NUM_INTENSITY_LEVELS);
 
 	Read_Palette(pal, DeploymentConfig.SchemePaletteFile.c_str());
-	VoxelDrawer = new ConvertClass(pal, GamePalette, *VisibleSurface, NUM_INTENSITY_LEVELS);
+	VoxelDrawer = Drawer_Cache().Acquire(pal, GamePalette, *VisibleSurface, NUM_INTENSITY_LEVELS);
 
 	Read_Palette(pal, "CAMEO.PAL");
-	CameoDrawer = new ConvertClass(pal, GamePalette, *VisibleSurface, NUM_INTENSITY_LEVELS);
+	CameoDrawer = Drawer_Cache().Acquire(pal, GamePalette, *VisibleSurface, NUM_INTENSITY_LEVELS);
 
 	Read_Palette(pal, "MOUSEPAL.PAL");
-	MouseDrawer = new ConvertClass(pal, GamePalette, *VisibleSurface);
+	MouseDrawer = Drawer_Cache().Acquire(pal, GamePalette, *VisibleSurface);
 
 	TiberiumDrawer = VoxelDrawer;
 

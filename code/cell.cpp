@@ -2528,7 +2528,7 @@ Point2D CellClass::Overlay_Draw_Offset(void) const
 /// <param name="cliprect">The clipping rectangle to work within.</param>
 void CellClass::Wipe_Depth(Point2D const & point, Rect const & cliprect)
 {
-	IsometricTileTypes[ISOTILE_CLEAR]->Draw_Tile(TileDrawers[0], 0, *LogicalSurface, point.X, point.Y, cliprect, Height, TileBrightness, 1, 0, false, true, false, false);
+	IsometricTileTypes[ISOTILE_CLEAR]->Draw_Tile(TileDrawers.Default(), 0, *LogicalSurface, point.X, point.Y, cliprect, Height, TileBrightness, 1, 0, false, true, false, false);
 }
 
 
@@ -2671,7 +2671,7 @@ void CellClass::Draw_It(Point2D const & xdrawpoint, Rect const & cliprect, bool 
 		**	This is the underlying terrain icon.
 		*/
 		if (ittype->Get_Image_Data()) {
-			ittype->Draw_Tile(Drawer, subtile, *LogicalSurface, drawpoint.X, drawpoint.Y + TacticalRect.Y, cliprect, Height, TileBrightness, true, icon, false, false, false, 0);
+			ittype->Draw_Tile(ittype->Tile_Drawer(Drawer), subtile, *LogicalSurface, drawpoint.X, drawpoint.Y + TacticalRect.Y, cliprect, Height, TileBrightness, true, icon, false, false, false, 0);
 		}
 
 		/*

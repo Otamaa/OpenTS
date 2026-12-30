@@ -9,6 +9,8 @@
 
 #include "always.h"
 
+#include <algorithm>
+
 #include "psystype.h"
 
 #include "ccini.h"
@@ -21,6 +23,7 @@
 #include "tracker.h"
 #include "warhead.h"
 
+#include "drawercache.h"
 
 /// <summary>
 /// Constructs a particle system type with default values.
@@ -54,6 +57,16 @@ ParticleSystemTypeClass::ParticleSystemTypeClass(char const * ininame) :
 	IsLaser(false),
 	OneFrameLight(false),
 	IsVisualOnly(false),
+	LineMode(LINE_NONE),
+	LineColor(160, 200, 255),
+	LineSegments(6),
+	LineJitter(24),
+	LineCount(16),
+	VortexRadius(0),
+	VortexPull(0),
+	VortexSwirl(0),
+	EmitRadius(0),
+	EmitHeight(0),
 	LaserDuration(10),
 	IsLightFlash(false)
 {
@@ -115,6 +128,20 @@ bool ParticleSystemTypeClass::Read_INI(CCINIClass const & ini)
 		LightSize = ini.Get_Int(IniName, "LightSize", LightSize);
 		OneFrameLight = ini.Get_Bool(IniName, "OneFrameLight", OneFrameLight);
 		IsVisualOnly = ini.Get_Bool(IniName, "VisualOnly", IsVisualOnly);
+		std::string const line = ini.Get_String(IniName, "LineMode");
+		if (!line.empty()) {
+			LineMode = stricmp(line.c_str(), "Arc") == 0 ? LINE_ARC : stricmp(line.c_str(), "Ribbon") == 0 ? LINE_RIBBON : LINE_NONE;
+		}
+		LineColor = ini.Get_RGBClass(IniName, "LineColor", LineColor);
+		LineSegments = std::clamp(ini.Get_Int(IniName, "LineSegments", LineSegments), 1, 32);
+		LineJitter = std::clamp(ini.Get_Int(IniName, "LineJitter", LineJitter), 0, 256);
+		LineCount = std::clamp(ini.Get_Int(IniName, "LineCount", LineCount), 1, 256);
+		VortexRadius = ini.Get_Int(IniName, "VortexRadius", VortexRadius);
+		VortexPull = ini.Get_Int(IniName, "VortexPull", VortexPull);
+		VortexSwirl = ini.Get_Int(IniName, "VortexSwirl", VortexSwirl);
+		EmitRadius = ini.Get_Int(IniName, "EmitRadius", EmitRadius);
+		EmitHeight = ini.Get_Int(IniName, "EmitHeight", EmitHeight);
+		EmitRadius = std::max(EmitRadius, 0);
 		LaserDuration = std::max(ini.Get_Int(IniName, "LaserDuration", LaserDuration), 1);
 		IsLightFlash = ini.Get_Bool(IniName, "LightFlash", IsLightFlash);
 		SpawnSparkPercentage = ini.Get_Float(IniName, "SpawnSparkPercentage", SpawnSparkPercentage);
@@ -196,6 +223,18 @@ void ParticleSystemTypeClass::Compute_CRC(CRCEngine & crc) const
 	crc(SpawnSparkPercentage);
 	crc(SparkSpawnFrames);
 	crc(IsVisualOnly);
+	crc((int)LineMode);
+	crc(LineColor.Get_Red());
+	crc(LineColor.Get_Green());
+	crc(LineColor.Get_Blue());
+	crc(LineSegments);
+	crc(LineJitter);
+	crc(LineCount);
+	crc(VortexRadius);
+	crc(VortexPull);
+	crc(VortexSwirl);
+	crc(EmitRadius);
+	crc(EmitHeight);
 	crc(LaserDuration);
 	crc(IsLightFlash);
 }
@@ -239,6 +278,16 @@ void ParticleSystemTypeClass::Serialize(SaveStreamClass & stream)
 	stream.Serialize(IsLaser);
 	stream.Serialize(OneFrameLight);
 	stream.Serialize(IsVisualOnly);
+	stream.Serialize(LineMode);
+	stream.Serialize(LineColor);
+	stream.Serialize(LineSegments);
+	stream.Serialize(LineJitter);
+	stream.Serialize(LineCount);
+	stream.Serialize(VortexRadius);
+	stream.Serialize(VortexPull);
+	stream.Serialize(VortexSwirl);
+	stream.Serialize(EmitRadius);
+	stream.Serialize(EmitHeight);
 	stream.Serialize(LaserDuration);
 	stream.Serialize(IsLightFlash);
 }

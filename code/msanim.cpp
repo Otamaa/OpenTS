@@ -17,6 +17,7 @@
 #include "_surface.h"
 #include "ccfile.h"
 #include "convert.h"
+#include "drawercache.h"
 #include "data.h"
 #include "dbgprint.h"
 #include "draw.h"
@@ -93,7 +94,7 @@ ConvertClass * Create_Drawer(char const * palette_name)
 
 	delete palette;
 
-	return(new ConvertClass(CCPalette, CCPalette, *VisibleSurface));
+	return(Drawer_Cache().Acquire(CCPalette, CCPalette, *VisibleSurface));
 }
 
 

@@ -12,24 +12,30 @@
 #include "ptype.h"
 #include "scenario.h"
 #include "palette.h"
+#include "coord.h"
+#include "rules.h"
 #include "dsurface.h"
+#include "globals.h"
 #include "dbgprint.h"
 #include "convert.h"
 #include "ccrand.h"
 #include "asset/assetref.h"
 #include "_surface.h"
 #include "_palette.h"
+#include "_rules.h"
 #include "_convert.h"
+
+#include "ccini.h"
+#include "findmake.h"
 #include "globals.h"
 #include "incdec.h"
 #include "savestream.h"
 #include "sun.h"
 #include "swizzle.h"
-#include "ccini.h"
-#include "findmake.h"
-
 #include "tracker.h"
 #include "warhead.h"
+
+#include "drawercache.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -45,6 +51,7 @@
 /// <param name="ininame">The INI name that identifies this particle type.</param>
 ParticleTypeClass::ParticleTypeClass(char const * ininame) :
 	BASECLASS(ininame),
+	FetchedDrawer(NULL),
 	NextParticleOffset(0, 0, 0),
 	ColorSpeed(0),
 	XVelocity(1),
@@ -56,6 +63,20 @@ ParticleTypeClass::ParticleTypeClass(char const * ininame) :
 	StartColor2(),
 	Translucent25State(-1),
 	Translucent50State(-1),
+	FlockSpeed(0),
+	FlockSpacing(64),
+	ImpactMark(MARK_NOTHING),
+	HomingSpeed(0),
+	TrailSystem(),
+	TrailInterval(4),
+	BounceCount(0),
+	BounceDamping(0.5f),
+	Flutter(0),
+	RiseSpeed(0),
+	ImpactSystem(),
+	WaterImpactSystem(),
+	DeathSystem(),
+	SpawnChance(1),
 	PaletteName(),
 	LifetimeRange(0),
 	VelocityRange(0),
@@ -99,6 +120,8 @@ ParticleTypeClass::~ParticleTypeClass(void)
 	Detach_This_From_All(this);
 	AbstractTypePtrTracker.Delete(this);
 	ParticleTypes.Delete(this);
+	if (FetchedDrawer) Drawer_Cache().Release(FetchedDrawer);
+
 }
 
 
@@ -140,6 +163,23 @@ bool ParticleTypeClass::Read_INI(CCINIClass const & ini)
 		Translucent50State = ini.Get_Int(IniName, "Translucent50State", Translucent50State);
 		std::string const palette = ini.Get_String(IniName, "Palette", PaletteName);
 		std::snprintf(PaletteName, sizeof(PaletteName), "%s", palette.c_str());
+		FlockSpeed = std::max(ini.Get_Int(IniName, "FlockSpeed", FlockSpeed), 0);
+		FlockSpacing = std::max(ini.Get_Int(IniName, "FlockSpacing", FlockSpacing), 0);
+		std::string const mark = ini.Get_String(IniName, "ImpactMark");
+		if (!mark.empty()) {
+			ImpactMark = stricmp(mark.c_str(), "Scorch") == 0 ? MARK_SCORCH : stricmp(mark.c_str(), "Crater") == 0 ? MARK_CRATER : MARK_NOTHING;
+		}
+		HomingSpeed = std::max(ini.Get_Int(IniName, "HomingSpeed", HomingSpeed), 0);
+		TrailInterval = std::max(ini.Get_Int(IniName, "TrailInterval", TrailInterval), 1);
+		std::snprintf(TrailSystem, sizeof(TrailSystem), "%s", ini.Get_String(IniName, "TrailSystem", TrailSystem).c_str());
+		BounceCount = std::max(ini.Get_Int(IniName, "BounceCount", BounceCount), 0);
+		BounceDamping = std::clamp(ini.Get_Float(IniName, "BounceDamping", BounceDamping), 0.0, 1.0);
+		Flutter = std::max(ini.Get_Int(IniName, "Flutter", Flutter), 0);
+		RiseSpeed = ini.Get_Int(IniName, "RiseSpeed", RiseSpeed);
+		SpawnChance = std::clamp(ini.Get_Float(IniName, "SpawnChance", SpawnChance), 0.0, 1.0);
+		std::snprintf(ImpactSystem, sizeof(ImpactSystem), "%s", ini.Get_String(IniName, "ImpactSystem", ImpactSystem).c_str());
+		std::snprintf(WaterImpactSystem, sizeof(WaterImpactSystem), "%s", ini.Get_String(IniName, "WaterImpactSystem", WaterImpactSystem).c_str());
+		std::snprintf(DeathSystem, sizeof(DeathSystem), "%s", ini.Get_String(IniName, "DeathSystem", DeathSystem).c_str());
 		LifetimeRange = std::max(ini.Get_Int(IniName, "LifetimeRange", LifetimeRange), 0);
 		VelocityRange = std::max(ini.Get_Float(IniName, "VelocityRange", VelocityRange), 0.0);
 		StartStateRange = std::max(ini.Get_Int(IniName, "StartStateRange", StartStateRange), 0);
@@ -259,6 +299,28 @@ void ParticleTypeClass::Compute_CRC(CRCEngine & crc) const
 	crc(FinalDamageState);
 	crc(Translucent25State);
 	crc(Translucent50State);
+	crc(FlockSpeed);
+	crc(FlockSpacing);
+	crc((int)ImpactMark);
+	crc(HomingSpeed);
+	crc(TrailInterval);
+	for (char letter : TrailSystem) {
+		crc((int)letter);
+	}
+	crc(BounceCount);
+	crc(BounceDamping);
+	crc(Flutter);
+	crc(RiseSpeed);
+	crc(SpawnChance);
+	for (char letter : ImpactSystem) {
+		crc((int)letter);
+	}
+	for (char letter : WaterImpactSystem) {
+		crc((int)letter);
+	}
+	for (char letter : DeathSystem) {
+		crc((int)letter);
+	}
 	crc(LifetimeRange);
 	crc(VelocityRange);
 	crc(StartStateRange);
@@ -325,6 +387,20 @@ void ParticleTypeClass::Serialize(SaveStreamClass & stream)
 	stream.Serialize(Translucent25State);
 	stream.Serialize(Translucent50State);
 	stream.Serialize(PaletteName);
+	stream.Serialize(FlockSpeed);
+	stream.Serialize(FlockSpacing);
+	stream.Serialize(ImpactMark);
+	stream.Serialize(HomingSpeed);
+	stream.Serialize(TrailSystem);
+	stream.Serialize(TrailInterval);
+	stream.Serialize(BounceCount);
+	stream.Serialize(BounceDamping);
+	stream.Serialize(Flutter);
+	stream.Serialize(RiseSpeed);
+	stream.Serialize(SpawnChance);
+	stream.Serialize(ImpactSystem);
+	stream.Serialize(WaterImpactSystem);
+	stream.Serialize(DeathSystem);
 	stream.Serialize(LifetimeRange);
 	stream.Serialize(VelocityRange);
 	stream.Serialize(StartStateRange);
@@ -336,69 +412,6 @@ void ParticleTypeClass::Serialize(SaveStreamClass & stream)
 	stream.Serialize(BehavesLike);
 }
 
-int ParticleTypeClass::Extra_Lifetime(void) const
-{
-	return (LifetimeRange > 0 ? Scen->RandomNumber(0, LifetimeRange) : 0);
-}
-
-
-float ParticleTypeClass::Extra_Speed(void) const
-{
-	return (VelocityRange > 0 ? (float)Random_Double(0.0, VelocityRange) : 0.0f);
-}
-
-/// <summary>
-/// How many states past StartStateAI a new particle begins, short of the end state.
-/// </summary>
-int ParticleTypeClass::Extra_State(void) const
-{
-	int const range = std::min(StartStateRange, EndStateAI - StartStateAI - 1);
-	return (range > 0 ? Scen->RandomNumber(0, range) : 0);
-}
-
-
-int ParticleTypeClass::Shown_Translucency(int state, int translucency) const
-{
-	if (EndTranslucencyState >= 0 && state >= EndTranslucencyState) {
-		return (std::max(translucency, EndTranslucency));
-	}
-	return (translucency);
-}
-
-
-/// <summary>
-/// Fetches the drawer for this particle's shape. Each palette is loaded once, when first drawn;
-/// a file that is missing leaves the animation palette in use.
-/// </summary>
-ConvertClass & ParticleTypeClass::Drawer(void) const
-{
-#ifdef _CustomPal
-	if (PaletteName[0] == '\0') {
-		return (*AnimDrawer);
-	}
-
-	static std::map<std::string, std::unique_ptr<ConvertClass>> drawers;
-	auto found = drawers.find(PaletteName);
-	if (found == drawers.end()) {
-		std::unique_ptr<ConvertClass> drawer;
-		PaletteClass palette;
-		AssetRef<PaletteClass> const source(PaletteName);
-		if (source.Copy_To(palette)) {
-			// Palette files hold six bit color.
-			for (int index = 0; index < PaletteClass::COLOR_COUNT; index++) {
-				palette[index] = RGBClass((unsigned char)(palette[index].Get_Red() << 2), (unsigned char)(palette[index].Get_Green() << 2), (unsigned char)(palette[index].Get_Blue() << 2));
-			}
-			drawer = std::make_unique<ConvertClass>(palette, GamePalette, *VisibleSurface, NUM_INTENSITY_LEVELS);
-		} else {
-			DebugString("%s not found; [%s] uses the animation palette.\n", PaletteName, Name());
-		}
-		found = drawers.emplace(PaletteName, std::move(drawer)).first;
-	}
-	return (found->second != nullptr ? *found->second : *AnimDrawer);
-#else
-	return (*AnimDrawer);
-#endif;
-}
 
 /// <summary>
 /// Fetches the particle type of the specified name, creating it if necessary.
@@ -492,3 +505,89 @@ ObjectClass * ParticleTypeClass::Create_One_Of(HouseClass *) const
 {
 	return(NULL);
 }
+
+
+int ParticleTypeClass::Extra_Lifetime(void) const
+{
+	return(LifetimeRange > 0 ? Scen->RandomNumber(0, LifetimeRange) : 0);
+}
+
+
+float ParticleTypeClass::Extra_Speed(void) const
+{
+	return(VelocityRange > 0 ? (float)Random_Double(0.0, VelocityRange) : 0.0f);
+}
+
+
+/// <summary>
+/// How many states past StartStateAI a new particle begins, short of the end state.
+/// </summary>
+int ParticleTypeClass::Extra_State(void) const
+{
+	int const range = std::min(StartStateRange, EndStateAI - StartStateAI - 1);
+	return(range > 0 ? Scen->RandomNumber(0, range) : 0);
+}
+
+
+int ParticleTypeClass::Shown_Translucency(int state, int translucency) const
+{
+	if (EndTranslucencyState >= 0 && state >= EndTranslucencyState) {
+		return(std::max(translucency, EndTranslucency));
+	}
+	return(translucency);
+}
+
+
+/// <summary>
+/// Fetches the drawer for this particle's shape. Each palette is loaded once, when first drawn;
+/// a file that is missing leaves the animation palette in use.
+/// </summary>
+ConvertClass & ParticleTypeClass::Drawer(void) const
+{
+
+	if (PaletteName[0] == '\0') {
+		return(*AnimDrawer);
+	}
+
+	if (!FetchedDrawer) {
+		PaletteClass palette_data;
+		Load_Art_Palette(PaletteName, palette_data);
+		FetchedDrawer = Drawer_Cache().Acquire(palette_data, GamePalette, *VisibleSurface, NUM_INTENSITY_LEVELS);
+	}else {
+		DebugString("%s not found; [%s] uses the animation palette.\n", PaletteName, Name());
+		return(*AnimDrawer);
+	}
+
+	return (*FetchedDrawer);
+	
+}
+
+
+Coord ParticleTypeClass::Flutter_Offset(void) const
+{
+	int x = 0;
+	int y = 0;
+	if (Flutter > 0) {
+		x = Scen->RandomNumber(-Flutter, Flutter);
+		y = Scen->RandomNumber(-Flutter, Flutter);
+	}
+	return(Coord(x, y, RiseSpeed));
+}
+
+
+/// <summary>
+/// Turns a falling velocity around, if this type has a bounce left and fell fast enough that the
+/// bounce would show.
+/// </summary>
+bool ParticleTypeClass::Try_Bounce(int & bounces, float & x, float & y, float & z) const
+{
+	if (bounces >= BounceCount || z >= 0 || -z * BounceDamping <= Rule->Gravity * 2) {
+		return(false);
+	}
+	bounces++;
+	x *= BounceDamping;
+	y *= BounceDamping;
+	z *= -BounceDamping;
+	return(true);
+}
+

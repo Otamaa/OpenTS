@@ -588,6 +588,10 @@ void AircraftClass::AI(void)
 		return;
 	}
 
+	if (Class->TrailParticleSystem[0] != '\0' && ::Frame % Class->TrailParticleInterval == 0 && Get_Height_AGL() > 0) {
+		ParticleSystemClass::Emit_Trail(Class->TrailParticleSystem, PositionCoord);
+	}
+
 	if (!Map.In_Local_Radar(PositionCell) && Should_Delete_Off_Map()) {
 		Delete_Me();
 		return;

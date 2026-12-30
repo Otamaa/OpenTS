@@ -182,6 +182,24 @@ class ParticleSystemTypeClass : public ObjectTypeClass
 		// Draws the particles without making objects of them. Only for harmless effects.
 		bool IsVisualOnly;
 
+		// Particles within VortexRadius leptons of the system are pulled in and swirled.
+		int VortexRadius;
+		int VortexPull;
+		int VortexSwirl;
+
+		// Lines drawn with the particles: none, a jagged arc from the system to each particle,
+		// or a ribbon joining each particle to the next.
+		enum LineModeType {LINE_NONE, LINE_ARC, LINE_RIBBON};
+		LineModeType LineMode;
+		RGBClass LineColor;
+		int LineSegments;
+		int LineJitter;
+		int LineCount;
+
+		// New smoke and sparks appear anywhere within EmitRadius, EmitHeight leptons up.
+		int EmitRadius;
+		int EmitHeight;
+
 		// Frames a railgun's laser lasts.
 		int LaserDuration;
 

@@ -470,18 +470,13 @@ void LevitateLocomotionClass::Accelerate(double & angle)
 
 	ParticleSystemClass *psys = new ParticleSystemClass(ParticleSystemTypes[ParticleSystemTypeClass::From_Name("GasPuffSys")], LinkedTo->PositionCoord);
 	ParticleClass *part = psys->Spawn_Held_Particle(LinkedTo->PositionCoord, LinkedTo->PositionCoord);
-	part->GasDrift.Z = -12;
-	part->GasDrift.X = (int)(cosine * -16.0);
-	part->GasDrift.Y = (int)(sine * 16.0);
-
 	// A VisualOnly system makes no particle object.
 	Coord const drift((int)(cosine * -16.0), (int)(sine * 16.0), -12);
 	if (part != NULL) {
 		part->GasDrift = drift;
 	} else {
-		psys->Set_Newest_Drift(drift);	
+		psys->Set_Newest_Drift(drift);
 	}
-
 	MoveRate = GlobalControls.Drag;
 	State = STATE_ACCELERATING;
 }

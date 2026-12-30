@@ -51,6 +51,7 @@
 #include "unittype.h"
 #include "weapon.h"
 #include "zbuffer.h"
+#include "drawercache.h"
 
 #include <algorithm>
 #include <cmath>
@@ -265,9 +266,9 @@ struct DropshipScreen
 	static inline ShapeSet * NoCameoShape = nullptr;
 	static inline std::unique_ptr<BSurface> Background;
 	static inline std::unordered_map<ShapeSet const *, std::unique_ptr<BSurface>> CameoSurfaces;
-	static inline std::unique_ptr<ConvertClass> DropDrawer;
-	static inline std::unique_ptr<ConvertClass> DropAlphaDrawer;
-	static inline std::unique_ptr<ConvertClass> CameoAlphaDrawer;
+	static inline ConvertClass* DropDrawer;
+	static inline ConvertClass* DropAlphaDrawer;
+	static inline ConvertClass* CameoAlphaDrawer;
 	static inline std::vector<std::unique_ptr<ShapeButtonClass>> Buttons;
 
 	// State
@@ -332,6 +333,7 @@ struct DropshipScreen
 		Animate_Pilot();
 		Update_Hover();
 	}
+	
 
 	//------------------------------------------------------------------------
 	// Lifetime
@@ -403,11 +405,13 @@ struct DropshipScreen
 			return(palette);
 		};
 
-		PaletteClass dropship = palette_of("DROPSHIP.PAL");
+		PaletteClass palette_data;
+		Load_Art_Palette("DROPSHIP.PAL", palette_data);
 		PaletteClass cameo = palette_of("CAMEO.PAL");
-		DropDrawer = std::make_unique<ConvertClass>(dropship, GamePalette, *VisibleSurface, 63, false);
-		DropAlphaDrawer = std::make_unique<ConvertClass>(dropship, GamePalette, *VisibleSurface, 1, false);
-		CameoAlphaDrawer = std::make_unique<ConvertClass>(cameo, GamePalette, *VisibleSurface, 1, false);
+		DropDrawer = Drawer_Cache().Acquire(palette_data, GamePalette, *VisibleSurface, 63);
+		DropAlphaDrawer = Drawer_Cache().Acquire(palette_data, GamePalette, *VisibleSurface);
+		Load_Art_Palette("CAMEO.PAL", palette_data);
+		CameoAlphaDrawer = Drawer_Cache().Acquire(palette_data, GamePalette, *VisibleSurface);
 	}
 
 	static void Reset_State(void)
@@ -452,13 +456,14 @@ struct DropshipScreen
 		Fades.clear();
 		CameoSurfaces.clear();
 		Background.reset();
-		DropDrawer.reset();
-		DropAlphaDrawer.reset();
-		CameoAlphaDrawer.reset();
 		Candidates.clear();
 		Selections.clear();
 		Files.clear();
-
+		
+		Drawer_Cache().Release(DropDrawer);
+		Drawer_Cache().Release(DropAlphaDrawer);
+		Drawer_Cache().Release(CameoAlphaDrawer);
+	
 		if (!BuffersReplaced) {
 			return;
 		}
@@ -595,8 +600,8 @@ struct DropshipScreen
 			add(i, Cameo_At(i), at.X, at.Y, true, CameoDrawer);
 		}
 
-		add(UP, (ShapeSet *)MFCD::Retrieve("DROPUP.SHP"), Left + 527, Top + 229, false, DropDrawer.get());
-		add(DOWN, (ShapeSet *)MFCD::Retrieve("DROPDOWN.SHP"), Left + 557, Top + 229, false, DropDrawer.get());
+		add(UP, (ShapeSet *)MFCD::Retrieve("DROPUP.SHP"), Left + 527, Top + 229, false, DropDrawer);
+		add(DOWN, (ShapeSet *)MFCD::Retrieve("DROPDOWN.SHP"), Left + 557, Top + 229, false, DropDrawer);
 		Buttons[UP]->IsSticky = true;
 		Buttons[DOWN]->IsSticky = true;
 
@@ -958,7 +963,7 @@ struct DropshipScreen
 		if (type != HoverType || InfoDirty) {
 			HoverType = type;
 			InfoDirty = false;
-			Draw_Unit_Info(Background.get(), DropDrawer.get(), type, allowed);
+			Draw_Unit_Info(Background.get(), DropDrawer, type, allowed);
 			Redraw = true;
 		}
 

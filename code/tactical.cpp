@@ -40,6 +40,7 @@
 #include "builtype.h"
 #include "cell.h"
 #include "convert.h"
+#include "drawercache.h"
 #include "coord.h"
 #include "data.h"
 #include "detmath.h"
@@ -1761,15 +1762,8 @@ void Tactical::Draw_Placement_Ghost(Cell const & anchor, bool valid)
 		auto const [entry, added] = palette_drawers.try_emplace(type->PlacementPalette, nullptr);
 		if (added) {
 			PaletteClass palette;
-			AssetRef<PaletteClass> const source(entry->first.c_str());
-			if (source.Copy_To(palette)) {
-				// The file holds six bits to a color.
-				for (int index = 0; index < PaletteClass::COLOR_COUNT; index++) {
-					palette[index] = RGBClass((unsigned char)(palette[index].Get_Red() << 2),
-							(unsigned char)(palette[index].Get_Green() << 2),
-							(unsigned char)(palette[index].Get_Blue() << 2));
-				}
-				entry->second = new ConvertClass(palette, GamePalette, *VisibleSurface, NUM_INTENSITY_LEVELS);
+			if (Load_Art_Palette(entry->first.c_str(), palette)) {
+				entry->second = Drawer_Cache().Acquire(palette, GamePalette, *VisibleSurface, NUM_INTENSITY_LEVELS);
 			} else {
 				DebugString("PlacementPalette %s not found.\n", entry->first.c_str());
 			}

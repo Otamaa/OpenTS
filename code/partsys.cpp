@@ -9,6 +9,11 @@
 
 #include "always.h"
 
+#include "smudtype.h"
+
+#include <algorithm>
+#include <cmath>
+
 #include "partsys.h"
 
 #include "_map.h"
@@ -39,7 +44,7 @@
 extern short SineTable[];
 
 
-	/// <summary>
+/// <summary>
 /// Creates a particle system of the specified type.
 /// This routine adds the new system to the global particle system list and places
 /// it on the map. The system aims its particles at the target object, or at the
@@ -64,7 +69,11 @@ ParticleSystemClass::ParticleSystemClass(ParticleSystemTypeClass const * type, C
 	IsMarkedForDeletion(false),
 	IsRandomSparkDirection(false),
 	IsVisual(false),
-	HasFlashed(false)
+	HasFlashed(false),
+	IsChild(false),
+	ChildrenThisFrame(0),
+	FlockCenter(0, 0, 0),
+	FlockFrame(-1)
 {
 	Create_ID();
 	ParticleSystems.Add(this);
@@ -126,7 +135,11 @@ ParticleSystemClass::ParticleSystemClass(void) :
 	IsMarkedForDeletion(false),
 	IsRandomSparkDirection(false),
 	IsVisual(false),
-	HasFlashed(false)
+	HasFlashed(false),
+	IsChild(false),
+	ChildrenThisFrame(0),
+	FlockCenter(0, 0, 0),
+	FlockFrame(-1)
 {
 	SystemParticles.clear();
 	ParticleSystems.Add(this);
@@ -189,8 +202,7 @@ void ParticleSystemClass::Draw_It(Point2D const & point, Rect const & cliprect) 
 /// <returns>Returns with a pointer to the particle created. Otherwise, NULL is returned.</returns>
 ParticleClass * ParticleSystemClass::Spawn_Held_Particle(Coord const & coord1, Coord const & coord2)
 {
-	// A VisualOnly system makes its own particles and takes no others.
-	if (IsVisual || Class->HoldsWhat == PARTICLE_NONE) {
+	if (Class->HoldsWhat == PARTICLE_NONE) {
 		return(NULL);
 	}
 
@@ -250,8 +262,7 @@ ParticleClass * ParticleSystemClass::Spawn_Particle(ParticleTypeClass * type, Co
 /// <returns>Returns with a pointer to the particle created. Otherwise, NULL is returned.</returns>
 ParticleClass * ParticleSystemClass::Spawn_Held_Particle_Random(Coord const & coord1, Coord const & coord2, int v)
 {
-	// A VisualOnly system makes its own particles and takes no others.
-	if (IsVisual || Class->HoldsWhat == PARTICLE_NONE) {
+	if (Class->HoldsWhat == PARTICLE_NONE) {
 		return(NULL);
 	}
 
@@ -349,6 +360,7 @@ void ParticleSystemClass::Gas_AI(void)
 					npart->GasDrift = spart->GasDrift;
 				}
 			}
+			Particle_Expired(*spart);
 			spart->Delete_Me();
 		} else {
 			spart->Motion_AI();
@@ -385,7 +397,8 @@ void ParticleSystemClass::Spark_AI(void)
 			spark.Y = (float)(rand_a % held->YVelocity);
 
 			while (count > 0) {
-				ParticleClass * particle = Spawn_Held_Particle(PositionCoord, PositionCoord);
+				Coord const at = PositionCoord + Emit_Offset();
+				ParticleClass * particle = Spawn_Held_Particle(at, at);
 
 				ParticleTypeClass const * ptype = particle->Class;
 				Vector3 & dir = particle->MovementDirection;
@@ -442,6 +455,7 @@ void ParticleSystemClass::Spark_AI(void)
 	for (int j = (int)SystemParticles.size() - 1; j >= 0; j--) {
 		ParticleClass * particle = SystemParticles[j];
 		if (particle->IsToDie) {
+			Particle_Expired(*particle);
 			particle->Delete_Me();
 		}
 	}
@@ -519,6 +533,7 @@ void ParticleSystemClass::Smoke_AI(void)
 					ppart->Translucency = spart->Translucency + (Scen->RandomNumber() % 6 != 0 ? 25 : 0);
 				}
 			}
+			Particle_Expired(*spart);
 			spart->Delete_Me();
 		} else {
 			SystemParticles[i]->Motion_AI();
@@ -531,7 +546,7 @@ void ParticleSystemClass::Smoke_AI(void)
 			int xrand = Scen->RandomNumber();
 			int yrand = Scen->RandomNumber();
 			int range = Class->SpawnRadius + 1;
-			Coord scoord = Get_Coord() + Coord(xrand % range, yrand % range, 10);
+			Coord scoord = Get_Coord() + Coord(xrand % range, yrand % range, 10) + Emit_Offset();
 
 			if (Class->HoldsWhat != PARTICLE_NONE) {
 				ParticleClass *npart = new ParticleClass(ParticleTypes[Class->HoldsWhat], scoord, SpawnCoord, this);
@@ -650,6 +665,7 @@ void ParticleSystemClass::Railgun_AI(void)
 	for (int j = (int)SystemParticles.size() - 1; j >= 0; j--) {
 		ParticleClass * particle = SystemParticles[j];
 		if (particle->IsToDie) {
+			Particle_Expired(*particle);
 			particle->Delete_Me();
 		}
 	}
@@ -683,6 +699,7 @@ void ParticleSystemClass::Fire_AI(void)
 	for (i = (int)SystemParticles.size() - 1; i >= 0; i--) {
 		ParticleClass *spart = SystemParticles[i];
 		if (spart->IsToDie) {
+			Particle_Expired(*spart);
 			spart->Delete_Me();
 		}
 	}
@@ -761,6 +778,7 @@ void ParticleSystemClass::Web_AI(void)
 					npart->GasDrift = spart->GasDrift;
 				}
 			}
+			Particle_Expired(*spart);
 			spart->Delete_Me();
 		} else {
 			spart->Motion_AI();
@@ -777,6 +795,8 @@ void ParticleSystemClass::Web_AI(void)
 /// </summary>
 void ParticleSystemClass::AI(void)
 {
+	ChildrenThisFrame = 0;
+
 	if (IsVisual) {
 		Visual_AI();
 	} else switch (Class->BehavesLike) {
@@ -803,7 +823,7 @@ void ParticleSystemClass::AI(void)
 			break;
 	}
 
-		// A single flash as the system first gives off particles. Sparks light their own.
+	// A single flash as the system first gives off particles. Sparks light their own.
 	if (Class->IsLightFlash && !HasFlashed && Class->BehavesLike != PSYS_BEHAVIOR_SPARK && Particle_Count() > 0) {
 		HasFlashed = true;
 		if (Options.DetailLevel == 2 && Class->LightSize > 0 && !Class->OneFrameLight) {
@@ -813,16 +833,13 @@ void ParticleSystemClass::AI(void)
 
 	Lifetime--;
 	if (Lifetime == 0) {
-		Delete_Me();
-
-			// A VisualOnly spark, railgun or smoke system lets its particles finish, as in Ares.
+		// A VisualOnly spark, railgun or smoke system lets its particles finish, as in Ares.
 		if (IsVisual && !Takes_Visual_Particles()) {
 			IsMarkedForDeletion = true;
 		} else {
 			Delete_Me();
 		}
 	}
-
 	if (IsActive && (IsMarkedForDeletion && Particle_Count() == 0)) {
 		Limbo();
 		IsActive = false;
@@ -864,9 +881,7 @@ LayerType ParticleSystemClass::In_Which_Layer(void) const
 void ParticleSystemClass::Detach(AbstractClass const * target, bool all)
 {
 	BASECLASS::Detach(target, all);
-
 	std::erase(SystemParticles, (ParticleClass *)target);
-
 	if (target == Class) {
 		Class = NULL;
 	}
@@ -902,6 +917,7 @@ void ParticleSystemClass::Serialize(SaveStreamClass & stream)
 	stream.Serialize(IsRandomSparkDirection);
 	stream.Serialize(IsVisual);
 	stream.Serialize(HasFlashed);
+	stream.Serialize(IsChild);
 	stream.Serialize(MotionParticles);
 	stream.Serialize(ShapeParticles);
 }
@@ -968,3 +984,210 @@ ObjectTypeClass const * ParticleSystemClass::Class_Of(void) const
 {
 	return(Class);
 }
+
+
+static ParticleSystemTypeClass const * Child_Type(char const * name)
+{
+	// ParticleSystemTypeClass::From_Name would create a missing type, so this only looks.
+	for (int index = 0; name[0] != '\0' && index < ParticleSystemTypes.Count(); index++) {
+		if (stricmp(name, ParticleSystemTypes[index]->Name()) == 0) {
+			return(ParticleSystemTypes[index]);
+		}
+	}
+	return(NULL);
+}
+
+
+/// <summary>
+/// Starts a particle system on behalf of one of this system's particles. A system started this
+/// way starts none of its own, and each parent starts only a few per frame.
+/// </summary>
+void ParticleSystemClass::Spawn_Child(ParticleTypeClass const & type, char const * name, Coord const & coord)
+{
+	int const limit = 8;
+
+	if (IsChild || ChildrenThisFrame >= limit) {
+		return;
+	}
+
+	ParticleSystemTypeClass const * child_type = Child_Type(name);
+	if (child_type == NULL || (type.SpawnChance < 1 && Random_Double(0.0, 1.0) > type.SpawnChance)) {
+		return;
+	}
+
+	ChildrenThisFrame++;
+	Start_System(child_type, coord);
+}
+
+
+ParticleSystemClass * ParticleSystemClass::Start_System(ParticleSystemTypeClass const * type, Coord const & coord)
+{
+	ParticleSystemClass * system = new ParticleSystemClass(type, coord, NULL, NULL);
+	system->IsChild = true;
+
+	// A gas system makes no particles of its own.
+	if (type->BehavesLike == PSYS_BEHAVIOR_GAS || type->BehavesLike == PSYS_BEHAVIOR_WEAKGAS) {
+		system->Spawn_Held_Particle(coord, coord);
+	}
+	return(system);
+}
+
+
+void ParticleSystemClass::Emit_Trail(char const * name, Coord const & coord)
+{
+	ParticleSystemTypeClass const * type = Child_Type(name);
+	if (type != NULL) {
+		Start_System(type, coord);
+	}
+}
+
+
+Coord ParticleSystemClass::Flock_Center(void)
+{
+	if (FlockFrame != ::Frame) {
+		FlockFrame = ::Frame;
+
+		double x = 0;
+		double y = 0;
+		double z = 0;
+		for (int index = 0; index < (int)SystemParticles.size(); index++) {
+			Coord const spot = SystemParticles[index]->PositionCoord;
+			x += spot.X;
+			y += spot.Y;
+			z += spot.Z;
+		}
+		for (MotionParticle const & item : MotionParticles) {
+			x += (int)item.Position.X;
+			y += (int)item.Position.Y;
+			z += (int)item.Position.Z;
+		}
+		for (ShapeParticle const & item : ShapeParticles) {
+			x += item.Position.X;
+			y += item.Position.Y;
+			z += item.Position.Z;
+		}
+
+		int const count = Particle_Count();
+		FlockCenter = count > 0 ? Coord((int)(x / count), (int)(y / count), (int)(z / count)) : PositionCoord;
+	}
+	return(FlockCenter);
+}
+
+
+void ParticleSystemClass::Spawn_Impact(ParticleTypeClass const & type, Coord const & coord)
+{
+	CellClass const & cell = Map[coord];
+	bool const water = cell.Land_Type() == LAND_WATER && !cell.IsUnderBridge;
+	Spawn_Child(type, water && type.WaterImpactSystem[0] != '\0' ? type.WaterImpactSystem : type.ImpactSystem, coord);
+
+	if (type.ImpactMark != ParticleTypeClass::MARK_NOTHING && !water && !cell.IsUnderBridge
+			&& (type.SpawnChance >= 1 || Random_Double(0.0, 1.0) <= type.SpawnChance)) {
+		if (type.ImpactMark == ParticleTypeClass::MARK_SCORCH) {
+			SmudgeTypeClass::Scorch_The_Ground(coord);
+		} else {
+			SmudgeTypeClass::Crater_The_Ground(coord);
+		}
+	}
+}
+
+
+void ParticleSystemClass::Particle_Expired(ParticleClass const & particle)
+{
+	if (!particle.HasImpacted) {
+		Spawn_Child(*particle.Class, particle.Class->DeathSystem, particle.PositionCoord);
+	}
+}
+
+
+bool ParticleSystemClass::Has_Harmless_Children(ParticleTypeClass const & type)
+{
+	// A crater changes the map's ground, which a VisualOnly effect may not.
+	if (type.ImpactMark == ParticleTypeClass::MARK_CRATER) {
+		return(false);
+	}
+
+	for (char const * name : {type.ImpactSystem, type.WaterImpactSystem, type.DeathSystem, type.TrailSystem}) {
+		ParticleSystemTypeClass const * child = Child_Type(name);
+		if (child == NULL || child->HoldsWhat == PARTICLE_NONE) {
+			continue;
+		}
+
+		ParticleTypeClass const & held = *ParticleTypes[child->HoldsWhat];
+		if (held.Damage != 0 && held.BehavesLike != BEHAVIOR_WEAKGAS) {
+			return(false);
+		}
+	}
+	return(true);
+}
+
+
+Coord ParticleSystemClass::Particle_Offset(ParticleTypeClass const & type, Coord const & position)
+{
+	if (type.TrailSystem[0] != '\0' && ::Frame % type.TrailInterval == 0) {
+		Spawn_Child(type, type.TrailSystem, position);
+	}
+
+	Coord offset = type.Is_Fluttering() ? type.Flutter_Offset() : Coord(0, 0, 0);
+
+	// Homing particles make for the system's target, or for its firer if it has none.
+	if (type.HomingSpeed > 0) {
+		Coord target = SpawnCoord;
+		if (target == COORD_NONE && Source != NULL) {
+			target = Source->Center_Coord();
+		}
+		if (target != COORD_NONE) {
+			double const x = target.X - position.X;
+			double const y = target.Y - position.Y;
+			double const z = target.Z - position.Z;
+			double const distance = std::sqrt(x * x + y * y + z * z);
+			if (distance > 0) {
+				double const scale = std::min((double)type.HomingSpeed, distance) / distance;
+				offset = offset + Coord((int)(x * scale), (int)(y * scale), (int)(z * scale));
+			}
+		}
+	}
+
+	if (type.FlockSpeed > 0) {
+		Coord const center = Flock_Center();
+		double const x = center.X - position.X;
+		double const y = center.Y - position.Y;
+		double const z = center.Z - position.Z;
+		double const distance = std::sqrt(x * x + y * y + z * z);
+		if (distance > 0) {
+			// Toward the middle from outside the spacing, and away from it from inside.
+			double const step = std::clamp(distance - type.FlockSpacing, (double)-type.FlockSpeed, (double)type.FlockSpeed) / distance;
+			offset = offset + Coord((int)(x * step), (int)(y * step), (int)(z * step));
+		}
+	}
+
+	if (Class->VortexRadius > 0) {
+		double const x = PositionCoord.X - position.X;
+		double const y = PositionCoord.Y - position.Y;
+		double const distance = std::sqrt(x * x + y * y);
+		if (distance > 0 && distance <= Class->VortexRadius) {
+			double const pull = std::min((double)Class->VortexPull, distance);
+			double const swirl = Class->VortexSwirl;
+			offset = offset + Coord((int)((x * pull - y * swirl) / distance), (int)((y * pull + x * swirl) / distance), 0);
+		}
+	}
+
+	// Falling particles come to rest on the ground.
+	if (offset.Z < 0) {
+		int const clearance = position.Z - Map.Get_Height_GL(position);
+		offset.Z = std::max(offset.Z, -std::max(clearance, 0));
+	}
+	return(offset);
+}
+
+
+Coord ParticleSystemClass::Emit_Offset(void) const
+{
+	int x = 0;
+	int y = 0;
+	if (Class->EmitRadius > 0) {
+		x = Scen->RandomNumber(-Class->EmitRadius, Class->EmitRadius);
+		y = Scen->RandomNumber(-Class->EmitRadius, Class->EmitRadius);
+	}
+	return(Coord(x, y, Class->EmitHeight));
+}
+

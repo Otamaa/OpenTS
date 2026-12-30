@@ -18,6 +18,8 @@
 
 class WarheadTypeClass;
 class ParticleTypeClass;
+
+
 class ConvertClass;
 
 class ParticleTypeClass : public ObjectTypeClass
@@ -48,6 +50,8 @@ class ParticleTypeClass : public ObjectTypeClass
 		static ParticleTypeClass * Find_Or_Make(char const * name);
 
 	public:
+		mutable ConvertClass * FetchedDrawer;
+
 		/*
 		 * This is the offset from the dying particle's position at which its NextParticle
 		 * successor is created, so the follow-on can be nudged clear of the original.
@@ -198,6 +202,39 @@ class ParticleTypeClass : public ObjectTypeClass
 		// From this state on, the shape is at least this translucent. -1 turns it off.
 		int EndTranslucencyState;
 		int EndTranslucency;
+
+		// How often a spark bounces off the ground, and how much speed it keeps each time.
+		int BounceCount;
+		float BounceDamping;
+
+		// Leptons of random sideways movement, and of extra rise, each frame.
+		int Flutter;
+		int RiseSpeed;
+
+		// Particle systems started where a particle strikes ground, strikes water or expires.
+		char ImpactSystem[24];
+		char WaterImpactSystem[24];
+		char DeathSystem[24];
+		float SpawnChance;
+
+		// Leptons a frame each particle moves toward its system's target.
+		int HomingSpeed;
+
+		// A particle system left behind every TrailInterval frames.
+		char TrailSystem[24];
+		int TrailInterval;
+
+		// Flocking particles head for their system's middle and hold FlockSpacing leptons off it.
+		int FlockSpeed;
+		int FlockSpacing;
+
+		// The mark left where a particle strikes dry ground.
+		enum ImpactMarkType {MARK_NOTHING, MARK_SCORCH, MARK_CRATER};
+		ImpactMarkType ImpactMark;
+
+		bool Is_Fluttering(void) const {return(Flutter != 0 || RiseSpeed != 0);}
+		Coord Flutter_Offset(void) const;
+		bool Try_Bounce(int & bounces, float & x, float & y, float & z) const;
 
 		// The rules both kinds of particle share.
 		int Extra_Lifetime(void) const;

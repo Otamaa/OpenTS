@@ -69,8 +69,21 @@ class ParticleSystemClass : public ObjectClass
 		// Gives the last record added to a VisualOnly gas system a starting drift.
 		void Set_Newest_Drift(Coord const & drift);
 
- 		// Draws the particles of every VisualOnly system.
- 		static void Draw_All_Visual(Rect const & cliprect);
+		// Extra movement for a particle this frame, from flutter, rise, homing and vortex. It
+		// also leaves the particle's trail, so call it once per particle per frame.
+		Coord Particle_Offset(ParticleTypeClass const & type, Coord const & position);
+
+		// How far from its usual spot a new smoke or spark particle appears.
+		Coord Emit_Offset(void) const;
+
+		// Starts the named system at a spot, for a projectile's or aircraft's trail.
+		static void Emit_Trail(char const * name, Coord const & coord);
+
+		// Starts the system a particle type names for striking something.
+		void Spawn_Impact(ParticleTypeClass const & type, Coord const & coord);
+
+		// Draws the particles of every VisualOnly system.
+		static void Draw_All_Visual(Rect const & cliprect);
 
 	private:
 		void Gas_AI(void);
@@ -82,23 +95,27 @@ class ParticleSystemClass : public ObjectClass
 
 		bool Can_Be_Visual(void) const;
 		bool Takes_Visual_Particles(void) const;
+		static ParticleSystemClass * Start_System(ParticleSystemTypeClass const * type, Coord const & coord);
+		Coord Flock_Center(void);
+		void Spawn_Child(ParticleTypeClass const & type, char const * name, Coord const & coord);
+		void Particle_Expired(ParticleClass const & particle);
+		static bool Has_Harmless_Children(ParticleTypeClass const & type);
+		static bool Chain_Has_Harmless_Children(ParticleTypeClass const * type);
 		ShapeParticle Make_Visual_Particle(ParticleTypeClass * type, Coord const & origin, Coord const & target) const;
 		void Add_Visual_Particle(Coord const & origin, Coord const & target, int shuffle);
-
+		void Visual_Gas_AI(void);
+		void Visual_Fire_AI(void);
 		int Particle_Count(void) const;
-
 		void Visual_AI(void);
 		void Visual_Spark_AI(void);
 		void Visual_Railgun_AI(void);
 		void Visual_Smoke_AI(void);
-		void Visual_Gas_AI(void);
-		void Visual_Fire_AI(void);
-
 		void Move_Sparks(void);
 		void Move_Smoke(void);
 		void Age_Particle_Colors(void);
 		void Remove_Expired_Particles(void);
 		void Draw_Visual_Particles(Rect const & cliprect) const;
+		void Draw_Lines(Rect const & cliprect) const;
 
 	public:
 		/*
@@ -186,6 +203,15 @@ class ParticleSystemClass : public ObjectClass
 		// Set once a LightFlash system has flashed.
 		bool HasFlashed;
 
+		// Set for a system a particle started.
+		bool IsChild;
+
+		// Child systems started during the current frame.
+		int ChildrenThisFrame;
+
+		// The middle of a flock, worked out once each frame it is asked for.
+		Coord FlockCenter;
+		int FlockFrame;
 		std::vector<MotionParticle> MotionParticles;
 		std::vector<ShapeParticle> ShapeParticles;
 

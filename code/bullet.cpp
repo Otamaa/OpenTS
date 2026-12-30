@@ -337,6 +337,10 @@ void BulletClass::AI(void)
 
 	if (!IsActive) return;
 
+	if (Class->TrailParticleSystem[0] != '\0' && Frame % Class->TrailParticleInterval == 0) {
+		ParticleSystemClass::Emit_Trail(Class->TrailParticleSystem, PositionCoord);
+	}
+
 	/*
 	**	Ballistic objects are handled here.
 	*/

@@ -14,6 +14,7 @@
 #include "_surface.h"
 #include "ccfile.h"
 #include "convert.h"
+#include "drawercache.h"
 #include "data.h"
 #include "gametext.h"
 #include "globals.h"
@@ -125,10 +126,10 @@ Selection::~Selection(void)
 		delete entry;
 	}
 
-	delete TerritoryDrawer;
-	delete LogoDrawer;
+	Drawer_Cache().Release(TerritoryDrawer);
+	Drawer_Cache().Release(LogoDrawer);
 	delete ClickMapImage;
-	delete TargetDrawer;
+	Drawer_Cache().Release(TargetDrawer);
 	delete ZoomingTarget;
 	delete ThrobbingTarget;
 	delete Font;

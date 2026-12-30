@@ -26,6 +26,8 @@ struct TerrainQuadType
 	int LightRow;
 	std::uint16_t BaseDepth;
 	bool DepthTest;		// Test and write depth, or draw over whatever is there.
+	bool StrictDepth;	// Draw only where nearer, not where equal.
+	bool Darken;		// Halve the color underneath. Only valid where quads do not overlap.
 };
 
 
@@ -46,6 +48,7 @@ struct TerrainPassType
 	int LightRows;
 	TerrainQuadType const * Quads;		// In draw order.
 	std::size_t QuadCount;
+	std::uint16_t DarkenMask;			// Applied to the halved color.
 };
 
 

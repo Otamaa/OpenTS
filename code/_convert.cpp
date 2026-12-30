@@ -35,7 +35,8 @@
 
 #include "vector.h"
 
-DynamicVectorClass<LightConvertClass *> TileDrawers;
+// Never destroyed, so program exit does not destroy drawers in an arbitrary order.
+TileDrawerSetClass & TileDrawers = *new TileDrawerSetClass;
 
 ConvertClass * CameoDrawer = NULL;
 ConvertClass * VoxelDrawer = NULL;

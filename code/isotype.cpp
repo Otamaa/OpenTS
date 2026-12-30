@@ -18,6 +18,7 @@
 #include "isotype.h"
 
 #include "_alpha.h"
+#include "drawercache.h"
 #include "_convert.h"
 #include "_map.h"
 #include "_mixfile.h"
@@ -551,29 +552,21 @@ IsometricTileType IsometricTileTypeClass::Fixup_Tile_Type(IsometricTileType curr
 /// returned if there is no visible surface to build one for.</returns>
 LightConvertClass * IsometricTileTypeClass::Find_Or_Make_Drawer(int r, int g, int b)
 {
-	LightConvertClass * drawer;
+	return(TileDrawers.Find_Or_Make(r, g, b));
+}
 
-	if (VisibleSurface == NULL) {
-		return(NULL);
-	}
 
-	if (r == NORMAL_LIGHT && g == NORMAL_LIGHT && b == NORMAL_LIGHT && TileDrawers.Count() != 0) {
-		return(TileDrawers[0]);
-	}
-
-	Clamp_Tile_RGB(r,g,b);
-
-	for (int i = 1; i < TileDrawers.Count(); i++) {
-		drawer = TileDrawers[i];
-		if (drawer->NormalRedTint == r && drawer->NormalGreenTint == g && drawer->NormalBlueTint == b) {
-			return(drawer);
-		}
-	}
-
-	drawer = new LightConvertClass(IsoTilePalette, GamePalette, *VisibleSurface, r, g, b, TileDrawers.Count() != 0);
-	TileDrawers.Add(drawer);
-
-	return(drawer);
+/// <summary>
+/// Picks the converter this tile type's artwork is drawn with.
+/// A tile set may name its own palette in the theater INI. Its tiles then draw through that
+/// palette at the tint of the cell's converter. Everything else on the cell, such as overlays
+/// and smudges, keeps using the theater palette.
+/// </summary>
+/// <param name="lit">The cell's converter.</param>
+/// <returns>Returns with the converter to draw the tile with.</returns>
+LightConvertClass * IsometricTileTypeClass::Tile_Drawer(LightConvertClass * lit) const
+{
+	return(TileDrawers.With_Palette(lit, CustomPalette));
 }
 
 
@@ -604,14 +597,8 @@ bool IsometricTileTypeClass::Free_Unused_Drawers(int time_budget_ms, bool force)
 /// </summary>
 void IsometricTileTypeClass::Init_Drawers(void)
 {
-	for (int i = 0; i < TileDrawers.Count(); i++) {
-		LightConvertClass *drawer = TileDrawers[i];
-		delete drawer;
-		TileDrawers.Delete_Index(i);
-		i--;
-	}
-
-	TileDrawers.Add(new LightConvertClass(IsoTilePalette, GamePalette, *VisibleSurface));
+	TileDrawers.Clear();
+	TileDrawers.Default();
 
 	BlubCell.Drawer = NULL;
 	BlubCell.Init_Drawer();
@@ -951,6 +938,17 @@ void IsometricTileTypeClass::Read_Control_File(TheaterType theater, bool from_cc
 		IsometricTileType _ToSnowTheater = (IsometricTileType)ini.Get_Int(section, "ToSnowTheater", ISOTILE_INVALID);
 		IsometricTileType _ToTemperateTheater = (IsometricTileType)ini.Get_Int(section, "ToTemperateTheater", ISOTILE_INVALID);
 
+		PaletteID set_palette = PaletteID::NONE;
+		char palette_name[64];
+		if (ini.Get_String(section, "Palette", "", palette_name, sizeof(palette_name))) {
+			PaletteClass colors;
+			if (Load_Art_Palette(palette_name, colors)) {
+				set_palette = Drawer_Cache().Intern_Palette(colors);
+			} else {
+				DebugString("%s names palette %s, which was not found; using the theater palette.\n", section, palette_name);
+			}
+		}
+
 		bool is_shadow_caster = ini.Get_Bool(section, "ShadowCaster", false);
 		if (is_shadow_caster) {
 			ShadowCasterTiles[shadow_casters++] = (IsometricTileType)heapid;
@@ -1011,6 +1009,7 @@ void IsometricTileTypeClass::Read_Control_File(TheaterType theater, bool from_cc
 						tile->IsFileLoaded = true;
 					}
 					tile->TileSetBaseID = current_set_base_id;
+					tile->CustomPalette = set_palette;
 					tile->PreviewTiles.Clear();
 					if (has_section) {
 
@@ -1094,6 +1093,7 @@ void IsometricTileTypeClass::Read_Control_File(TheaterType theater, bool from_cc
 						tile->IsShadowCaster = is_shadow_caster;
 					}
 					tile->TileSetBaseID = current_set_base_id;
+					tile->CustomPalette = set_palette;
 					tail_tile->NextTileTypeInSet = tile;
 					tile->PreviewTiles.Clear();
 					tail_tile = tile;
@@ -1441,7 +1441,7 @@ void IsometricTileTypeClass::Draw_Shadow_Caster(int index, Surface * surf, Point
 		point = Point2D((TacticalRect.X + x + point.X) - cliprect.X, (TacticalRect.Y + y + point.Y) - cliprect.Y);
 		Draw_Shape(
 			*surf,
-			*TileDrawers[0],
+			*TileDrawers.Default(),
 			(const ShapeSet *)CellShadowShapes,
 			frame - 1,
 			point,
@@ -2736,17 +2736,12 @@ void IsometricTileTypeClass::Compute_CRC(CRCEngine & crc) const
 
 /// <summary>
 /// Rebuilds the presentation state this tile type carries.
-/// The lighting converters and the preview colors do not survive a save game, so they are
-/// discarded here and rebuilt from the artwork once the object has been read.
+/// The preview colors do not survive a save game, so they are rebuilt from the artwork once
+/// the object has been read.
 /// </summary>
 void IsometricTileTypeClass::Post_Load(void)
 {
 	BASECLASS::Post_Load();
-
-	for (int i = 0; i < TileDrawers.Count(); i++) {
-		delete TileDrawers[i];
-		TileDrawers[i] = NULL;
-	}
 
 	Build_Preview_Tiles();
 }

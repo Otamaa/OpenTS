@@ -4,7 +4,7 @@
 
 opents_add_test(ZBufRing
     NAME zbufring
-    SOURCES zbufringtest.cpp
+    SOURCES zbufringtest.cpp ../staticcomparestub.cpp
     ENGINE
         zbuffer.cpp
         abuffer.cpp

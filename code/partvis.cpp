@@ -47,6 +47,7 @@
 #include "surface.h"
 #include "tactical.h"
 #include "vector.h"
+#include "voxel.h"
 #include "wave.h"
 #include "zbuffer.h"
 
@@ -84,17 +85,6 @@ static bool Is_Harmless(ParticleTypeClass const & type, ParticleBehaviorType beh
 	return(type.BehavesLike == behavior && type.Damage == 0);
 }
 
-bool ParticleSystemClass::Takes_Visual_Particles(void) const
-{
-	return (Class->BehavesLike == PSYS_BEHAVIOR_FIRE || Class->BehavesLike == PSYS_BEHAVIOR_GAS || Class->BehavesLike == PSYS_BEHAVIOR_WEAKGAS);
-}
-
-void ParticleSystemClass::Set_Newest_Drift(Coord const & drift)
-{
-	if (!ShapeParticles.empty()) {
-		ShapeParticles.back().Drift = drift;
-	}
-}
 
 /// <summary>
 /// Can this system's particles be plain records? It must hold a harmless particle of its own
@@ -107,6 +97,10 @@ bool ParticleSystemClass::Can_Be_Visual(void) const
 	}
 
 	ParticleTypeClass const * held = ParticleTypes[Class->HoldsWhat];
+	if (!Chain_Has_Harmless_Children(held)) {
+		return(false);
+	}
+
 	switch (Class->BehavesLike) {
 		case PSYS_BEHAVIOR_SPARK:
 			return(Is_Harmless(*held, BEHAVIOR_SPARK));
@@ -126,27 +120,112 @@ bool ParticleSystemClass::Can_Be_Visual(void) const
 				held = ParticleTypes[held->NextParticle];
 			}
 			return(true);
+
 		case PSYS_BEHAVIOR_FIRE:
 			// Fire never turns into another particle.
-			return (Is_Harmless(*held, BEHAVIOR_FIRE));
+			return(Is_Harmless(*held, BEHAVIOR_FIRE));
 
 		case PSYS_BEHAVIOR_GAS:
 		case PSYS_BEHAVIOR_WEAKGAS:
 			for (int step = 0; step < ParticleTypes.Count(); step++) {
 				// Weak gas does no harm whatever its Damage says.
 				if (held->BehavesLike != BEHAVIOR_WEAKGAS && !Is_Harmless(*held, BEHAVIOR_GAS)) {
-					return (false);
+					return(false);
 				}
 				if (held->NextParticle == PARTICLE_NONE) {
 					break;
 				}
 				held = ParticleTypes[held->NextParticle];
 			}
-			return (true);
+			return(true);
+
 		default:
 			return(false);
 	}
 }
+
+
+bool ParticleSystemClass::Chain_Has_Harmless_Children(ParticleTypeClass const * type)
+{
+	// The count bounds a chain of particles that leads back to itself.
+	for (int step = 0; step < ParticleTypes.Count(); step++) {
+		if (!Has_Harmless_Children(*type)) {
+			return(false);
+		}
+		if (type->NextParticle == PARTICLE_NONE) {
+			break;
+		}
+		type = ParticleTypes[type->NextParticle];
+	}
+	return(true);
+}
+
+
+bool ParticleSystemClass::Takes_Visual_Particles(void) const
+{
+	return(Class->BehavesLike == PSYS_BEHAVIOR_FIRE || Class->BehavesLike == PSYS_BEHAVIOR_GAS || Class->BehavesLike == PSYS_BEHAVIOR_WEAKGAS);
+}
+
+
+/// <summary>
+/// Makes a gas or fire record as the ParticleClass constructor would make the object.
+/// </summary>
+ShapeParticle ParticleSystemClass::Make_Visual_Particle(ParticleTypeClass * type, Coord const & origin, Coord const & target) const
+{
+	ShapeParticle item;
+	item.Type = type;
+	item.Position = origin;
+	item.Position.Z = std::max(item.Position.Z, Map.Get_Height_GL(origin));
+	item.Origin = origin;
+	item.Target = target;
+	item.Speed = (float)type->Velocity + type->Extra_Speed();
+	item.Frame = type->StartStateAI + type->Extra_State();
+	item.Translucency = type->Translucency;
+	item.Advance = type->StateAIAdvance;
+	item.Duration = type->MaxEC + (type->MaxEC > 0 ? abs((int)Scen->RandomNumber) % type->MaxEC : 0) + type->Extra_Lifetime();
+	item.Order = Fetch_ID() + (int)ShapeParticles.size() + 1;
+
+	Vector3 direction((float)(target.X - origin.X), (float)(target.Y - origin.Y), (float)(target.Z - origin.Z));
+	if (direction.Length() != 0) {
+		direction = Normalize(direction);
+	}
+	item.Direction = direction;
+
+	// A normalized animation is paced to finish as the particle reaches its target.
+	if (type->IsNormalized) {
+		float const speed_x = std::fabs(direction.X * item.Speed);
+		float const speed_y = std::fabs(direction.Y * item.Speed);
+		float time = 9999.0f;
+		if (speed_x > 1e-6) {
+			time = abs(origin.X - target.X) / speed_x;
+		}
+		if (speed_y > 1e-6) {
+			time = std::min(time, abs(origin.Y - target.Y) / speed_y);
+		}
+		item.Advance = (int)(time / (type->FinalDamageState + 1) + 1.0);
+	}
+	return(item);
+}
+
+
+void ParticleSystemClass::Add_Visual_Particle(Coord const & origin, Coord const & target, int shuffle)
+{
+	ShapeParticle const item = Make_Visual_Particle(ParticleTypes[Class->HoldsWhat], origin, target);
+
+	// A shuffled particle goes somewhere among the newest, so the draw order of a stream varies.
+	int const range = std::min((int)ShapeParticles.size() + 1, shuffle);
+	int const back = range > 1 ? abs((int)Scen->RandomNumber) % range : 0;
+	ShapeParticles.insert(ShapeParticles.end() - back, item);
+}
+
+
+void ParticleSystemClass::Set_Newest_Drift(Coord const & drift)
+{
+	if (!ShapeParticles.empty()) {
+		ShapeParticles.back().Drift = drift;
+	}
+}
+
 
 static void Slide_On_Slope(ShapeParticle & item, Coord const & coord, float fall)
 {
@@ -256,6 +335,7 @@ void ParticleSystemClass::Visual_Gas_AI(void)
 			coord = coord + item.Drift;
 			coord.Z = std::max(coord.Z, Map.Get_Height_GL(coord) + 5);
 		}
+		coord = coord + Particle_Offset(type, coord);
 		item.Position = coord;
 	}
 
@@ -311,73 +391,22 @@ void ParticleSystemClass::Visual_Fire_AI(void)
 			Coord const moved = item.Position + delta;
 			if (Map.Get_Height_GL(moved) > Map.Get_Height_GL(item.Position)) {
 				item.IsExpired = true;
+				item.HasImpacted = true;
+				Spawn_Impact(type, moved);
 			}
-			item.Position = moved;
+			item.Position = moved + Particle_Offset(type, moved);
 		}
 	}
 
 	Remove_Expired_Particles();
 }
 
+
 int ParticleSystemClass::Particle_Count(void) const
 {
 	return(SystemParticles.size() + (int)(MotionParticles.size() + ShapeParticles.size()));
 }
 
-/// <summary>
-/// Makes a gas or fire record as the ParticleClass constructor would make the object.
-/// </summary>
-ShapeParticle ParticleSystemClass::Make_Visual_Particle(ParticleTypeClass * type, Coord const & origin, Coord const & target) const
-{
-	ShapeParticle item;
-	item.Type = type;
-	item.Position = origin;
-	item.Position.Z = std::max(item.Position.Z, Map.Get_Height_GL(origin));
-	item.Origin = origin;
-	item.Target = target;
-	item.Speed = (float)type->Velocity;
-	item.Frame = type->StartStateAI;
-	item.Speed = (float)type->Velocity + type->Extra_Speed();
-	item.Frame = type->StartStateAI + type->Extra_State();
-	item.Translucency = type->Translucency;
-	item.Advance = type->StateAIAdvance;
-	item.Translucency = type->Translucency;
-	item.Advance = type->StateAIAdvance;
-	item.Duration = type->MaxEC + (type->MaxEC > 0 ? abs((int)Scen->RandomNumber) % type->MaxEC : 0) + type->Extra_Lifetime();
-	item.Order = Fetch_ID() + (int)ShapeParticles.size() + 1;
-
-	Vector3 direction((float)(target.X - origin.X), (float)(target.Y - origin.Y), (float)(target.Z - origin.Z));
-	if (direction.Length() != 0) {
-		direction = Normalize(direction);
-	}
-	item.Direction = direction;
-
-	// A normalized animation is paced to finish as the particle reaches its target.
-	if (type->IsNormalized) {
-		float const speed_x = std::fabs(direction.X * item.Speed);
-		float const speed_y = std::fabs(direction.Y * item.Speed);
-		float time = 9999.0f;
-		if (speed_x > 1e-6) {
-			time = abs(origin.X - target.X) / speed_x;
-		}
-		if (speed_y > 1e-6) {
-			time = std::min(time, abs(origin.Y - target.Y) / speed_y);
-		}
-		item.Advance = (int)(time / (type->FinalDamageState + 1) + 1.0);
-	}
-	return (item);
-}
-
-
-void ParticleSystemClass::Add_Visual_Particle(Coord const & origin, Coord const & target, int shuffle)
-{
-	ShapeParticle const item = Make_Visual_Particle(ParticleTypes[Class->HoldsWhat], origin, target);
-
-	// A shuffled particle goes somewhere among the newest, so the draw order of a stream varies.
-	int const range = std::min((int)ShapeParticles.size() + 1, shuffle);
-	int const back = range > 1 ? abs((int)Scen->RandomNumber) % range : 0;
-	ShapeParticles.insert(ShapeParticles.end() - back, item);
-}
 
 void ParticleSystemClass::Visual_AI(void)
 {
@@ -406,6 +435,7 @@ void ParticleSystemClass::Visual_AI(void)
 			Visual_Gas_AI();
 			Gas_AI();
 			break;
+
 		default:
 			break;
 	}
@@ -414,6 +444,18 @@ void ParticleSystemClass::Visual_AI(void)
 
 void ParticleSystemClass::Remove_Expired_Particles(void)
 {
+	for (MotionParticle const & item : MotionParticles) {
+		if (item.IsExpired && !item.HasImpacted) {
+			ParticleTypeClass const & type = *ParticleTypes[Class->HoldsWhat];
+			Spawn_Child(type, type.DeathSystem, Coord((int)item.Position.X, (int)item.Position.Y, (int)item.Position.Z));
+		}
+	}
+	for (ShapeParticle const & item : ShapeParticles) {
+		if (item.IsExpired && !item.HasImpacted) {
+			Spawn_Child(*item.Type, item.Type->DeathSystem, item.Position);
+		}
+	}
+
 	std::erase_if(MotionParticles, [](MotionParticle const & item) {return(item.IsExpired);});
 	std::erase_if(ShapeParticles, [](ShapeParticle const & item) {return(item.IsExpired);});
 }
@@ -447,6 +489,13 @@ void ParticleSystemClass::Age_Particle_Colors(void)
 void ParticleSystemClass::Move_Sparks(void)
 {
 	float const gravity = (float)Rule->Gravity;
+	ParticleTypeClass const & held = *ParticleTypes[Class->HoldsWhat];
+
+	auto const strike = [&](MotionParticle & item, Coord const & where) {
+		item.IsExpired = true;
+		item.HasImpacted = true;
+		Spawn_Impact(held, where);
+	};
 
 	for (MotionParticle & item : MotionParticles) {
 		if (--item.Duration <= 0) {
@@ -462,19 +511,28 @@ void ParticleSystemClass::Move_Sparks(void)
 		// Gravity counts twice toward height, as it does in Ares.
 		item.Position.Z += item.Velocity.Z - gravity;
 
+		Coord const offset = Particle_Offset(held, Coord((int)item.Position.X, (int)item.Position.Y, (int)item.Position.Z));
+		item.Position.X += offset.X;
+		item.Position.Y += offset.Y;
+		item.Position.Z += offset.Z;
+
 		Coord const coord((int)item.Position.X, (int)item.Position.Y, (int)item.Position.Z);
 		CellClass & cell = Map[coord];
 		int const height = Map.Get_Height_GL(coord);
 
 		if (coord.Z < height) {
-			item.IsExpired = true;
+			if (held.Try_Bounce(item.Bounces, item.Velocity.X, item.Velocity.Y, item.Velocity.Z)) {
+				item.Position.Z = (float)height;
+				continue;
+			}
+			strike(item, coord);
 			continue;
 		}
 
 		if (cell.IsUnderBridge || Map[old].IsUnderBridge) {
 			int const bridge = height + BRIDGE_LEPTON_HEIGHT;
 			if ((coord.Z >= bridge) != (old.Z >= bridge)) {
-				item.IsExpired = true;
+				strike(item, coord);
 				continue;
 			}
 		}
@@ -483,10 +541,10 @@ void ParticleSystemClass::Move_Sparks(void)
 			BuildingClass * building = cell.Cell_Building();
 			if (building == NULL) {
 				if (cell.Has_Wall_Or_Gate()) {
-					item.IsExpired = true;
+					strike(item, coord);
 				}
 			} else if (!(building->Class->IsLaserFence && building->LaserFenceFrame >= 8) && !building->Considered_Vehicle()) {
-				item.IsExpired = true;
+				strike(item, coord);
 			}
 		}
 	}
@@ -536,7 +594,8 @@ void ParticleSystemClass::Visual_Spark_AI(void)
 				}
 
 				MotionParticle item;
-				item.Position = Vector3((float)PositionCoord.X, (float)PositionCoord.Y, (float)PositionCoord.Z);
+				Coord const at = PositionCoord + Emit_Offset();
+				item.Position = Vector3((float)at.X, (float)at.Y, (float)at.Z);
 				item.Velocity = speed * direction;
 				item.Duration = held.MaxEC + Pick(0, held.MaxEC) + held.Extra_Lifetime();
 				item.Color = Start_Color(held);
@@ -610,7 +669,6 @@ void ParticleSystemClass::Visual_Railgun_AI(void)
 
 				item.Speed = (float)(held.Velocity + held.Extra_Speed() + drift);
 				item.Duration = held.MaxEC + Pick(0, 9) + held.Extra_Lifetime();
-
 				item.Color = Start_Color(held);
 				MotionParticles.push_back(item);
 			}
@@ -628,6 +686,11 @@ void ParticleSystemClass::Visual_Railgun_AI(void)
 		item.Position.X += item.Velocity.X * speed;
 		item.Position.Y += item.Velocity.Y * speed;
 		item.Position.Z += item.Velocity.Z * speed;
+		ParticleTypeClass const & held = *ParticleTypes[Class->HoldsWhat];
+		Coord const offset = Particle_Offset(held, Coord((int)item.Position.X, (int)item.Position.Y, (int)item.Position.Z));
+		item.Position.X += offset.X;
+		item.Position.Y += offset.Y;
+		item.Position.Z += offset.Z;
 		if (--item.Duration <= 0) {
 			item.IsExpired = true;
 		}
@@ -688,6 +751,8 @@ void ParticleSystemClass::Move_Smoke(void)
 			item.Position.Y += ParticleClass::SmokeWindY[Rule->WindDirection];
 		}
 
+		item.Position = item.Position + Particle_Offset(type, item.Position);
+
 		if (Map[old].IsUnderBridge) {
 			int const bridge = Map.Get_Height_GL(old) + BRIDGE_LEPTON_HEIGHT;
 			if (old.Z < bridge && item.Position.Z >= bridge - 260) {
@@ -746,7 +811,7 @@ void ParticleSystemClass::Visual_Smoke_AI(void)
 
 		ShapeParticle item;
 		item.Type = held;
-		item.Position = Get_Coord() + Coord(x, y, 10);
+		item.Position = Get_Coord() + Coord(x, y, 10) + Emit_Offset();
 		item.Position.Z = std::max(item.Position.Z, Map.Get_Height_GL(item.Position));
 		item.Translucency = held->Translucency;
 		if (SpawnFrames > Class->SpawnTranslucencyCutoff) {
@@ -843,7 +908,6 @@ void ParticleSystemClass::Draw_Visual_Particles(Rect const & cliprect) const
 		int flags = SHAPE_ALPHA|SHAPE_ZGRAD;
 		if (Options.DetailLevel == 2) {
 			int const translucency = item.Type->Shown_Translucency(item.Frame, item.Translucency);
-
 			if (translucency >= 75) {
 				flags |= SHAPE_TRANSLUCENT75;
 			} else if (translucency == 50) {
@@ -865,7 +929,115 @@ void ParticleSystemClass::Draw_Visual_Particles(Rect const & cliprect) const
 			frame += set * item.Type->EndStateAI;
 		}
 
-		Draw_Shape(*LogicalSurface, item.Type->Drawer(), shape, frame, pixel, cliprect, (ShapeFlags_Type)(flags | SHAPE_CENTER | SHAPE_WIN_REL), 0, height_offset, ZGRAD_90DEG);
+		Draw_Shape(*LogicalSurface, item.Type->Drawer(), shape, frame, pixel, cliprect, (ShapeFlags_Type)(flags|SHAPE_CENTER|SHAPE_WIN_REL), 0, height_offset, ZGRAD_90DEG);
+	}
+}
+
+
+/// <summary>
+/// Draws one pixel of a line, hidden by whatever stands in front of it.
+/// </summary>
+static void Plot_Line_Pixel(Point2D const & pixel, int height, RGBClass const & color, Rect const & cliprect)
+{
+	if (!cliprect.Is_Point_Within(pixel)) {
+		return;
+	}
+
+	Point2D const depth_point = pixel - Point2D(0, DepthBuffer->Get_Bounds().Y);
+	int const zdepth = (unsigned short)(DepthBuffer->Get_Bounds().Y + DepthBuffer->Get_Scroll_Delta(pixel.Y)) - TacticalMap->Z_Lepton_To_Pixel(height) - 50;
+	if (zdepth >= *DepthBuffer->Get_Buffer_Offset(depth_point)) {
+		return;
+	}
+	LogicalSurface->Put_Pixel(pixel, (unsigned short)DSurface::Build_Hicolor_Pixel(color.Get_Red(), color.Get_Green(), color.Get_Blue()));
+}
+
+
+static void Draw_Line_Segment(Coord const & from, Coord const & to, RGBClass const & color, Rect const & cliprect)
+{
+	Point2D start;
+	Point2D end;
+	TacticalMap->Coord_To_Pixel(from, start);
+	TacticalMap->Coord_To_Pixel(to, end);
+	start.Y += TacticalRect.Y;
+	end.Y += TacticalRect.Y;
+
+	// The bound keeps a line that runs far off the screen from costing a frame.
+	int const steps = std::min(std::max({abs(end.X - start.X), abs(end.Y - start.Y), 1}), 2048);
+	for (int step = 0; step <= steps; step++) {
+		Point2D const pixel(start.X + (end.X - start.X) * step / steps, start.Y + (end.Y - start.Y) * step / steps);
+		Plot_Line_Pixel(pixel, from.Z + (to.Z - from.Z) * step / steps, color, cliprect);
+	}
+}
+
+
+// The wobble of an arc comes from the frame and position in the arc, not the game's random
+// numbers: drawing must not change what happens next in the game.
+static int Arc_Wobble(unsigned int seed, int jitter)
+{
+	seed ^= seed << 13;
+	seed ^= seed >> 17;
+	seed ^= seed << 5;
+	return(jitter > 0 ? (int)(seed % (unsigned int)(jitter * 2 + 1)) - jitter : 0);
+}
+
+
+void ParticleSystemClass::Draw_Lines(Rect const & cliprect) const
+{
+	// Object and record particles are drawn alike.
+	std::vector<Coord> points;
+	points.reserve(Particle_Count());
+	for (int index = 0; index < (int)SystemParticles.size(); index++) {
+		points.push_back(SystemParticles[index]->PositionCoord);
+	}
+	for (MotionParticle const & item : MotionParticles) {
+		points.push_back(Coord((int)item.Position.X, (int)item.Position.Y, (int)item.Position.Z));
+	}
+	for (ShapeParticle const & item : ShapeParticles) {
+		points.push_back(item.Position);
+	}
+	if (points.empty()) {
+		return;
+	}
+
+	// No more than LineCount lines are drawn, spread evenly over the particles.
+	int const total = (int)points.size();
+	int const lines = std::min(total, Class->LineCount);
+
+	if (Class->LineMode == ParticleSystemTypeClass::LINE_RIBBON) {
+		int const spans = std::min(total - 1, Class->LineCount);
+		for (int span = 0; span < spans; span++) {
+			Coord const & from = points[span * (total - 1) / spans];
+			Coord const & to = points[(span + 1) * (total - 1) / spans];
+			if (!Is_Hidden_By_Fog(from) && !Is_Hidden_By_Fog(to)) {
+				Draw_Line_Segment(from, to, Class->LineColor, cliprect);
+			}
+		}
+		return;
+	}
+
+	for (int line = 0; line < lines; line++) {
+		Coord const & end = points[line * total / lines];
+		if (Is_Hidden_By_Fog(PositionCoord) || Is_Hidden_By_Fog(end)) {
+			continue;
+		}
+
+		Coord previous = PositionCoord;
+		for (int segment = 1; segment <= Class->LineSegments; segment++) {
+			Coord next = end;
+			if (segment < Class->LineSegments) {
+				next = PositionCoord + Coord(
+						(end.X - PositionCoord.X) * segment / Class->LineSegments,
+						(end.Y - PositionCoord.Y) * segment / Class->LineSegments,
+						(end.Z - PositionCoord.Z) * segment / Class->LineSegments);
+				unsigned int const seed = (unsigned int)(::Frame * 7919 + line * 131 + segment * 17 + 1);
+				next = next + Coord(
+						Arc_Wobble(seed * 2654435761u, Class->LineJitter),
+						Arc_Wobble(seed * 2246822519u, Class->LineJitter),
+						Arc_Wobble(seed * 3266489917u, Class->LineJitter));
+			}
+			Draw_Line_Segment(previous, next, Class->LineColor, cliprect);
+			previous = next;
+		}
 	}
 }
 
@@ -874,8 +1046,14 @@ void ParticleSystemClass::Draw_All_Visual(Rect const & cliprect)
 {
 	for (int index = 0; index < ParticleSystems.Count(); index++) {
 		ParticleSystemClass const * system = ParticleSystems[index];
-		if (system->IsVisual && system->Class != NULL) {
+		if (system->Class == NULL) {
+			continue;
+		}
+		if (system->IsVisual) {
 			system->Draw_Visual_Particles(cliprect);
+		}
+		if (system->Class->LineMode != ParticleSystemTypeClass::LINE_NONE) {
+			system->Draw_Lines(cliprect);
 		}
 	}
 }

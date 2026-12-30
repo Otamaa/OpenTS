@@ -39,6 +39,8 @@
 #include "rlerle.h"
 #include "vector.h"
 
+#include <typeinfo>
+
 
 DynamicVectorClass<ConvertClass *> ConvertClass::Drawers;
 
@@ -1216,4 +1218,30 @@ void ConvertClass::Reinitialize_Hicolor_Tables(int redleft, int redright, int gr
 			converter->Create_Blitters();
 		}
 	}
+}
+
+
+bool ConvertClass::Comparable_Rule(Blitter const * blitter, bool & darken, bool & depth) const
+{
+	if (blitter == NULL) {
+		return(false);
+	}
+
+	std::type_info const & type = typeid(*blitter);
+	darken = type == typeid(BlitTransDarken<unsigned short>) || type == typeid(BlitTransDarkenZReadWrite<unsigned short>);
+	depth = type == typeid(BlitTransXlatAlphaZReadWrite<unsigned short>) || type == typeid(BlitTransDarkenZReadWrite<unsigned short>);
+	return(darken || depth || type == typeid(BlitTransXlatAlpha<unsigned short>));
+}
+
+
+bool ConvertClass::Comparable_Rule(RLEBlitter const * blitter, bool & darken, bool & depth) const
+{
+	if (blitter == NULL) {
+		return(false);
+	}
+
+	std::type_info const & type = typeid(*blitter);
+	darken = type == typeid(RLEBlitTransDarken<unsigned short>) || type == typeid(RLEBlitTransDarkenZReadWrite<unsigned short>);
+	depth = type == typeid(RLEBlitTransXlatAlphaZReadWrite<unsigned short>) || type == typeid(RLEBlitTransDarkenZReadWrite<unsigned short>);
+	return(darken || depth || type == typeid(RLEBlitTransXlatAlpha<unsigned short>));
 }

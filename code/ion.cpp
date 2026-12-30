@@ -233,8 +233,8 @@ void IonStormClass::Ion_Storm_Begin(int duration, int warning)
 			int green = NORMAL_LIGHT * Scen->IonGreenTint / 100;
 			int blue = NORMAL_LIGHT * Scen->IonBlueTint / 100;
 
-			for (i = 0; i < TileDrawers.Count(); i++) {
-				TileDrawers[i]->Apply_Tint(red, green, blue, true);
+			TileDrawers.For_Each([&](LightConvertClass & drawer) {
+				drawer.Apply_Tint(red, green, blue, true);
 				if (static_timer == 0) {
 					Do_Screen_Static(static_frame++);
 					if (static_frame >= 30) {
@@ -242,7 +242,7 @@ void IonStormClass::Ion_Storm_Begin(int duration, int warning)
 					}
 					static_timer = STATIC_DELAY;
 				}
-			}
+			});
 
 			for (i = 0; i < ColorSchemes.Count(); i++) {
 				ColorScheme * scheme = ColorSchemes[i];
@@ -293,8 +293,8 @@ void IonStormClass::Ion_Storm_End(void)
 
 		CDTimerClass<SystemTimerClass> static_timer;
 
-		for (i = 0; i < TileDrawers.Count(); i++) {
-			TileDrawers[i]->Apply_Tint(-1, -1, -1, false);
+		TileDrawers.For_Each([&](LightConvertClass & drawer) {
+			drawer.Apply_Tint(-1, -1, -1, false);
 			if (static_timer == 0) {
 				Do_Screen_Static(static_frame++);
 				if (static_frame >= 30) {
@@ -302,7 +302,7 @@ void IonStormClass::Ion_Storm_End(void)
 				}
 				static_timer = STATIC_DELAY;
 			}
-		}
+		});
 
 		for (i = 0; i < ColorSchemes.Count(); i++) {
 			ColorSchemes[i]->Converter->Apply_Tint(-1, -1, -1, false);
@@ -506,8 +506,8 @@ void IonStormClass::Apply_Secondary_Effect(bool do_static)
 		int green = NORMAL_LIGHT * Scen->IonGreenTint / 100;
 		int blue = NORMAL_LIGHT * Scen->IonBlueTint / 100;
 
-		for (i = 0; i < TileDrawers.Count(); i++) {
-			TileDrawers[i]->Apply_Tint(red, green, blue, true);
+		TileDrawers.For_Each([&](LightConvertClass & drawer) {
+			drawer.Apply_Tint(red, green, blue, true);
 			if (do_static) {
 				if (static_timer == 0) {
 					Do_Screen_Static(static_frame++);
@@ -517,7 +517,7 @@ void IonStormClass::Apply_Secondary_Effect(bool do_static)
 					static_timer = STATIC_DELAY;
 				}
 			}
-		}
+		});
 
 		for (i = 0; i < ColorSchemes.Count(); i++) {
 			ColorScheme * scheme = ColorSchemes[i];

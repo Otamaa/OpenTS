@@ -121,7 +121,7 @@ class OptionsClass {
 		 */
 		bool ActionLines;
 
-		// The see-through structure shown under the pointer while placing.
+		// Shows the pending structure and the blocked ground around it while placing.
 		bool PlacementPreview;
 
 		// The outline of the ground open to the pending structure.
@@ -222,6 +222,9 @@ class OptionsClass {
 
 		// Records terrain draws for the GPU comparison. It is read but never saved.
 		bool GpuTerrain;
+
+		// Compares tree and overlay draws on the GPU. It is read but never saved.
+		bool GpuStaticObjects;
 
 		// Runs the GPU comparisons and shows their report. It is read but never saved.
 		bool DebugGPURendering;

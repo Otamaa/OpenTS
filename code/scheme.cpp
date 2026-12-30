@@ -12,6 +12,7 @@
 #include "scheme.h"
 
 #include "_surface.h"
+#include "drawercache.h"
 #include "detmath.h"
 #include "lightcon.h"
 #include "sun.h"
@@ -95,7 +96,7 @@ ConvertClass *Build_Light_Converter(HSVClass & hsv, const PaletteClass & base, c
 		(*remapped)[i + 16] = HSVClass(hue, sat, val);
 	}
 
-	return(new LightConvertClass(*remapped, screenpalette, typicalsurface, r, g, b, false, indexes, intensity_levels));
+	return(Drawer_Cache().Acquire_Light(*remapped, screenpalette, typicalsurface, r, g, b, indexes, intensity_levels));
 }
 
 
@@ -139,7 +140,7 @@ ConvertClass *Build_Converter(HSVClass & hsv, const PaletteClass & base, const P
 		*remapped = pal;
 	}
 
-	return(new ConvertClass(pal, screenpalette, typicalsurface));
+	return(Drawer_Cache().Acquire(pal, screenpalette, typicalsurface));
 }
 
 
@@ -198,8 +199,8 @@ ColorScheme::ColorScheme(const char *name, HSVClass &hsv, const PaletteClass & b
 
 /// <summary>
 /// Rebuilds the scheme's light converter with a new tint.
-/// Use this routine when the ambient lighting changes; any converter built earlier is thrown
-/// away first.
+/// Use this routine when the ambient lighting changes; the converter held before is released
+/// once the new one is in hand.
 /// </summary>
 /// <param name="base">The palette that the scheme's remapped ramp is derived from.</param>
 /// <param name="screenpalette">The palette that the converter must remap into.</param>
@@ -208,12 +209,11 @@ ColorScheme::ColorScheme(const char *name, HSVClass &hsv, const PaletteClass & b
 /// <param name="b">The blue tint level to shade the converter with.</param>
 void ColorScheme::Build_Light_Converters(const PaletteClass & base, const PaletteClass & screenpalette, int r, int g, int b)
 {
-	if (Converter != NULL) {
-		delete Converter;
-		Converter = NULL;
-	}
+	LightConvertClass * const previous = Converter;
 
 	Converter = (LightConvertClass *)Build_Light_Converter(HSV, base, screenpalette, &Palette, *VisibleSurface, IntensityLevels, r, g, b, _indexes);
+
+	Drawer_Cache().Release(previous);
 }
 
 
@@ -229,9 +229,7 @@ ColorScheme::~ColorScheme(void)
 	}
 	Name = NULL;
 
-	if (Converter != NULL) {
-		delete Converter;
-	}
+	Drawer_Cache().Release(Converter);
 	Converter = NULL;
 
 	ColorSchemes.Delete(this);

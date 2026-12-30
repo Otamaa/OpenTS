@@ -16,6 +16,7 @@
 #include "_surface.h"
 #include "ccfile.h"
 #include "convert.h"
+#include "drawercache.h"
 #include "data.h"
 #include "dbgprint.h"
 #include "draw.h"
@@ -125,7 +126,7 @@ MSFont::~MSFont(void)
 		}
 
 		if (Drawer != NULL) {
-			delete Drawer;
+			Drawer_Cache().Release(Drawer);
 		}
 
 		if (FontFile != NULL) {
@@ -197,7 +198,7 @@ bool MSFont::Init(char const * file_name, char const * palette_name)
 
 	delete palette;
 
-	Drawer = new ConvertClass(CCPalette, CCPalette, *VisibleSurface);
+	Drawer = Drawer_Cache().Acquire(CCPalette, CCPalette, *VisibleSurface);
 
 	if (Drawer == NULL) {
 		return(false);

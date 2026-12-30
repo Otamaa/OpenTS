@@ -40,6 +40,7 @@
 #include "convert.h"
 #include "shapecensus.h"
 #include "shapeset.h"
+#include "staticcompare.h"
 #include "tilerecorder.h"
 
 #include "zgrad.hh"
@@ -172,7 +173,16 @@ void Draw_Shape(Surface & surface, ConvertClass & convert, ShapeSet const * shap
 				Record_Smudge(convert, blitter == convert.Alpha_RLE_Blitter(), false, buffer,
 							  Rect(window.X + x, window.Y + y, rect.Width, rect.Height), window, intensity);
 			}
+			ShapeSourceType const source = Shape_Source_Current();
+			if (Static_Compare_Armed() && source != SHAPE_SOURCE_NONE && source != SHAPE_SOURCE_SMUDGE) {
+				bool darken = false;
+				bool depth = false;
+				bool const supported = convert.Comparable_Rule(blitter, darken, depth);
+				Static_Compare_Begin_Draw(source, supported, darken, depth, convert.Alpha_Color_Table(),
+										  convert.Alpha_Levels(), intensity, convert.Shade_Mask());
+			}
 			RLE_Blit(surface, window, Rect(x, y, rect.Width, rect.Height), shape, rect, rect, *blitter, height_offset, zgrad, intensity, 0, z_shape, zpoint);
+			Static_Compare_End_Draw();
 		}
 	} else {
 		Blitter const * blitter = convert.Blitter_From_Flags(flags);
@@ -184,7 +194,16 @@ void Draw_Shape(Surface & surface, ConvertClass & convert, ShapeSet const * shap
 				Record_Smudge(convert, blitter == convert.Alpha_Blitter(), true, buffer,
 							  Rect(window.X + x, window.Y + y, rect.Width, rect.Height), window, intensity);
 			}
+			ShapeSourceType const source = Shape_Source_Current();
+			if (Static_Compare_Armed() && source != SHAPE_SOURCE_NONE && source != SHAPE_SOURCE_SMUDGE) {
+				bool darken = false;
+				bool depth = false;
+				bool const supported = convert.Comparable_Rule(blitter, darken, depth);
+				Static_Compare_Begin_Draw(source, supported, darken, depth, convert.Alpha_Color_Table(),
+										  convert.Alpha_Levels(), intensity, convert.Shade_Mask());
+			}
 			Bit_Blit(surface, window, Rect(x, y, rect.Width, rect.Height), shape, shape.Get_Rect(), rect, *blitter, height_offset, zgrad, intensity, 0);
+			Static_Compare_End_Draw();
 		}
 	}
 }

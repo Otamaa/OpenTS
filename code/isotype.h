@@ -14,6 +14,7 @@
 
 #pragma once
 
+#include "palettestore.h"
 #include "objtype.h"
 #include "rgb.h"
 #include "vector.h"
@@ -23,6 +24,10 @@
 #include "land.hh"
 
 #include <string>
+
+
+// The theater's tile palette, loaded by Read_Control_File.
+extern PaletteClass IsoTilePalette;
 
 class LightConvertClass;
 class Surface;
@@ -243,6 +248,7 @@ class IsometricTileTypeClass : public ObjectTypeClass
 		static LightConvertClass * Find_Or_Make_Drawer(int r, int g, int b);
 		static bool Free_Unused_Drawers(int time_budget_ms, bool force);
 		static void Init_Drawers(void);
+		LightConvertClass * Tile_Drawer(LightConvertClass * lit) const;
 		static void Read_Control_File(TheaterType theater, bool from_ccfile);
 		static void Load_Tiles(bool,bool);
 		int Load_Tile_Data(void);
@@ -366,6 +372,12 @@ class IsometricTileTypeClass : public ObjectTypeClass
 		 * kept so that a tile type whose image was trimmed away can load itself again.
 		 */
 		std::string Filename;
+
+		/*
+		 * The palette this tile set names in the theater INI, or NONE for the theater's own.
+		 * Saves do not carry it: loading a game reads the INI again.
+		 */
+		PaletteID CustomPalette = PaletteID::NONE;
 
 		/*
 		 * May a subterranean unit surface through ground covered by this tile set? A set that

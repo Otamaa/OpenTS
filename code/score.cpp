@@ -54,6 +54,7 @@
 #include "audio/audioengine.h"
 #include "conquer.h"
 #include "convert.h"
+#include "drawercache.h"
 #include "data.h"
 #include "dbgprint.h"
 #include "draw.h"
@@ -156,7 +157,7 @@ void ScoreClass::Presentation(void)
 		delete fontpal;
 	}
 
-	ConvertClass *drawer = new ConvertClass(CCPalette, CCPalette, *VisibleSurface);
+	ConvertClass *drawer = Drawer_Cache().Acquire(CCPalette, CCPalette, *VisibleSurface);
 	SurfacePtr = new DSurface(HiddenSurface->Get_Width(), HiddenSurface->Get_Height());
 
 	SurfacePtr->Fill(0);
@@ -228,7 +229,7 @@ void ScoreClass::Presentation(void)
 	HiddenSurface->Blit_From(*SurfacePtr);
 	AlternateSurface->Blit_From(*SurfacePtr);
 
-	Drawer = new ConvertClass(CCPalette, CCPalette, *VisibleSurface);
+	Drawer = Drawer_Cache().Acquire(CCPalette, CCPalette, *VisibleSurface);
 
 	Alloc_Object(new ScoreTimeClass(XPos + 7, YPos + 6, logo01shape, 60, 3, Drawer));
 
@@ -476,7 +477,7 @@ void ScoreClass::Presentation(void)
 	ScoreObjs.Clear();
 
 	if (Drawer != NULL) {
-		delete Drawer;
+		Drawer_Cache().Release(Drawer);
 		Drawer = NULL;
 	}
 
@@ -495,7 +496,7 @@ void ScoreClass::Presentation(void)
 		SurfacePtr = NULL;
 	}
 
-	delete drawer;
+	Drawer_Cache().Release(drawer);
 
 	HiddenSurface->Fill(0);
 

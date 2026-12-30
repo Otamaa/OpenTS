@@ -131,6 +131,10 @@ class ParticleClass : public ObjectClass
 		 */
 		bool IsToDie;
 
+		// Bounces used, and whether this particle has already struck something.
+		int Bounces;
+		bool HasImpacted;
+
 		// The VisualOnly smoke of a system drifts by the same wind tables.
 		friend class ParticleSystemClass;
 
