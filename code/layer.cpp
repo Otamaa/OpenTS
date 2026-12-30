@@ -26,11 +26,6 @@
  *                                                                                             *
  *                  Last Update : March 10, 1995 [JLB]                                         *
  *                                                                                             *
- *---------------------------------------------------------------------------------------------*
- * Functions:                                                                                  *
- *   LayerClass::Sort -- Perform an incremental sort pass on the layer's objects.              *
- *   LayerClass::Sorted_Add -- Adds object in sorted order to layer.                           *
- *   LayerClass::Submit -- Adds an object to a layer list.                                     *
  * - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - */
 
 #include "always.h"
@@ -75,33 +70,21 @@ bool LayerClass::Submit(ObjectClass * object, bool sort)
 
 
 /***********************************************************************************************
- * LayerClass::Sort -- Incrementally sorts the objects in the layer, one slice per frame.      *
+ * LayerClass::Sort -- Handles sorting the objects in the layer.                               *
  *                                                                                             *
- *    The layer is divided into NUM_SLICES equal chunks. Each call sorts a single chunk,      *
- *    keyed by each object's Sort_Y() value. Over NUM_SLICES consecutive frames every       *
- *    object in the layer is visited once. This spreads the sort cost across frames instead  *
- *    of doing the entire layer in one go.                                                     *
- *                                                                                             *
- *    The sort key is cached in a thread-local buffer before sorting so Sort_Y() is only    *
- *    called once per object per slice — the comparator then works on plain ints.             *
- *                                                                                             *
- *    Note: because each call processes only one slice, the layer is NOT fully sorted after   *
- *    a single invocation. Callers requiring an immediate full sort should use FullSort()     *
- *    below.                                                                                   *
+ *    This routine is used if the layer objects must be sorted and sorting is to occur now.    *
  *                                                                                             *
  * INPUT:   none                                                                               *
  *                                                                                             *
  * OUTPUT:  none                                                                               *
  *                                                                                             *
- * WARNINGS:   Sort order is ascending by Sort_Y(). Not thread-safe: the slice range is      *
- *             shared layer state even though the key cache is thread_local. Call from the    *
- *             main logic thread only. Do not call every frame — call once per frame; that's  *
- *             the intended cadence.                                                           *
+ * WARNINGS:   Don't call this routine too often since it does take a bit of time to           *
+ *             execute. It is a single pass binary sort and thus isn't horribly slow,          *
+ *             but it does take some time.                                                     *
  *                                                                                             *
  * HISTORY:                                                                                    *
  *   10/17/1994 JLB : Created.                                                                 *
  *   03/10/1995 JLB : Uses comparison operator.                                                *
- *   28/12/2026 Otamaa : Converted to slice-based incremental sort with cached Y keys.         *
  *=============================================================================================*/
 void LayerClass::Sort(void)
 {
@@ -164,7 +147,10 @@ void LayerClass::Sort(void)
 int LayerClass::Sorted_Add(ObjectClass* object)
 {
 	if (this->size() == this->capacity()) this->reserve(this->capacity() + 10); // same guard as Grow()
-																				// 1. Find insertion index
+
+	/*
+	**	There is room for the new object now. Add it to the right sorted position.
+	*/
 	std::size_t index = 0;
 	for (; index < this->size(); ++index) {
 		if (*(*this)[index] > *object) break;
@@ -183,13 +169,6 @@ int LayerClass::Sorted_Add(ObjectClass* object)
 }
 
 
-/// <summary>
-/// Saves the layer to the data stream.
-/// This routine is called as part of the persistent save process. The objects themselves
-/// are written by their own owners -- only the layer's object pointers are recorded here,
-/// to be swizzled back into real addresses when the game is loaded.
-/// </summary>
-/// <returns>bool; Was the record written whole?</returns>
 bool LayerClass::Save(SaveStreamClass & stream)
 {
 	stream.Serialize(*this);
@@ -197,13 +176,6 @@ bool LayerClass::Save(SaveStreamClass & stream)
 }
 
 
-/// <summary>
-/// Loads the layer from the data stream.
-/// This routine is the counterpart to Save and is called while the save game is being
-/// reconstructed. Whatever the layer was holding is discarded and the object pointers are
-/// read back, so they do not become usable until the swizzle pass has run.
-/// </summary>
-/// <returns>bool; Was the record read whole?</returns>
 bool LayerClass::Load(SaveStreamClass & stream)
 {
 

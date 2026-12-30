@@ -29,16 +29,6 @@
  *                                                                                             *
  *                  Modified by Vic Grippi for WwXlat Tool 10/14/96                            *
  *                                                                                             *
- *---------------------------------------------------------------------------------------------*
- * Functions:                                                                                  *
- *   MixFileClass::Cache -- Caches the named mixfile into RAM.                                 *
- *   MixFileClass::Cache -- Loads this particular mixfile's data into RAM.                     *
- *   MixFileClass::Finder -- Finds the mixfile object that matches the name specified.         *
- *   MixFileClass::Free -- Uncaches a cached mixfile.                                          *
- *   MixFileClass::MixFileClass -- Constructor for mixfile object.                             *
- *   MixFileClass::Offset -- Searches in mixfile for matching file and returns offset if found.*
- *   MixFileClass::Retrieve -- Retrieves a pointer to the specified data file.                 *
- *   MixFileClass::~MixFileClass -- Destructor for the mixfile object.                         *
  * - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - */
 
 #include "always.h"
@@ -77,18 +67,9 @@
 */
 //template<class T>
 List<MixFileClass *> MixFileClass::List;
-
+int MixFileClass::RemovedCount = 0;
 /// template class MixFileClass<CCFileClass>;
 
-/// <summary>
-/// Compares two mixfile index entries by their filename CRC.
-/// This is the support routine that the standard search and sort routines use when they
-/// need to order or scan the index block of a mixfile.
-/// </summary>
-/// <param name="ptr1">Pointer to the first index entry to compare.</param>
-/// <param name="ptr2">Pointer to the second index entry to compare.</param>
-/// <returns>Returns with -1, 0, or 1 according to whether the first entry sorts before,
-/// with, or after the second.</returns>
 int __cdecl compfunc(void const * ptr1, void const * ptr2)
 {
 	if (*(int const *)ptr1 < *(int const *)ptr2) return(-1);
@@ -311,6 +292,7 @@ MixFileClass::~MixFileClass(void)
 	**	Unlink this mixfile object from the chain.
 	*/
 	Unlink();
+	RemovedCount++;
 }
 
 
@@ -468,10 +450,9 @@ bool MixFileClass::Cache(Buffer const * buffer)
 		Data = new char [DataSize];
 		IsAllocated = true;
 
-		/// Purpose unknown; possibly a debugging aid.
+		// Touch every page, so that Windows allocates the memory now.
 		for (char *i = (char *)Data; i < &((char *)Data)[DataSize]; i += 4096) {
 
-			/// Required to stop the compiler from optimizing this loop away.
 			volatile char tmp = *i;
 		}
 

@@ -26,8 +26,6 @@
  *                                                                                             *
  *                  Last Update : October 17, 1994   [JLB]                                     *
  *                                                                                             *
- *---------------------------------------------------------------------------------------------*
- * Functions:                                                                                  *
  * - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - */
 
 #pragma once
@@ -50,7 +48,7 @@ class CCFileClass : public CDFileClass
 	public:
 		CCFileClass(char const * filename);
 		CCFileClass(void);
-		virtual ~CCFileClass(void) override;
+		virtual ~CCFileClass(void) override {Position = 0;};
 
 		// Delete should be overloaded here as well. Don't allow deletes of mixfiles.
 

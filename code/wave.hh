@@ -9,7 +9,6 @@
 
 #pragma once
 
-// An index into WaveTypes. The built-in waves come first, and those [WaveTypes] adds follow them.
 enum WaveType {
 	WAVE_SONIC,
 	WAVE_BIG_LASER,

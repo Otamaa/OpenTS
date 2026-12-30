@@ -20,7 +20,6 @@
 #include "ui/uiview.h"
 #include "windowevent.hh"
 
-// windowsx.h defines macros with the names of these RmlUi Element methods.
 #undef GetFirstChild
 #undef GetNextSibling
 
@@ -37,7 +36,6 @@
 
 namespace
 {
-
 class UIReentryGuardClass
 {
 	public:
@@ -229,6 +227,7 @@ void UIShellClass::Apply_Dimensions(void)
 		ArtMagnification = magnification;
 		Render->Set_Art_Magnification(magnification);
 		Fonts->Set_Magnification(magnification);
+		// Pictures are enlarged when they are loaded, so load them again.
 		Rml::ReleaseTextures(Render.get());
 	}
 }
@@ -244,6 +243,7 @@ void UIShellClass::Drop_Cached_Files(void)
 	Fonts->Forget_Game_Fonts();
 	Fonts->Load_Game_Fonts();
 
+	// ReleaseFontResources updates the context too.
 	UIReentryGuardClass updating(InContext);
 	Rml::ReleaseFontResources();
 }
@@ -266,6 +266,7 @@ std::array<bool, UIInputStateClass::BUTTON_COUNT> UIShellClass::Physical_Buttons
 }
 
 
+// Ignore all keys and mouse buttons that are down now, until the player releases them.
 void UIShellClass::Quarantine_Held_Input(void)
 {
 	Input.Reset();
@@ -300,6 +301,8 @@ void UIShellClass::Reconcile_Held_Input(void)
 }
 
 
+// End all mouse presses without a click. RmlUi only sends a click if the mouse is over an element,
+// so the mouse has to leave first.
 void UIShellClass::Drop_Presses(void)
 {
 	Context->ProcessMouseLeave();
@@ -358,18 +361,15 @@ bool UIShellClass::Pointer_Owned(void) const
 }
 
 
-/// <summary>
-/// Whether the interface decides the pointer's shape, as it does while a screen covers the game
-/// or the pointer rests on a screen shown beside the game.
-/// </summary>
 bool UIShellClass::Owns_Pointer(void) const
 {
 	return(Ready && Context != nullptr && Pointer_Owned());
 }
 
 
-/// <returns>True when the interface set the cursor, and the caller should leave it
-/// alone.</returns>
+/// <summary>
+/// Returns true if the interface has set the cursor. Leave the cursor alone then.
+/// </summary>
 bool UIShellClass::Handle_Set_Cursor(void)
 {
 	if (!Ready || !Pointer_Owned()) {
@@ -449,13 +449,13 @@ static const float UI_REVEAL_VOLUME = 64.0f / 255.0f;
 static char const * const UI_REVEAL_DONE = "UI: %s opened over %d passes in %d ms\n";
 
 
+// Returns false when the animation is over.
 bool UIShellClass::Advance_Reveal(UIViewClass & view, float full, int start, float & shown)
 {
 	float const ratio = Context->GetDensityIndependentPixelRatio();
 	int const elapsed = Clock().Milliseconds() - start;
 	shown = UI_Reveal_Width(full, ratio, elapsed, shown);
 
-	// The side bars stay up through the reveal's final wait.
 	if (shown >= full && UI_Reveal_Finished(full, ratio, elapsed)) {
 		view.Reveal_Done();
 		return(false);
@@ -480,10 +480,6 @@ void UIShellClass::Advance_Shown_Reveal(UIViewClass & view)
 }
 
 
-/// <summary>
-/// Advances the modal screen from the game's own message loops, where Run_Modal is not the
-/// one driving it.
-/// </summary>
 void UIShellClass::Serve_Shown_Screen(void)
 {
 	if (!Ready || Modals.empty() || ModalClosing || InContext || InTick) {
@@ -579,11 +575,13 @@ void UIShellClass::Shutdown(void)
 }
 
 
+/// <summary>
+/// Views from Show_Modeless don't count.
+/// </summary>
 bool UIShellClass::Screen_Shown(void) const
 {
 	return(!Modals.empty() || ModalClosing);
 }
-
 
 
 UIViewClass * UIShellClass::Modal(void) const
@@ -626,11 +624,6 @@ void UIShellClass::On_Video_Change(void)
 }
 
 
-/// <summary>
-/// Drops the pictures, style sheets, templates and fonts read from the archives. A screen
-/// already shown keeps its layout and style sheets but draws its pictures and text from the
-/// copies read again; the next one opened is built anew.
-/// </summary>
 void UIShellClass::On_Archives_Change(int side)
 {
 	Side = side;
@@ -650,7 +643,8 @@ void UIShellClass::On_Archives_Change(int side)
 
 
 /// <summary>
-/// The mounted side's style sheet name, empty before a side is mounted; the file may not exist.
+/// The style sheet for the loaded side, such as side-gdi.rcss. Empty if no side is loaded.
+/// The file might not exist.
 /// </summary>
 std::string UIShellClass::Side_Sheet(void) const
 {
@@ -664,10 +658,6 @@ std::string UIShellClass::Side_Sheet(void) const
 }
 
 
-/// <summary>
-/// Advances the interface by one pass. A call made while the toolkit is already running is
-/// ignored rather than nested, so it is safe from anywhere.
-/// </summary>
 void UIShellClass::Tick(void)
 {
 	if (!Ready || InTick || InContext) {
@@ -692,6 +682,7 @@ void UIShellClass::Tick(void)
 		UIDev_Tick();
 	}
 
+	// Some views move or resize elements when the layout is done, so we update twice.
 	for (UIViewClass * view : Modals) {
 		view->Placed();
 	}
@@ -699,7 +690,6 @@ void UIShellClass::Tick(void)
 		view->Placed();
 	}
 
-	// Positions a view sets while placed are laid out before this pass is drawn.
 	{
 		UIReentryGuardClass updating(InContext);
 		Context->Update();
@@ -707,6 +697,7 @@ void UIShellClass::Tick(void)
 
 	Apply_Cursor_Request();
 
+	// After the developer window was closed, draw once more to remove it.
 	bool devactive = UIDev_Active();
 	if (Documents_Visible() || devactive || DevWasActive) {
 		Host.Mark_Overlay_Dirty();
@@ -824,6 +815,7 @@ bool UIShellClass::Handle_Button_Up(int button, int x, int y, int modifiers)
 		UIDev_Mouse_Position(position.X, position.Y);
 		UIDev_Mouse_Button(button, false);
 	} else {
+		// ImGui got the press as well, even if it didn't use it.
 		if (UIDev_Active()) {
 			UIDev_Mouse_Button(button, false);
 		}
@@ -859,6 +851,7 @@ bool UIShellClass::Handle_Wheel(int x, int y, float delta, bool horizontal, int 
 		return(false);
 	}
 
+	// For RmlUi, a positive value scrolls down.
 	Rml::Vector2f movement = horizontal ? Rml::Vector2f(delta, 0.0f) : Rml::Vector2f(0.0f, -delta);
 	bool consumed = !Context->ProcessMouseWheel(movement, modifiers);
 	Host.Mark_Overlay_Dirty();
@@ -888,6 +881,7 @@ bool UIShellClass::Handle_Key(bool down, int code, bool repeat, int modifiers)
 	}
 
 	if (!repeat) {
+		// If we missed the last release of this key, forget who had it.
 		Input.Release_Key(virtualkey);
 	}
 
@@ -920,7 +914,7 @@ bool UIShellClass::Handle_Key(bool down, int code, bool repeat, int modifiers)
 		Input.Press_Key(virtualkey, owner);
 	}
 
-	// A text area takes its newline as typed text, and SDL types none for Enter.
+	// RmlUi only adds a new line if it gets one as text. Leave it out if Enter moved the focus.
 	if (owner == UI_INPUT_RML && key == Rml::Input::KI_RETURN && textarea != nullptr && Context->GetFocusElement() == textarea) {
 		Context->ProcessTextInput('\n');
 	}
@@ -958,14 +952,11 @@ bool UIShellClass::Handle_Text(char32_t code)
 
 
 /// <summary>
-/// Shows a screen and does not return until it closes. The caller owns the view, which is
-/// released on the way out whatever closed it.
+/// Runs a screen until it is closed. If it can't be opened, this already shows an error box.
 /// </summary>
-/// <param name="service">Run once a pass. Returning true closes the screen with
-/// UI_RESULT_SESSION_ENDED, which is how the game ends a screen the player did not
-/// answer.</param>
-/// <returns>What closed the screen. UI_RESULT_FAILED_TO_OPEN means it never opened, and
-/// the caller should carry on as though the player had chosen nothing.</returns>
+/// <param name="service">Called in a loop. Handle the window events in it, and return true to close
+/// the screen.</param>
+/// <param name="hideparent">Hide the screen below as long as this one is open.</param>
 UIResult UIShellClass::Run_Modal(UIViewClass & view, UIServiceCallback const & service, bool hideparent)
 {
 	if (!Ready) {
@@ -979,11 +970,13 @@ UIResult UIShellClass::Run_Modal(UIViewClass & view, UIServiceCallback const & s
 		return(UI_RESULT_FAILED_TO_OPEN);
 	}
 
+	// If the screen below is still opening, finish its animation.
 	if (Revealing && !Modals.empty()) {
 		Modals.back()->Reveal_Done();
 		Revealing = false;
 	}
 
+	// Load the new screen.
 	RevealShown = 0.0f;
 	RevealStart = Clock().Milliseconds();
 	Fonts->Load_Game_Fonts();
@@ -1002,6 +995,7 @@ UIResult UIShellClass::Run_Modal(UIViewClass & view, UIServiceCallback const & s
 	}
 	Quarantine_Held_Input();
 
+	// Show it.
 	char label[160];
 
 	UIViewClass * covered = (hideparent && !Modals.empty()) ? Modals.back() : nullptr;
@@ -1024,6 +1018,7 @@ UIResult UIShellClass::Run_Modal(UIViewClass & view, UIServiceCallback const & s
 		return(UI_RESULT_FAILED_TO_OPEN);
 	}
 
+	// Start the opening animation. Its width is only known after the first Tick.
 	RevealWidth = Host.Animate_Screens() ? view.Reveal_Width() : 0.0f;
 	RevealShown = 0.0f;
 	RevealStart = Clock().Milliseconds();
@@ -1043,6 +1038,7 @@ UIResult UIShellClass::Run_Modal(UIViewClass & view, UIServiceCallback const & s
 		Host.Play_Sample(UI_REVEAL_SOUND, UI_REVEAL_VOLUME);
 	}
 
+	// Run it until it is closed.
 	UIResult result = UI_RESULT_SESSION_ENDED;
 
 	while (true) {
@@ -1073,6 +1069,7 @@ UIResult UIShellClass::Run_Modal(UIViewClass & view, UIServiceCallback const & s
 		}
 	}
 
+	// Close it. The key that closed it can still be down. The game shouldn't react to it.
 	ModalClosing = true;
 	if (Ready && Input.Gesture_Owner() != UI_INPUT_NONE) {
 		Drop_Presses();
@@ -1081,6 +1078,7 @@ UIResult UIShellClass::Run_Modal(UIViewClass & view, UIServiceCallback const & s
 	view.Presenter().Discard();
 	view.Release();
 
+	// RmlUi only deletes the document in the next update.
 	if (Ready) {
 		UIReentryGuardClass updating(InContext);
 		Context->Update();
@@ -1147,11 +1145,9 @@ void UIShellClass::Report_Open_Error(UIViewClass const & view, char const * reas
 
 
 /// <summary>
-/// Puts a screen up beside the game and returns at once. The caller owns the view and must
-/// keep it alive until Hide_Modeless. With reveal set, the screen slides in as a modal one
-/// does, advancing with each Tick, unless a modal screen is up or animations are off.
+/// Shows a view while the game goes on. Handle the actions of its presenter yourself, and call
+/// Hide_Modeless before you delete the view.
 /// </summary>
-/// <returns>False when the screen could not be opened, and nothing is shown.</returns>
 bool UIShellClass::Show_Modeless(UIViewClass & view, bool reveal)
 {
 	if (!Ready || !Fonts->Shipped_Face_Loaded() || InContext) {
@@ -1171,6 +1167,7 @@ bool UIShellClass::Show_Modeless(UIViewClass & view, bool reveal)
 	Modeless.push_back(&view);
 
 	if (reveal && Modals.empty() && ModelessRevealing == nullptr && Host.Animate_Screens()) {
+		// Reveal_Width needs the finished layout.
 		{
 			UIReentryGuardClass updating(InContext);
 			Context->Update();
@@ -1233,9 +1230,6 @@ UIClockClass & UIShellClass::Clock(void)
 }
 
 
-/// <summary>
-/// Advances the interface and presents it at once, rather than at the next frame.
-/// </summary>
 void UIShellClass::Refresh(void)
 {
 	if (!Ready || InContext) {
@@ -1249,9 +1243,9 @@ void UIShellClass::Refresh(void)
 }
 
 
-/// <returns>True when the interface took the event, and the game must not act on it.
-/// A notification such as a lost capture is acted on and still answered false, because the
-/// game needs it too.</returns>
+/// <summary>
+/// Returns true if the game should ignore the event.
+/// </summary>
 bool UIShellClass::Handle_Window_Event(WindowEvent const & event)
 {
 	if (!Ready || InHook) {
@@ -1261,6 +1255,7 @@ bool UIShellClass::Handle_Window_Event(WindowEvent const & event)
 	bool const key = (event.Type == WINDOW_EVENT_KEY_DOWN || event.Type == WINDOW_EVENT_KEY_UP);
 
 #ifdef _DEBUG
+	// Show or hide the developer window.
 	if (Host.Developer_Keys_Armed() && key && !event.System && event.VirtualKey == VK_F6) {
 		if (event.Type == WINDOW_EVENT_KEY_DOWN && !event.Repeat) {
 			Deferred.ToggleDev = true;
@@ -1269,6 +1264,7 @@ bool UIShellClass::Handle_Window_Event(WindowEvent const & event)
 	}
 #endif
 
+	// Something else took the mouse, so end the presses.
 	if (event.Type == WINDOW_EVENT_CAPTURE_LOST) {
 		if (Input.Gesture_Owner() != UI_INPUT_NONE) {
 			TookCapture = false;
@@ -1315,7 +1311,7 @@ bool UIShellClass::Handle_Window_Event(WindowEvent const & event)
 		return(false);
 	}
 
-	// System keys, such as those pressed with Alt held, belong to the game.
+	// Pass the input on. Keys with Alt and F10 always go to the game.
 	if (!Input_Event(event.Type) || (key && event.System)) {
 		return(false);
 	}

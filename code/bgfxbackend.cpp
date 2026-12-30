@@ -7,9 +7,6 @@
  * See LICENSE.md for applicable additional terms and warranty disclaimers.
  ******************************************************************************/
 
-// The bgfx side of the presenter. This is the only translation unit that includes bgfx,
-// which keeps the library's headers and build settings away from the rest of the engine.
-
 #include "bgfxbackend.h"
 
 #include "bgfx_sprite_renderer.hh"
@@ -66,10 +63,9 @@ static int _DrawableWidth = 0;
 static int _DrawableHeight = 0;
 static unsigned int _ResetFlags = BGFX_RESET_FLIP_AFTER_RENDER;
 
-// True while the frame texture holds the game's own 565 layout. When the hardware cannot
-// sample that format the frame is widened to 32 bits on the way in instead.
 static bool _FrameIs565 = false;
 static unsigned int * _ConvertBuffer = NULL;
+// Converts 565 to 32-bit pixels if the renderer has no 565 textures.
 static unsigned int _ConvertTable[65536];
 
 
@@ -83,8 +79,6 @@ struct BackendVertex
 };
 
 
-// bgfx reports lost devices and shader failures through this rather than a return code,
-// so the engine would otherwise present to a black window with no explanation.
 class BackendCallback : public bgfx::CallbackI
 {
 	public:
@@ -92,10 +86,7 @@ class BackendCallback : public bgfx::CallbackI
 
 		virtual void fatal(const char * filepath, uint16_t line, bgfx::Fatal::Enum code, const char * str) override
 		{
-			// A debug check is the library's own assertion, not a renderer failure. The ones it
-			// runs while shutting down compare reference counts on interfaces that an overlay
-			// or the Direct3D debug layer is free to hold, so ending the process over one would
-			// report somebody else's reference as a crash.
+			// A failed debug check does not stop the game.
 			if (code == bgfx::Fatal::DebugCheck) {
 				DebugString("Renderer check failed at %s(%u): %s\n",
 							filepath != NULL ? filepath : "", (unsigned)line, str != NULL ? str : "");
@@ -128,9 +119,6 @@ class BackendCallback : public bgfx::CallbackI
 static BackendCallback _Callback;
 
 
-// bgfx contains cache-line-aligned render records but requests their backing arrays with
-// the allocator's default alignment. The Win32 CRT only guarantees eight-byte alignment,
-// which is insufficient when clang-cl copies those records with aligned SSE instructions.
 class BackendAllocator : public bx::AllocatorI
 {
 	public:
@@ -143,6 +131,7 @@ class BackendAllocator : public bx::AllocatorI
 				return(NULL);
 			}
 
+			// bgfx asks for less alignment than its render records need.
 			const size_t cachelinealignment = BX_CACHE_LINE_SIZE;
 			alignment = std::max(alignment, cachelinealignment);
 			return(_aligned_realloc(ptr, size, alignment));
@@ -152,9 +141,6 @@ class BackendAllocator : public bx::AllocatorI
 static BackendAllocator _Allocator;
 
 
-/// <summary>
-/// Builds the table that widens a 565 pixel to the 32 bit color the fallback path uploads.
-/// </summary>
 static void Build_Convert_Table(void)
 {
 	for (int pixel = 0; pixel < 65536; pixel++) {
@@ -167,10 +153,6 @@ static void Build_Convert_Table(void)
 }
 
 
-/// <summary>
-/// Submits one textured rectangle covering the given destination. False means the
-/// transient vertex memory ran out and nothing was submitted.
-/// </summary>
 static bool Submit_Quad(bgfx::ViewId view, bgfx::TextureHandle texture, float x, float y, float width, float height, unsigned int samplerflags, bool flipv = false, bgfx::ProgramHandle program = BGFX_INVALID_HANDLE)
 {
 	bgfx::TransientVertexBuffer buffer;
@@ -202,10 +184,6 @@ static bool Submit_Quad(bgfx::ViewId view, bgfx::TextureHandle texture, float x,
 }
 
 
-/// <summary>
-/// Builds an orthographic projection over a target measured in pixels, with the origin in
-/// its top left corner.
-/// </summary>
 void Backend_Build_Ortho_Projection(float * result, int width, int height)
 {
 	const float depthnear = 0.0f;
@@ -224,9 +202,6 @@ void Backend_Build_Ortho_Projection(float * result, int width, int height)
 }
 
 
-/// <summary>
-/// Sets a view to draw into a target of the given size using pixel coordinates.
-/// </summary>
 static void Set_View_Transform(bgfx::ViewId view, int width, int height)
 {
 	float projection[16];
@@ -236,9 +211,6 @@ static void Set_View_Transform(bgfx::ViewId view, int width, int height)
 }
 
 
-/// <summary>
-/// Discards the intermediate target the pixel art filter magnifies through.
-/// </summary>
 static void Destroy_Prescale_Target(void)
 {
 	if (bgfx::isValid(_PrescaleTarget)) {
@@ -250,10 +222,6 @@ static void Destroy_Prescale_Target(void)
 }
 
 
-/// <summary>
-/// Makes sure the pixel art filter has an intermediate target of the requested size.
-/// </summary>
-/// <returns>bool; Is a target of that size ready to render into?</returns>
 static bool Ensure_Prescale_Target(int width, int height)
 {
 	if (bgfx::isValid(_PrescaleTarget) && _PrescaleWidth == width && _PrescaleHeight == height) {
@@ -278,21 +246,13 @@ static bool Ensure_Prescale_Target(int width, int height)
 }
 
 
-/// <summary>
-/// Starts the renderer on an existing window.
-/// </summary>
-/// <param name="window">The window the frame is presented into.</param>
-/// <param name="drawablewidth">The drawable area's width in physical pixels.</param>
-/// <param name="drawableheight">The drawable area's height in physical pixels.</param>
-/// <param name="renderer">Which graphics API to ask for, or auto to let bgfx decide.</param>
-/// <param name="vsync">Should presents wait for the display's refresh?</param>
-/// <returns>bool; Did the renderer start?</returns>
 bool Backend_Init(NativeWindow const & window, int drawablewidth, int drawableheight, BackendRenderer renderer, bool vsync)
 {
 	if (_Initialized) {
 		return(true);
 	}
 
+	// Calling this before bgfx::init makes bgfx render on this thread.
 	bgfx::renderFrame();
 
 	_DrawableWidth = drawablewidth;
@@ -337,6 +297,7 @@ bool Backend_Init(NativeWindow const & window, int drawablewidth, int drawablehe
 		return(false);
 	}
 
+	// The layout has to match the ImGui shaders that we use.
 	_VertexLayout.begin()
 		.add(bgfx::Attrib::Position, 2, bgfx::AttribType::Float)
 		.add(bgfx::Attrib::TexCoord0, 2, bgfx::AttribType::Float)
@@ -370,9 +331,6 @@ bool Backend_Init(NativeWindow const & window, int drawablewidth, int drawablehe
 }
 
 
-/// <summary>
-/// Shuts the renderer down and releases everything it created.
-/// </summary>
 void Backend_Shutdown(void)
 {
 	if (!_Initialized) {
@@ -409,10 +367,6 @@ void Backend_Shutdown(void)
 }
 
 
-/// <summary>
-/// Points the renderer at a frame of the given size, replacing any earlier one.
-/// </summary>
-/// <returns>bool; Is a texture of that size ready to receive frames?</returns>
 bool Backend_Set_Frame_Size(int width, int height)
 {
 	if (!_Initialized || width <= 0 || height <= 0) {
@@ -428,9 +382,7 @@ bool Backend_Set_Frame_Size(int width, int height)
 		_FrameTexture = BGFX_INVALID_HANDLE;
 	}
 
-	// bgfx names packed formats from their low bits up, so its B5G6R5 is the layout the
-	// game already draws in. Emulated support would convert every upload on the way
-	// through, which is what the fallback below does more cheaply.
+	// bgfx names the channels from the lowest bit up, so B5G6R5 is our 565 format.
 	const bgfx::Caps * caps = bgfx::getCaps();
 	_FrameIs565 = (caps->formats[bgfx::TextureFormat::B5G6R5] & BGFX_CAPS_FORMAT_TEXTURE_2D) != 0;
 
@@ -456,9 +408,6 @@ bool Backend_Set_Frame_Size(int width, int height)
 }
 
 
-/// <summary>
-/// Tells the renderer the drawable area changed size.
-/// </summary>
 void Backend_On_Resize(int drawablewidth, int drawableheight)
 {
 	if (!_Initialized || drawablewidth <= 0 || drawableheight <= 0) {
@@ -486,14 +435,8 @@ void Backend_Set_Scale_Filter(ScaleFilter::Type filter, int sharpness)
 
 
 /// <summary>
-/// Draws the uploaded frame into the window through the configured scale filter.
-/// </summary>
-/// <returns>bool; Was it submitted? When not, nothing was drawn and the frame still needs
-/// presenting.</returns>
 static bool Present_Filtered(int destx, int desty, int destwidth, int destheight, BackendScaleMode mode)
 {
-	// Sharpening alone keeps the look of ScaleMode: the ramp between two texels is one
-	// window pixel wide for PixelArt, a whole texel for Linear, and nothing for Nearest.
 	float ramp = std::max(1.0f, (float)destwidth / (float)_FrameWidth);
 	if (mode == BACKEND_SCALE_LINEAR) {
 		ramp = 1.0f;
@@ -516,20 +459,10 @@ static bool Present_Filtered(int destx, int desty, int destwidth, int destheight
 
 
 /// <summary>
-/// Submits the frame to the window, uploading new pixels first when given any.
-/// The frame reaches the screen when Backend_End_Frame runs; whatever is submitted in
-/// between draws over it.
+/// Call Backend_End_Frame afterwards to show the frame. Anything drawn in between appears on top.
 /// </summary>
-/// <param name="pixels">The frame's top left pixel, in 16 bit 565, or NULL to present the
-/// frame uploaded last.</param>
-/// <param name="pitch">The bytes between one row of that frame and the next.</param>
-/// <param name="destx">Where the left edge of the frame lands in the window.</param>
-/// <param name="desty">Where the top edge of the frame lands in the window.</param>
-/// <param name="destwidth">How wide the frame is drawn.</param>
-/// <param name="destheight">How tall the frame is drawn.</param>
-/// <param name="mode">How the frame is filtered when it is drawn larger than it is.</param>
-/// <returns>bool; Was a frame submitted? When not, the window is unchanged and nothing should
-/// be drawn over it.</returns>
+/// <param name="pixels">NULL draws the last uploaded frame again.</param>
+/// <returns>False if nothing was drawn, for example because no frame was uploaded yet.</returns>
 bool Backend_Present(void const * pixels, int pitch, int destx, int desty, int destwidth, int destheight, BackendScaleMode mode)
 {
 	if (!_Initialized || !bgfx::isValid(_FrameTexture)) {
@@ -540,7 +473,6 @@ bool Backend_Present(void const * pixels, int pitch, int destx, int desty, int d
 		return(false);
 	}
 
-	// A minimized window has no client area to present into.
 	if (_DrawableWidth <= 0 || _DrawableHeight <= 0) {
 		return(false);
 	}
@@ -564,13 +496,10 @@ bool Backend_Present(void const * pixels, int pitch, int destx, int desty, int d
 		}
 	}
 
-	// Clearing the whole window is what paints the bars beside a frame that does not
-	// share the window's shape.
 	bgfx::setViewFrameBuffer(VIEW_PRESENT, BGFX_INVALID_HANDLE);
 	bgfx::setViewClear(VIEW_PRESENT, BGFX_CLEAR_COLOR, 0x000000FF);
 	Set_View_Transform(VIEW_PRESENT, _DrawableWidth, _DrawableHeight);
 
-	// VIEW_SPRITE runs after VIEW_PRESENT, so this draws over the frame.
 	if (_SpriteTestQuad) {
 		Sprite_Renderer_Draw_Test_Quad(destx, desty, destwidth, destheight, _FrameWidth, _FrameHeight);
 	}
@@ -587,10 +516,8 @@ bool Backend_Present(void const * pixels, int pitch, int destx, int desty, int d
 		samplerflags |= BGFX_SAMPLER_POINT;
 	}
 
-	// The pixel art filter keeps whole pixels whole. An exact multiple needs nothing but
-	// point sampling; anything else is magnified to the next whole multiple with point
-	// sampling and then shrunk to the window smoothly, which keeps edges sharp without
-	// the uneven pixel sizes that point sampling alone would give.
+	// Whole-number scales stay sharp with point sampling. For others, enlarge to the next whole
+	// number first and shrink that smoothly.
 	if (mode == BACKEND_SCALE_PIXELART && destwidth > _FrameWidth && destheight > _FrameHeight) {
 		if ((destwidth % _FrameWidth) == 0 && (destheight % _FrameHeight) == 0) {
 			samplerflags |= BGFX_SAMPLER_POINT;
@@ -615,6 +542,7 @@ bool Backend_Present(void const * pixels, int pitch, int destx, int desty, int d
 
 	_FramePointSampled = (samplerflags & BGFX_SAMPLER_POINT) != 0;
 
+	// The texture is upside down if the origin is at the bottom.
 	bool flipv = from_prescale && bgfx::getCaps()->originBottomLeft;
 	return(Submit_Quad(VIEW_PRESENT, source, (float)destx, (float)desty, (float)destwidth, (float)destheight, samplerflags, flipv));
 }
@@ -643,9 +571,6 @@ void Backend_End_Frame(void)
 }
 
 
-/// <summary>
-/// Names the graphics API the renderer settled on.
-/// </summary>
 char const * Backend_Renderer_Name(void)
 {
 	if (!_Initialized) {
@@ -655,10 +580,6 @@ char const * Backend_Renderer_Name(void)
 }
 
 
-/// <summary>
-/// Reports whether bgfx started its null renderer, which shows nothing. bgfx starts it
-/// when none of the graphics APIs it supports works on this machine.
-/// </summary>
 bool Backend_Renderer_Is_Null(void)
 {
 	return(_Initialized && bgfx::getRendererType() == bgfx::RendererType::Noop);

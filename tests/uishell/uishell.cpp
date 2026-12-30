@@ -1420,7 +1420,7 @@ TEST_CASE("the game controls presenter names the starting slider positions it ha
 	Drive(presenter, "ok");
 	REQUIRE_MESSAGE(presenter.Result.has_value(), "OK accepts the game controls");
 	CHECK_MESSAGE(*presenter.Result == UI_RESULT_ACCEPTED, "OK accepts the game controls");
-	CHECK_MESSAGE(service.Joined() == "speed 5; scroll 3; detail 2; cameo on; lines off; tooltips off; coasting off; edge on; preview off; area off; dashed off; difficulty 2; save", "OK applies the settings in the accept path's order and saves");
+	CHECK_MESSAGE(service.Joined() == "speed 5; scroll 3; detail 2; cameo on; lines off; tooltips off; coasting off; edge on; difficulty 2; save", "OK applies the settings in the accept path's order and saves");
 }
 
 
@@ -1440,7 +1440,7 @@ TEST_CASE("the game controls Sound button does nothing without an audio device")
 	Drive(presenter, "sound");
 	REQUIRE_MESSAGE(presenter.Result.has_value(), "the Sound button accepts and names the sound options next");
 	CHECK_MESSAGE(presenter.Next == UIGameControlsPresenterClass::NEXT_SOUND, "the Sound button accepts and names the sound options next");
-	CHECK_MESSAGE(service.Joined() == "speed 0; scroll 0; detail 0; cameo off; lines off; tooltips off; coasting off; edge off; preview off; area off; dashed off; save", "the in-game screen applies the game speed and no difficulty");
+	CHECK_MESSAGE(service.Joined() == "speed 0; scroll 0; detail 0; cameo off; lines off; tooltips off; coasting off; edge off; save", "the in-game screen applies the game speed and no difficulty");
 }
 
 
@@ -2674,7 +2674,7 @@ void Test_Game_Controls_Screen(Rml::Context & context, CountingSystemInterfaceCl
 			presenter.Drain();
 			REQUIRE_MESSAGE(presenter.Result.has_value(), "the Sound button accepts the screen and names the sound options next");
 			CHECK_MESSAGE(presenter.Next == UIGameControlsPresenterClass::NEXT_SOUND, "the Sound button accepts the screen and names the sound options next");
-			CHECK_MESSAGE(service.Joined() == "speed 1; scroll 2; detail 1; cameo off; lines off; tooltips on; coasting off; edge off; preview off; area off; dashed off; save", "the Sound button applies the edited settings in order and saves");
+			CHECK_MESSAGE(service.Joined() == "speed 1; scroll 2; detail 1; cameo off; lines off; tooltips on; coasting off; edge off; save", "the Sound button applies the edited settings in order and saves");
 		}
 
 		view->Release();
@@ -2766,7 +2766,7 @@ void Test_Game_Controls_Screen(Rml::Context & context, CountingSystemInterfaceCl
 		presenter.Drain();
 		REQUIRE_MESSAGE(presenter.Result.has_value(), "Enter accepts the in-game screen with a game speed and no difficulty");
 		CHECK_MESSAGE(*presenter.Result == UI_RESULT_ACCEPTED, "Enter accepts the in-game screen with a game speed and no difficulty");
-		CHECK_MESSAGE(service.Joined() == "speed 4; scroll 2; detail 1; cameo on; lines off; tooltips on; coasting off; edge off; preview off; area off; dashed off; save", "Enter accepts the in-game screen with a game speed and no difficulty");
+		CHECK_MESSAGE(service.Joined() == "speed 4; scroll 2; detail 1; cameo on; lines off; tooltips on; coasting off; edge off; save", "Enter accepts the in-game screen with a game speed and no difficulty");
 
 		view->Release();
 		context.Update();
@@ -3989,6 +3989,10 @@ void Test_Game_Options_Screen(Rml::Context & context, CountingSystemInterfaceCla
 	CHECK_MESSAGE(load->IsClassSet("disabled"), "a delete that leaves no saves takes the presses away on the same pass");
 	CHECK_MESSAGE(erase->IsClassSet("disabled"), "a delete that leaves no saves takes the presses away on the same pass");
 
+	Rml::Element * campaignframe = document->GetElementById("reveal");
+	REQUIRE_MESSAGE(campaignframe != nullptr, "the campaign menu has a frame");
+	float const campaignheight = campaignframe->GetBox().GetSize(Rml::BoxArea::Border).y;
+
 	view->Release();
 	context.Update();
 
@@ -4011,6 +4015,32 @@ void Test_Game_Options_Screen(Rml::Context & context, CountingSystemInterfaceCla
 	CHECK_MESSAGE(!shown("briefing"), "a network game's menu offers Load and Save without Delete or Restate Briefing");
 
 	networkview->Release();
+	context.Update();
+
+	UIGameOptionsState skirmish;
+	skirmish.BriefingEnabled = false;
+	UIGameOptionsPresenterClass skirmishpresenter(service, skirmish);
+	std::unique_ptr<UIViewClass> skirmishview = UI_Game_Options_View(skirmishpresenter);
+	CHECK_MESSAGE(Rml(*skirmishview).Prepare(context), "the skirmish options menu view prepares");
+	skirmishview->Show(true);
+	skirmishview->Sync();
+	context.Update();
+
+	Rml::Element * skirmishbriefing = Rml(*skirmishview).Document()->GetElementById("briefing");
+	Rml::Element * skirmisherase = Rml(*skirmishview).Document()->GetElementById("delete");
+	Rml::Element * skirmishresume = Rml(*skirmishview).Document()->GetElementById("resume");
+	Rml::Element * skirmishframe = Rml(*skirmishview).Document()->GetElementById("reveal");
+	CHECK_MESSAGE((skirmishbriefing == nullptr || !skirmishbriefing->IsVisible(true)), "a skirmish menu has no Restate Briefing");
+	REQUIRE_MESSAGE(skirmisherase != nullptr, "a skirmish menu offers Delete");
+	CHECK_MESSAGE(skirmisherase->IsVisible(true), "a skirmish menu offers Delete");
+	REQUIRE_MESSAGE(skirmishresume != nullptr, "the skirmish menu has a Resume button and a frame");
+	REQUIRE_MESSAGE(skirmishframe != nullptr, "the skirmish menu has a Resume button and a frame");
+	CHECK_MESSAGE(skirmishframe->GetBox().GetSize(Rml::BoxArea::Border).y < campaignheight, "the skirmish menu is shorter than the campaign menu");
+	float const resumebottom = skirmishresume->GetAbsoluteOffset(Rml::BoxArea::Border).y + skirmishresume->GetBox().GetSize(Rml::BoxArea::Border).y;
+	float const framebottom = skirmishframe->GetAbsoluteOffset(Rml::BoxArea::Border).y + skirmishframe->GetBox().GetSize(Rml::BoxArea::Border).y;
+	CHECK_MESSAGE(resumebottom < framebottom, "the last button of the skirmish menu is inside the frame");
+
+	skirmishview->Release();
 	context.Update();
 }
 
@@ -6758,7 +6788,7 @@ TEST_CASE("the shell runs modal screens over its host, routes their input, and s
 		CHECK_MESSAGE(named == "Fastest", "the speed slider runs backwards, so dragging it to the far end takes the fastest setting");
 		CHECK_MESSAGE(!presenter.State.CameoText, "a switch and a slider change the screen without reaching the engine");
 		CHECK_MESSAGE(quiet, "a switch and a slider change the screen without reaching the engine");
-		CHECK_MESSAGE(service.Joined() == "speed 0; scroll 2; detail 1; cameo off; lines off; tooltips on; coasting off; edge off; preview off; area off; dashed off; difficulty 2; save", "the next-screen button applies every setting in one order and saves");
+		CHECK_MESSAGE(service.Joined() == "speed 0; scroll 2; detail 1; cameo off; lines off; tooltips on; coasting off; edge off; difficulty 2; save", "the next-screen button applies every setting in one order and saves");
 		REQUIRE_MESSAGE(presenter.Result.has_value(), "and asks for the screen its button names");
 		CHECK_MESSAGE(presenter.Next == UIGameControlsPresenterClass::NEXT_SOUND, "and asks for the screen its button names");
 	}

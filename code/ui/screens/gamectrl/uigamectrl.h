@@ -40,8 +40,8 @@ class UIGameControlsServiceClass
 
 struct UIGameControlsState
 {
-	int Speed = 0;
-	int Scroll = 0;
+	int Speed = 0;	// 0 is the fastest.
+	int Scroll = 0;	// 0 is the fastest.
 	int Detail = 0;
 	int Difficulty = 0;
 	bool CameoText = false;
@@ -76,6 +76,7 @@ class UIGameControlsPresenterClass : public UIPresenterClass
 			DIFFICULTY_LEVELS = 3
 		};
 
+		// The dialog that opens after this one.
 		enum NextType {
 			NEXT_NONE,
 			NEXT_SOUND,

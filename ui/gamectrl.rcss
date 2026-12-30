@@ -11,21 +11,21 @@
 #reveal
 {
 	width: 438dp;
-	height: 315dp;
+	height: 286dp;
 	top: 50%;
-	margin-top: -157dp;
+	margin-top: -143dp;
 }
 
 .difficulty #reveal
 {
-	height: 365dp;
-	margin-top: -182dp;
+	height: 336dp;
+	margin-top: -168dp;
 }
 
 .frontend #reveal
 {
-	height: 318dp;
-	margin-top: -159dp;
+	height: 292dp;
+	margin-top: -146dp;
 }
 
 #content

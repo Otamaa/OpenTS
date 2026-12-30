@@ -26,19 +26,6 @@
  *                                                                                             *
  *                  Last Update : August 5, 1996 [JLB]                                         *
  *                                                                                             *
- *---------------------------------------------------------------------------------------------*
- * Functions:                                                                                  *
- *   CCFileClass::CCFileClass -- Default constructor for file object.                          *
- *   CCFileClass::CCFileClass -- Filename based constructor for C&C file.                      *
- *   CCFileClass::Close -- Closes the file.                                                    *
- *   CCFileClass::Error -- Handles displaying a file error message.                            *
- *   CCFileClass::Is_Available -- Checks for existence of file on disk or in mixfile.          *
- *   CCFileClass::Is_Open -- Determines if the file is open.                                   *
- *   CCFileClass::Open -- Opens a file from either the mixfile system or the rawfile system.   *
- *   CCFileClass::Read -- Reads data from the file.                                            *
- *   CCFileClass::Seek -- Moves the current file pointer in the file.                          *
- *   CCFileClass::Size -- Determines the size of the file.                                     *
- *   CCFileClass::Write -- Writes data to the file (non mixfile files only).                   *
  * - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - */
 
 #include "always.h"
@@ -113,21 +100,7 @@ static void Report_Close(CCFileClass const & file)
 }
 
 
-CCFileClass::~CCFileClass(void)
-{
-	Report_Close(*this);
-	Position = 0;
-}
 
-
-/// <summary>
-/// Handles a file error reported by the file system.
-/// This was the hook that asked the player for the disc a missing file lived on. Every file
-/// is local now, so the caller's own failure path deals with it.
-/// </summary>
-/// <param name="error">The error number, using the DOSERR.H numbering.</param>
-/// <param name="canretry">Is the caller able to retry, so that this routine may return?</param>
-/// <param name="filename">The file the error refers to, or NULL if it is not known.</param>
 void CCFileClass::Error(int , int , char const * )
 {
 }
@@ -409,10 +382,6 @@ void CCFileClass::Close(void)
 }
 
 
-/// <summary>
-/// Returns true for a file inside a resident mixfile image, which cannot be written, and
-/// otherwise flushes as the base class does.
-/// </summary>
 bool CCFileClass::Flush(void)
 {
 	if (Is_Resident()) {
@@ -422,16 +391,8 @@ bool CCFileClass::Flush(void)
 }
 
 
-/// <summary>
-/// Assigns a name to this file object and opens it in one operation.
-/// </summary>
-/// <param name="filename">The name of the file to open.</param>
-/// <param name="rights">The access rights to open the file with.</param>
-/// <returns>int; Was the file opened successfully?</returns>
 int CCFileClass::Open(char const * filename, int rights)
 {
-	// A file being written is looked for in the current directory alone, and never in a
-	// mixfile, since nothing can be written into one.
 	if ((rights & WRITE) != 0) {
 		return(CDFileClass::Open(filename, rights));
 	}
@@ -481,7 +442,6 @@ int CCFileClass::Open(int rights)
 		return(opened);
 	}
 
-	// A pak entry is read from memory, like a file in a cached mix.
 	void const * data = nullptr;
 	int size = 0;
 	if (PakStore::Find(File_Name(), &data, &size)) {

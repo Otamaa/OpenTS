@@ -26,8 +26,6 @@
  *                                                                                             *
  *                  Last Update : May 29, 1994   [JLB]                                         *
  *                                                                                             *
- *---------------------------------------------------------------------------------------------*
- * Functions:                                                                                  *
  * - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - */
 
 #pragma once
@@ -51,7 +49,6 @@ class LogicClass : public LayerClass
 		bool Submit(ObjectClass * object, bool sort=false);
 		void Remove(ObjectClass * object);
 		void Detach(AbstractClass * target, bool all=true);
-
 #ifdef _DEBUG
 		void Debug_Dump(MonoClass *mono) const;
 #endif

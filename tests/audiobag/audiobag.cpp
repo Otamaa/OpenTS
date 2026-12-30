@@ -233,7 +233,7 @@ TEST_CASE("The file cache stays in budget and drops the oldest first")
 	CHECK(reader.Reads == 3);
 	cache.Fetch("B");
 	CHECK(reader.Reads == 4);
-	REQUIRE(first != nullptr);
+	REQUIRE(first.get() != nullptr);
 	CHECK(first->size() == 100);
 }
 

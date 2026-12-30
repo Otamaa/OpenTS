@@ -20,6 +20,8 @@
 #include "listnode.h"
 
 #include <cstdlib>
+#include <map>
+#include <memory>
 
 class PKey;
 struct AssetManager;
@@ -39,6 +41,9 @@ class MixFileClass : public Node<MixFileClass *>
 		static bool Cache(char const *filename, Buffer const * buffer=NULL);
 		static bool Offset(char const *filename, void ** realptr = 0, MixFileClass ** mixfile = 0, int * offset = 0, int * size = 0);
 		static void const * Retrieve(char const *filename);
+
+		// If this has changed, call Retrieve again, because its result may have been deleted.
+		static int RemovedCount;
 		void Search_After(MixFileClass * anchor);
 		void Search_Last(void);
 

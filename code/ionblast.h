@@ -43,18 +43,8 @@ class IonBlastClass : public AbstractClass
 		static void Draw_All(void);
 
 	private:
-		/*
-		 * This is the location the blast landed at. It is the center that the ripple
-		 * expands from as well as the point the damage and the explosion animations are
-		 * applied at.
-		 */
 		Coord Position;
 
-		/*
-		 * This is the age of the blast in game frames. It doubles as the index of the
-		 * precalculated ripple surface for this frame, and when it reaches the last
-		 * of them the wave has run its course and the blast deletes itself.
-		 */
 		int Lifetime;
 
 		bool DisableIonBeam;

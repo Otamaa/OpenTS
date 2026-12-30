@@ -35,8 +35,8 @@
 static char const * const ArmorName[ARMOR_COUNT] = {
 	"none",
 	"wood",
-	"light",
-	"heavy",
+	"light",	// ARMOR_ALUMINUM
+	"heavy",	// ARMOR_STEEL
 	"concrete"
 };
 
@@ -73,15 +73,19 @@ ArmorTypeClass::~ArmorTypeClass(void)
 }
 
 
+/// <summary>
+/// Call this before other armor types are created, because the first ones have fixed numbers.
+/// </summary>
 void ArmorTypeClass::Create_Builtin(void)
 {
 	assert(ArmorTypes.Count() == 0);
 
-	// Find_Or_Make reads the name "none" as no armor at all.
+	// Find_Or_Make can't be used here, because it returns NULL for "none".
 	for (char const * name : ArmorName) {
 		new ArmorTypeClass(name);
 	}
 }
+
 
 ArmorTypeClass * ArmorTypeClass::Find_Or_Make(char const * name)
 {
@@ -108,11 +112,6 @@ bool ArmorTypeClass::Is_Based_On(ArmorTypeClass const * armor) const
 }
 
 
-/// <summary>
-/// Reads the armor's section. A BaseArmor that is unknown, or that would make the armor its own
-/// base, is logged and leaves the earlier base in place.
-/// </summary>
-/// <returns>bool; Was a section for this armor present?</returns>
 bool ArmorTypeClass::Read_INI(CCINIClass const & ini)
 {
 	if (!BASECLASS::Read_INI(ini)) {
@@ -130,8 +129,6 @@ bool ArmorTypeClass::Read_INI(CCINIClass const & ini)
 
 	std::string const basename = ini.Get_String(Name(), "BaseArmor");
 	if (!basename.empty()) {
-		//using map for quicl lookup for the armor and index dictionary
-		//this will cut alot of parsing overhead when mod having alot of armor types
 		const auto it = ArmorLookup.find(basename);
 
 		if (it == ArmorLookup.end()) {

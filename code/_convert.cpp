@@ -25,8 +25,6 @@
  *                                                                                             *
  *                    $Revision:: 2                                                           $*
  *                                                                                             *
- *---------------------------------------------------------------------------------------------*
- * Functions:                                                                                  *
  * - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - */
 
 #include "always.h"
@@ -35,7 +33,6 @@
 
 #include "vector.h"
 
-// Never destroyed, so program exit does not destroy drawers in an arbitrary order.
 TileDrawerSetClass & TileDrawers = *new TileDrawerSetClass;
 
 ConvertClass * CameoDrawer = NULL;

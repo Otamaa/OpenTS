@@ -26,33 +26,6 @@
  *                                                                                             *
  *                  Last Update : October 2, 1996 [JLB]                                        *
  *                                                                                             *
- *---------------------------------------------------------------------------------------------*
- * Functions:                                                                                  *
- *   BuildingTypeClass::As_Reference -- Fetches reference to the building type specified.      *
- *   BuildingTypeClass::Bib_And_Offset -- Determines the bib and appropriate cell offset.      *
- *   BuildingTypeClass::BuildingTypeClass -- This is the constructor for the building types.   *
- *   BuildingTypeClass::Coord_Fixup -- Adjusts coordinate to be legal for assignment.          *
- *   BuildingTypeClass::Cost_Of -- Fetches the cost of this building.                          *
- *   BuildingTypeClass::Create_And_Place -- Creates and places a building object onto the map. *
- *   BuildingTypeClass::Create_One_Of -- Creates a building of this type.                      *
- *   BuildingTypeClass::Dimensions -- Fetches the pixel dimensions of the building.            *
- *   BuildingTypeClass::Display -- Renders a generic view of building.                         *
- *   BuildingTypeClass::Flush_For_Placement -- Tries to clear placement area for this building *
- *   BuildingTypeClass::Full_Name -- Fetches the name to give this building.                   *
- *   BuildingTypeClass::Height -- Determines the height of the building in icons.              *
- *   BuildingTypeClass::Init -- Performs theater specific initialization.                      *
- *   BuildingTypeClass::Init_Anim -- Initialize an animation control for a building.           *
- *   BuildingTypeClass::Init_Heap -- Initialize the heap as necessary for the building type obj*
- *   BuildingTypeClass::Max_Pips -- Determines the maximum pips to display.                    *
- *   BuildingTypeClass::Occupy_List -- Fetches the occupy list for the building.               *
- *   BuildingTypeClass::One_Time -- Performs special one time action for buildings.            *
- *   BuildingTypeClass::Overlap_List -- Fetches the overlap list for the building.             *
- *   BuildingTypeClass::Prep_For_Add -- Prepares scenario editor for adding an object.         *
- *   BuildingTypeClass::Raw_Cost -- Fetches the raw (base) cost of this building type.         *
- *   BuildingTypeClass::Read_INI -- Fetch building type data from the INI database.            *
- *   BuildingTypeClass::Width -- Determines width of building in icons.                        *
- *   BuildingTypeClass::operator delete -- Deletes a building type object from the special heap*
- *   BuildingTypeClass::operator new -- Allocates a building type object from the special heap.*
  * - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - */
 
 #include "always.h"
@@ -98,15 +71,6 @@ void const * BuildingTypeClass::PowerOffShapes;
 void const * BuildingTypeClass::WrenchShapes;
 
 BSurface * CloakingSurface;
-
-/// <summary>
-/// Releases shape data that this type loaded through the file layer.
-/// </summary>
-static void Free_Uncached_Shape(void const *& data)
-{
-	delete [] (char *)data;
-	data = NULL;
-}
 
 Cell const BuildingTypeClass::OccupyLists[BSIZE_COUNT][32] = {
 	/* BSIZE_11,	*/ { Cell(0,0),REFRESH_EOL },
@@ -366,8 +330,6 @@ BuildingTypeClass::BuildingTypeClass(char const * ininame) :
 	IsBaseDefense(false),
 	IsSortCameoAsBaseDefense(false),
 	CloakRadiusInCells(20),
-	IsDemandLoad(false),
-	IsDemandLoadBuildup(false),
 	IsThreatRatingNode(false),
 	ProduceCashStartup(0),
 	IsProduceCashStartupOneTime(false),
@@ -401,7 +363,6 @@ BuildingTypeClass::BuildingTypeClass(char const * ininame) :
 
 	BuildupFilename.clear();
 	PowersUpBuilding.clear();
-	TheaterImageFile[0] = '\0';
 	VoxelBarrelFile[0] = '\0';
 	IsTrainable = false;
 }
@@ -414,12 +375,6 @@ BuildingTypeClass::BuildingTypeClass(char const * ininame) :
 /// </summary>
 BuildingTypeClass::~BuildingTypeClass(void)
 {
-	if (IsDemandLoad && ImageData != NULL) {
-		Free_Uncached_Shape(ImageData);
-	}
-	if (IsDemandLoadBuildup && BuildupData != NULL) {
-		Free_Uncached_Shape(BuildupData);
-	}
 	Detach_This_From_All(this, true);
 	BuildingTypes.Delete(this);
 }
@@ -448,14 +403,6 @@ void BuildingTypeClass::One_Time(void)
 }
 
 
-/// <summary>
-/// Converts a given name into a building type number.
-/// This routine matches against the name the building is known by in the game, rather
-/// than the name it is declared under in the rules.
-/// </summary>
-/// <param name="name">The given name of the building to search for.</param>
-/// <returns>Returns with the building type that matches, or STRUCT_NONE if there is no
-/// match.</returns>
 StructType BuildingTypeClass::From_Given_Name(char const * name)
 {
 	if (name != NULL) {
@@ -597,8 +544,6 @@ void BuildingTypeClass::Init(TheaterType theater)
 	PowerOffShapes = MFCD::Retrieve("POWEROFF.SHP");
 	WrenchShapes = MFCD::Retrieve("WRENCH.SHP");
 
-	char fullname[_MAX_FNAME+_MAX_EXT];
-
 	int maxcloak = 0;
 
 	for (StructType sindex = STRUCT_FIRST; sindex < BuildingTypes.Count(); sindex++) {
@@ -606,54 +551,8 @@ void BuildingTypeClass::Init(TheaterType theater)
 
 		maxcloak = std::max<int>(maxcloak, classptr->CloakRadiusInCells);
 
-		if (classptr->IsTheater) {
-
-			if (!classptr->IsDemandLoad) {
-				_makepath(fullname, NULL, NULL, classptr->Graphic_Name(), TheaterClass::As_Reference(theater).Suffix);
-				classptr->ImageData = MFCD::Retrieve(fullname);
-			} else {
-				if (classptr->ImageData != NULL) {
-					Free_Uncached_Shape(classptr->ImageData);
-				}
-			}
-
-			/*
-			**	Buildup data is probably theater specific as well. Fetch a pointer to the
-			**	data at this time as well.
-			*/
-			if (!classptr->IsDemandLoadBuildup) {
-				_makepath(fullname, NULL, NULL, classptr->BuildupFilename, TheaterClass::As_Reference(theater).Suffix);
-				classptr->BuildupData = MFCD::Retrieve(fullname);
-			} else {
-				if (classptr->BuildupData != NULL) {
-					Free_Uncached_Shape(classptr->BuildupData);
-				}
-			}
-
-			if (classptr->BuildupData) {
-				int timedelay = 1;
-				int count = ((ShapeSet const *)classptr->BuildupData)->Get_Count();
-				if (count != 0) {
-					timedelay = (5 * TICKS_PER_SECOND) / count;
-				}
-				classptr->Init_Anim(BSTATE_CONSTRUCTION, 0, count, timedelay);
-			}
-		} else if (classptr->IsNewTheater) {
-			if (classptr->IsDemandLoad) {
-				if (classptr->ImageData != NULL) {
-					Free_Uncached_Shape(classptr->ImageData);
-				}
-			}
-			if (classptr->IsDemandLoadBuildup) {
-				if (classptr->BuildupData != NULL) {
-					Free_Uncached_Shape(classptr->BuildupData);
-				}
-			}
-			classptr->Fetch_Building_Normal_Image(theater);
-		}
+		classptr->Fetch_Building_Normal_Image(theater);
 	}
-
-	Load_Uncached_Art(theater);
 
 	if (maxcloak != 0) {
 		delete CloakingSurface;
@@ -870,18 +769,12 @@ int BuildingTypeClass::Cost_Of(HouseClass * house) const
 }
 
 
-/// <summary>
-/// Is this the structure the pad aircraft are bundled into the price of?
-/// </summary>
-/// <returns>bool; Is this the first dock of the first PadAircraft entry, with the aircraft not
-/// sold separately?</returns>
 bool BuildingTypeClass::Is_Pad_Aircraft_Dock(void) const
 {
 	if (Rule->IsSeparate || Rule->PadAircraft.Count() == 0) {
 		return(false);
 	}
 
-	// A free aircraft stands in for the pad aircraft, so its price is the one that counts.
 	if (FreeUnit != NULL && FreeUnit->Fetch_RTTI() == RTTI_AIRCRAFTTYPE) {
 		return(false);
 	}
@@ -929,7 +822,7 @@ int BuildingTypeClass::Flush_For_Placement(Cell const & cell, HouseClass * house
 					if (occupier->RTTI == RTTI_TERRAIN) {
 						return(2);
 					}
-					TechnoClass * techno = dynamic_cast<TechnoClass *>(occupier); /// Note, not As_TechnoClass(), that uses Abstract to Techno, this is Object to Techno
+					TechnoClass * techno = dynamic_cast<TechnoClass *>(occupier);
 					if (techno != NULL) {
 						if (techno->RTTI == RTTI_BUILDING) {
 							if (!((BuildingClass *)techno)->Can_Upgrade(this, house)) {
@@ -959,64 +852,12 @@ int BuildingTypeClass::Flush_For_Placement(Cell const & cell, HouseClass * house
 }
 
 
-/// <summary>
-/// Loads the shapes of every building type that loads them through the file layer and has
-/// none loaded, and sets the construction animation of each type with such a buildup.
-/// </summary>
-/// <param name="theater">The theater the buildup shapes are named for.</param>
-void BuildingTypeClass::Load_Uncached_Art(TheaterType theater)
-{
-	for (int index = 0; index < BuildingTypes.Count(); index++) {
-		BuildingTypes[index]->Load_Uncached_Shapes(theater);
-	}
-}
-
-
-/// <summary>
-/// Loads the main shape and the buildup through the file layer where this type sets
-/// DemandLoad or DemandLoadBuildup and has none loaded, and sets the construction animation
-/// from a DemandLoadBuildup buildup that is loaded. A missing file leaves the shape NULL.
-/// </summary>
-/// <param name="theater">The theater the buildup is named for. The main shape uses
-/// TheaterImageFile.</param>
-void BuildingTypeClass::Load_Uncached_Shapes(TheaterType theater)
-{
-	if (IsDemandLoad && ImageData == NULL && TheaterImageFile[0] != '\0') {
-		CCFileClass file(TheaterImageFile);
-		ImageData = Load_Alloc_Data(file);
-	}
-
-	if (IsDemandLoadBuildup) {
-		if (BuildupData == NULL && !BuildupFilename.empty()) {
-			char fullname[MAX_PATH];
-			Buildup_Name(fullname, theater);
-			CCFileClass file(fullname);
-			BuildupData = Load_Alloc_Data(file);
-		}
-
-		// A rules reread can change BuildupTime without freeing a buildup that is loaded.
-		if (BuildupData != NULL) {
-			Init_Buildup_Anim();
-		}
-	}
-}
-
-
-void BuildingTypeClass::Buildup_Name(char * fullname, TheaterType theater) const
-{
-	_makepath(fullname, NULL, NULL, BuildupFilename, ".SHP");
-	Theater_Naming_Convention(fullname, theater);
-}
-
-
-/// <summary>
-/// Sets the construction animation from the buildup shape: half its frames, or GateStages
-/// plus one for a gate, spread over BuildupTime.
-/// </summary>
 void BuildingTypeClass::Init_Buildup_Anim(void)
 {
 	int timedelay = 1;
+	// The second half of the frames are the shadows.
 	int count = ((ShapeSet const *)BuildupData)->Get_Count()/2;
+	// Gates use the frames of the opening animation instead.
 	if (IsGate) {
 		count = GateStages + 1;
 	}
@@ -1027,29 +868,28 @@ void BuildingTypeClass::Init_Buildup_Anim(void)
 }
 
 
-/// <summary>
-/// Fetches the shape art for this building.
-/// This routine picks up the building's own shape along with all of its supporting art --
-/// the construction animation, the deploy and door animations, the bib and the special Z
-/// overlay -- and then fetches any voxel art the building needs as well.
-/// </summary>
-/// <param name="theater">The theater to fetch the art for.</param>
 void BuildingTypeClass::Fetch_Building_Normal_Image(TheaterType theater)
 {
 	char fullname[MAX_PATH];
 	char buffer[64];
 
-	if (!IsDemandLoadBuildup) {
-		if (!BuildupFilename.empty()) {
+	if (!BuildupFilename.empty()) {
 
-			/*
-			**	Fetch the construction animation for this building.
-			*/
-			Buildup_Name(fullname, theater);
+		/*
+		**	Fetch the construction animation for this building.
+		*/
+		BuildupData = NULL;
+		if (IsTheater) {
+			_makepath(fullname, NULL, NULL, BuildupFilename, TheaterClass::As_Reference(theater).Suffix);
 			BuildupData = MFCD::Retrieve(fullname);
-			if (BuildupData != NULL) {
-				Init_Buildup_Anim();
-			}
+		}
+		if (BuildupData == NULL) {
+			_makepath(fullname, NULL, NULL, BuildupFilename, ".SHP");
+			Theater_Naming_Convention(fullname, theater);
+			BuildupData = MFCD::Retrieve(fullname);
+		}
+		if (BuildupData != NULL) {
+			Init_Buildup_Anim();
 		}
 	}
 
@@ -1115,40 +955,26 @@ void BuildingTypeClass::Fetch_Building_Normal_Image(TheaterType theater)
 		_makepath(fullname, NULL, NULL, Graphic_Name(), ext);
 	}
 
-	ObjectTypeClass::Theater_Naming_Convention(fullname, theater);
-	strncpy(TheaterImageFile, fullname, sizeof(TheaterImageFile) - 1);
+	if (!IsTheater) {
+		ObjectTypeClass::Theater_Naming_Convention(fullname, theater);
+	}
 
 	/*
 	**	Fetch the normal game shape for this building.
 	*/
-	if (!IsDemandLoad) {
-		ImageData = MFCD::Retrieve(fullname);
-	}
+	ImageData = MFCD::Retrieve(fullname);
 
 	Fetch_Building_Voxel_Image();
 }
 
 
-/// <summary>
-/// Searches for a substring, ignoring case.
-/// The string being searched is uppercased in place, so it does not survive the call
-/// unchanged. The substring is matched as supplied and must already be uppercase.
-/// </summary>
-/// <param name="string">String to search; uppercased in place.</param>
-/// <param name="substring">Uppercase substring to search for.</param>
-/// <returns>Returns with a pointer to the substring within the string. Otherwise, NULL is
-/// returned.</returns>
+// This changes the string itself to upper case.
 static char * Upr_Strstr(char * string, char const * substring)
 {
 	return(strstr(_strupr(string), substring));
 }
 
 
-/// <summary>
-/// Fetches the voxel art for this building's turret and barrel.
-/// This routine is used by those buildings that draw their turret or barrel as a voxel
-/// rather than as an animation. The matching motion data is loaded alongside each model.
-/// </summary>
 void BuildingTypeClass::Fetch_Building_Voxel_Image(void)
 {
 	char buffer[128];
@@ -1174,6 +1000,7 @@ void BuildingTypeClass::Fetch_Building_Voxel_Image(void)
 				}
 			}
 
+			// The file of the barrel has the same name, but with BARL instead of TUR.
 			if (char * nameroot = Upr_Strstr(&buffer[4], "TUR")) {
 				*nameroot++ = 'B';
 				*nameroot++ = 'A';
@@ -1224,13 +1051,6 @@ bool BuildingTypeClass::Read_INI(CCINIClass const & ini)
 
 	if (!ini.Section_Present(IniName)) {
 		return(false);
-	}
-
-	if (IsDemandLoad && ImageData != NULL) {
-		Free_Uncached_Shape(ImageData);
-	}
-	if (IsDemandLoadBuildup && BuildupData != NULL) {
-		Free_Uncached_Shape(BuildupData);
 	}
 
 	if (BASECLASS::Read_INI(ini)) {
@@ -1354,6 +1174,7 @@ bool BuildingTypeClass::Read_INI(CCINIClass const & ini)
 
 		Rotation = IsTurretEquipped ? 32 : 1;
 
+		// A negative Power is the power that the building uses.
 		Power = ini.Get_Int(Name(), "Power", (Power > 0) ? Power : -Drain);
 		if (Power < 0) {
 			Drain = -Power;
@@ -1370,6 +1191,7 @@ bool BuildingTypeClass::Read_INI(CCINIClass const & ini)
 		ToOverlay = TGet_Class(ArtINI, Graphic_Name(), "ToOverlay", ToOverlay);
 
 		Size = ArtINI.Get_BSizeType(Graphic_Name(), "Foundation", Size);
+		// Foundation can be set for the building itself, even if it uses the image of another one.
 		BSizeType size = ArtINI.Get_BSizeType(Name(), "Foundation", Size);
 		if (size != BSIZE_FIRST) {
 			Size = size;
@@ -1387,21 +1209,10 @@ bool BuildingTypeClass::Read_INI(CCINIClass const & ini)
 		NormalZAdjust = ArtINI.Get_Int(Graphic_Name(), "NormalZAdjust", NormalZAdjust);
 		ZShapePointMove = ArtINI.Get_Point(Graphic_Name(), "ZShapePointMove", ZShapePointMove);
 		ExtraLight = ArtINI.Get_Int(Graphic_Name(), "ExtraLight", ExtraLight);
-		IsDemandLoad = ArtINI.Get_Bool(Graphic_Name(), "DemandLoad", IsDemandLoad);
-		IsDemandLoadBuildup = ArtINI.Get_Bool(Graphic_Name(), "DemandLoadBuildup", IsDemandLoadBuildup);
-		if (IsDemandLoad) {
-			ImageData = NULL;
-		}
-		if (IsDemandLoadBuildup) {
-			BuildupData = NULL;
-		}
 
 		OccupyList = OccupyLists[Size];
 		ExitList = ExitLists[Size];
 
-		/*
-		 * Graphics.
-		 */
 		ArtINI.Get_String(Graphic_Name(), "Buildup", BuildupFilename);
 
 		BuildingTypeClass::Fetch_Building_Normal_Image(Scen->Theater);
@@ -1409,9 +1220,6 @@ bool BuildingTypeClass::Read_INI(CCINIClass const & ini)
 		char defvalue[64];
 		char animcontrol[64];
 
-		/*
-		 * Animation controls.
-		 */
 		sprintf(defvalue, "%d,%d,%d", Anims[BSTATE_IDLE].Start, Anims[BSTATE_IDLE].Count, Anims[BSTATE_IDLE].Rate);
 		if (ArtINI.Get_String(Graphic_Name(), "AnimIdle", defvalue, animcontrol, sizeof(animcontrol)) > 0) {
 			sscanf(animcontrol, "%d,%d,%d", &Anims[BSTATE_IDLE].Start, &Anims[BSTATE_IDLE].Count, &Anims[BSTATE_IDLE].Rate);
@@ -1432,7 +1240,6 @@ bool BuildingTypeClass::Read_INI(CCINIClass const & ini)
 			sscanf(animcontrol, "%d,%d,%d", &Anims[BSTATE_AUX2].Start, &Anims[BSTATE_AUX2].Count, &Anims[BSTATE_AUX2].Rate);
 		}
 
-		/// ActiveAnim
 		ArtINI.Get_String(Graphic_Name(), "ActiveAnim", "", buffer, sizeof(((AnimDataType *)0)->Anim));
 		if (strlen(buffer)) {
 			strcpy(AnimData[BANIM_ACTIVE_ONE].Anim, buffer);
@@ -1456,7 +1263,6 @@ bool BuildingTypeClass::Read_INI(CCINIClass const & ini)
 			AnimData[BANIM_ACTIVE_ONE].PoweredLight = ArtINI.Get_Bool(Graphic_Name(), "ActiveAnimPoweredLight", AnimData[BANIM_ACTIVE_ONE].PoweredLight);
 		}
 
-		/// ActiveAnimTwo
 		ArtINI.Get_String(Graphic_Name(), "ActiveAnimTwo", "", buffer, sizeof(((AnimDataType *)0)->Anim));
 		if (strlen(buffer)) {
 			strcpy(AnimData[BANIM_ACTIVE_TWO].Anim, buffer);
@@ -1480,7 +1286,6 @@ bool BuildingTypeClass::Read_INI(CCINIClass const & ini)
 			AnimData[BANIM_ACTIVE_TWO].PoweredLight = ArtINI.Get_Bool(Graphic_Name(), "ActiveAnimTwoPoweredLight", AnimData[BANIM_ACTIVE_TWO].PoweredLight);
 		}
 
-		/// ActiveAnimThree
 		ArtINI.Get_String(Graphic_Name(), "ActiveAnimThree", "", buffer, sizeof(((AnimDataType *)0)->Anim));
 		if (strlen(buffer)) {
 			strcpy(AnimData[BANIM_ACTIVE_THREE].Anim, buffer);
@@ -1504,7 +1309,6 @@ bool BuildingTypeClass::Read_INI(CCINIClass const & ini)
 			AnimData[BANIM_ACTIVE_THREE].PoweredLight = ArtINI.Get_Bool(Graphic_Name(), "ActiveAnimThreePoweredLight", AnimData[BANIM_ACTIVE_THREE].PoweredLight);
 		}
 
-		/// ActiveAnimFour
 		ArtINI.Get_String(Graphic_Name(), "ActiveAnimFour", "", buffer, sizeof(((AnimDataType *)0)->Anim));
 		if (strlen(buffer)) {
 			strcpy(AnimData[BANIM_ACTIVE_FOUR].Anim, buffer);
@@ -1528,7 +1332,6 @@ bool BuildingTypeClass::Read_INI(CCINIClass const & ini)
 			AnimData[BANIM_ACTIVE_FOUR].PoweredLight = ArtINI.Get_Bool(Graphic_Name(), "ActiveAnimFourPoweredLight", AnimData[BANIM_ACTIVE_FOUR].PoweredLight);
 		}
 
-		/// SpecialAnim
 		ArtINI.Get_String(Graphic_Name(), "SpecialAnim", "", buffer, sizeof(((AnimDataType *)0)->Anim));
 		if (strlen(buffer)) {
 			strcpy(AnimData[BANIM_SPECIAL_ONE].Anim, buffer);
@@ -1552,7 +1355,6 @@ bool BuildingTypeClass::Read_INI(CCINIClass const & ini)
 			AnimData[BANIM_SPECIAL_ONE].PoweredLight = ArtINI.Get_Bool(Name(), "SpecialAnimPoweredLight", AnimData[BANIM_SPECIAL_ONE].PoweredLight);
 		}
 
-		/// SpecialAnimTwo
 		ArtINI.Get_String(Graphic_Name(), "SpecialAnimTwo", "", buffer, sizeof(((AnimDataType *)0)->Anim));
 		if (strlen(buffer)) {
 			strcpy(AnimData[BANIM_SPECIAL_TWO].Anim, buffer);
@@ -1576,7 +1378,6 @@ bool BuildingTypeClass::Read_INI(CCINIClass const & ini)
 			AnimData[BANIM_SPECIAL_TWO].PoweredLight = ArtINI.Get_Bool(Name(), "SpecialAnimTwoPoweredLight", AnimData[BANIM_SPECIAL_TWO].PoweredLight);
 		}
 
-		/// SpecialAnimThree
 		ArtINI.Get_String(Graphic_Name(), "SpecialAnimThree", "", buffer, sizeof(((AnimDataType *)0)->Anim));
 		if (strlen(buffer)) {
 			strcpy(AnimData[BANIM_SPECIAL_THREE].Anim, buffer);
@@ -1600,7 +1401,6 @@ bool BuildingTypeClass::Read_INI(CCINIClass const & ini)
 			AnimData[BANIM_SPECIAL_THREE].PoweredLight = ArtINI.Get_Bool(Name(), "SpecialAnimThreePoweredLight", AnimData[BANIM_SPECIAL_THREE].PoweredLight);
 		}
 
-		/// ProductionAnim
 		ArtINI.Get_String(Graphic_Name(), "ProductionAnim", "", buffer, sizeof(((AnimDataType *)0)->Anim));
 		if (strlen(buffer)) {
 			strcpy(AnimData[BANIM_PRODUCTION].Anim, buffer);
@@ -1622,7 +1422,6 @@ bool BuildingTypeClass::Read_INI(CCINIClass const & ini)
 			AnimData[BANIM_PRODUCTION].YSort = ArtINI.Get_Int(Name(), "ProductionAnimYSort", AnimData[BANIM_PRODUCTION].YSort);
 		}
 
-		/// PreProductionAnim
 		ArtINI.Get_String(Graphic_Name(), "PreProductionAnim", "", buffer, sizeof(((AnimDataType *)0)->Anim));
 		if (strlen(buffer)) {
 			strcpy(AnimData[BANIM_PRE_PRODUCTION].Anim, buffer);
@@ -1644,7 +1443,6 @@ bool BuildingTypeClass::Read_INI(CCINIClass const & ini)
 			AnimData[BANIM_PRE_PRODUCTION].YSort = ArtINI.Get_Int(Name(), "PreProductionAnimYSort", AnimData[BANIM_PRE_PRODUCTION].YSort);
 		}
 
-		/// TurretAnim
 		ini.Get_String(Name(), "TurretAnim", "", buffer, sizeof(((AnimDataType *)0)->Anim));
 		if (strlen(buffer)) {
 			strcpy(AnimData[BANIM_TURRET].Anim, buffer);
@@ -1672,8 +1470,8 @@ bool BuildingTypeClass::Read_INI(CCINIClass const & ini)
 		char loczz[64];
 		char ysort[64];
 
-		/// Building upgrades
 		Upgrades = ini.Get_Int(Name(), "Upgrades", Upgrades);
+		// The first entries of AnimData are the upgrades.
 		for (int i = 0; i < Upgrades; i++) {
 			sprintf(anim, "PowerUp%01dAnim", i + 1);
 			sprintf(damagedanim, "PowerUp%01dDamagedAnim", i + 1);
@@ -1728,14 +1526,6 @@ Coord const BuildingTypeClass::Coord_Fixup(Coord const & coord) const
 }
 
 
-/// <summary>
-/// Can this building legally be placed at the location specified?
-/// A building type flagged as placeable anywhere bypasses the usual terrain and
-/// adjacency restrictions.
-/// </summary>
-/// <param name="pos">The cell to test placement at.</param>
-/// <param name="house">The house that wishes to place the building.</param>
-/// <returns>bool; Is the placement legal?</returns>
 bool BuildingTypeClass::Legal_Placement(Cell const & pos, HouseClass * house) const
 {
 	if (IsCanPlaceAnywhere) {
@@ -1745,22 +1535,12 @@ bool BuildingTypeClass::Legal_Placement(Cell const & pos, HouseClass * house) co
 }
 
 
-/// <summary>
-/// Fetches the dimensions of this building in leptons.
-/// </summary>
-/// <returns>Returns with the width, height and vertical extent of the building.</returns>
 Point3D BuildingTypeClass::Lepton_Dimensions(void) const
 {
 	return(Point3D(Width() * CELL_LEPTON_W, Height() * CELL_LEPTON_H, 40 * (ZHeight * 5)));
 }
 
 
-/// <summary>
-/// Submits this building type to the CRC engine specified.
-/// This routine is used by the multiplayer sync check to prove that every machine is
-/// playing by an identical set of building rules.
-/// </summary>
-/// <param name="crc">The CRC engine to submit this object's data to.</param>
 void BuildingTypeClass::Compute_CRC(CRCEngine & crc) const
 {
 	BASECLASS::Compute_CRC(crc);
@@ -1846,7 +1626,6 @@ void BuildingTypeClass::Compute_CRC(CRCEngine & crc) const
 	crc(IsFirestormWall);
 	crc(IsHospital);
 	crc(IsArmory);
-
 	crc(IsEMPulseCannon);
 	crc(IsEMPulseNormalFiring);
 	crc(EMPulseBurst);
@@ -1895,7 +1674,6 @@ void BuildingTypeClass::Compute_CRC(CRCEngine & crc) const
 	crc(CanAIBuildThis);
 	crc(IsBaseDefense);
 	crc(CloakRadiusInCells);
-	crc(IsDemandLoadBuildup);
 	crc(IsThreatRatingNode);
 	crc(ProduceCashStartup);
 	crc(IsProduceCashStartupOneTime);
@@ -1907,43 +1685,28 @@ void BuildingTypeClass::Compute_CRC(CRCEngine & crc) const
 }
 
 
-/// <summary>
-/// Re-attaches the artwork and shared tables this building type names.
-/// The art is fetched again once the members have been read, and the footprint and exit
-/// lists are re-attached from the shared tables that match this building's size.
-/// </summary>
 void BuildingTypeClass::Post_Load(void)
 {
 	BASECLASS::Post_Load();
 
 	Fetch_Building_Voxel_Image();
-	if (IsDemandLoad) {
-		ImageData = NULL;
-	} else {
-		Fetch_Normal_Image();
-	}
+	Fetch_Normal_Image();
 
+	// Post_Load_Game sets this after everything is loaded.
 	ToTile = NULL;
 	OccupyList = OccupyLists[Size];
 	ExitList = ExitLists[Size];
 
 	Fetch_Building_Voxel_Image();
 	Fetch_Building_Normal_Image(Scen->Theater);
-	Load_Uncached_Shapes(Scen->Theater);
 }
 
 
-/// <summary>
-/// Lists the members this building type carries.
-/// </summary>
-/// <param name="stream">The stream carrying the members.</param>
 void BuildingTypeClass::Serialize(SaveStreamClass & stream)
 {
 	BASECLASS::Serialize(stream);
 
 	stream.Serialize(HeapID);
-	// OccupyList -- a shared footprint table, re-attached by size as this loads.
-	// BuildupData -- artwork, fetched from the mix files again as this loads.
 	stream.Serialize(HalfDamageSmokeLocation1);
 	stream.Serialize(HalfDamageSmokeLocation2);
 	stream.Serialize(GateCloseDelay);
@@ -1955,7 +1718,6 @@ void BuildingTypeClass::Serialize(SaveStreamClass & stream)
 	stream.Serialize(PrimaryFirePixelOffset);
 	stream.Serialize(SecondaryFirePixelOffset);
 	stream.Serialize(ToOverlay);
-	// ToTile -- named by the rules, and resolved once the tile types are in place.
 	stream.Serialize(BuildupFilename);
 	stream.Serialize(PowersUpBuilding);
 	stream.Serialize(FreeUnit);
@@ -1966,7 +1728,6 @@ void BuildingTypeClass::Serialize(SaveStreamClass & stream)
 	stream.Serialize(FactoryCategories);
 	stream.Serialize(IsAIParallelProduction);
 	stream.Serialize(ExitCoordinate);
-	// ExitList -- a shared exit table, re-attached by size as this loads.
 	stream.Serialize(StartFace);
 	stream.Serialize(Power);
 	stream.Serialize(Drain);
@@ -1977,12 +1738,7 @@ void BuildingTypeClass::Serialize(SaveStreamClass & stream)
 	stream.Serialize(Anims);
 	stream.Serialize(AnimData);
 	stream.Serialize(Upgrades);
-	// DeployingAnim -- artwork, fetched from the mix files again as this loads.
-	// UnderDoorAnim
-	// DoorAnim
-	// SpecialZOverlay
 	stream.Serialize(SpecialZOverlayZAdjust);
-	// BibShape -- artwork, fetched from the mix files again as this loads.
 	stream.Serialize(NormalZAdjust);
 	stream.Serialize(AntiAirValue);
 	stream.Serialize(AntiArmorValue);
@@ -2065,8 +1821,6 @@ void BuildingTypeClass::Serialize(SaveStreamClass & stream)
 	stream.Serialize(IsBaseDefense);
 	stream.Serialize(IsSortCameoAsBaseDefense);
 	stream.Serialize(CloakRadiusInCells);
-	stream.Serialize(IsDemandLoad);
-	stream.Serialize(IsDemandLoadBuildup);
 	stream.Serialize(IsThreatRatingNode);
 	stream.Serialize(ProduceCashStartup);
 	stream.Serialize(IsProduceCashStartupOneTime);
@@ -2074,7 +1828,6 @@ void BuildingTypeClass::Serialize(SaveStreamClass & stream)
 	stream.Serialize(ProduceCashDelay);
 	stream.Serialize(ProduceCashBudget);
 	stream.Serialize(IsProduceCashResetOnCapture);
-	stream.Serialize(TheaterImageFile);
 	stream.Serialize(GateUpSound);
 	stream.Serialize(GateDownSound);
 	stream.Serialize(IsWallOwner);
@@ -2087,23 +1840,12 @@ ClassID BuildingTypeClass::Class_ID(void) const
 }
 
 
-/// <summary>
-/// Fetches the building type of the name specified, creating it if necessary.
-/// </summary>
-/// <param name="name">The name of the building type to find.</param>
-/// <returns>Returns with a pointer to the building type, newly created if it did not
-/// already exist.</returns>
 BuildingTypeClass * BuildingTypeClass::Find_Or_Make(char const * name)
 {
 	return(TFind_Or_Make<BuildingTypeClass>(name, BuildingTypes));
 }
 
 
-/// <summary>
-/// Performs the post load game fixups for the building types.
-/// This routine sizes the shared cloaking surface so that it can serve the greediest
-/// cloak radius any building asks for, and resolves the tile each building leaves behind.
-/// </summary>
 void BuildingTypeClass::Post_Load_Game(void)
 {
 	int maxcloak = 0;
@@ -2122,9 +1864,6 @@ void BuildingTypeClass::Post_Load_Game(void)
 }
 
 
-/// <summary>
-/// Fetches the cell a weapons factory's vehicles drive out through.
-/// </summary>
 Cell BuildingTypeClass::Factory_Exit_Cell(void) const
 {
 	// A 4x3 factory uses a cell of its own right hand column, which its exit list leaves out.
@@ -2135,11 +1874,6 @@ Cell BuildingTypeClass::Factory_Exit_Cell(void) const
 }
 
 
-/// <summary>
-/// Fetches the list of cells that objects leave this building through.
-/// </summary>
-/// <returns>Returns with a pointer to the exit cell list that suits this building's
-/// size.</returns>
 Cell const * BuildingTypeClass::Exit_List(void) const
 {
 	BSizeType size = Size;
@@ -2150,13 +1884,6 @@ Cell const * BuildingTypeClass::Exit_List(void) const
 }
 
 
-/// <summary>
-/// Fetches the rectangle that this building draws within.
-/// This routine is used by the render logic to know how much screen area the building can
-/// cover. Every piece of its art is taken into account -- the normal shapes, the
-/// construction animation and the bib.
-/// </summary>
-/// <returns>Returns with the draw rectangle, or RECT_NONE if the building has no art.</returns>
 Rect BuildingTypeClass::Get_Draw_Rect(void)
 {
 	int i;
@@ -2201,11 +1928,6 @@ Rect BuildingTypeClass::Get_Draw_Rect(void)
 }
 
 
-/// <summary>
-/// Fetches the largest power drain in the list of building types.
-/// </summary>
-/// <param name="list">The list of building types to examine.</param>
-/// <returns>Returns with the greatest drain found, or zero if the list holds none.</returns>
 int BuildingTypeClass::Get_Max_Drain(DynamicVectorClass<BuildingTypeClass *> const & list)
 {
 	int maxdrain = 0;
@@ -2218,28 +1940,19 @@ int BuildingTypeClass::Get_Max_Drain(DynamicVectorClass<BuildingTypeClass *> con
 }
 
 
-/// <summary>
-/// Fetches the construction animation shapes for this building.
-/// </summary>
-/// <returns>Returns with a pointer to the buildup shape data, or NULL if there is
-/// none.</returns>
 void const * BuildingTypeClass::Get_Buildup_Data(void) const
 {
 	return(BuildupData);
 }
 
 
-/// <summary>
-/// Calculates the threat values for this base defense.
-/// This routine rates how dangerous the structure is to aircraft, armor and infantry so
-/// that the computer can weigh its base defenses against the enemy it expects to face.
-/// </summary>
 void BuildingTypeClass::Calculate_Base_Defense_Values(void)
 {
 	if (IsBaseDefense) {
 		WeaponTypeClass * weapon = Get_Weapon(0)->Weapon;
 
 		if (weapon != NULL) {
+			// An estimate of the damage over time.
 			int damage = weapon->Attack / (weapon->ROF * 0.025);
 
 			if (weapon->Bullet->IsAntiAircraft) {
@@ -2255,11 +1968,6 @@ void BuildingTypeClass::Calculate_Base_Defense_Values(void)
 }
 
 
-/// <summary>
-/// Resolves the tile that each building type leaves behind.
-/// This routine must wait until the isometric tile types have been loaded, since the
-/// rule names a tile that does not exist before then.
-/// </summary>
 void BuildingTypeClass::Post_Read_Tile_Fixup(void)
 {
 	char buffer[60];
@@ -2276,42 +1984,24 @@ void BuildingTypeClass::Post_Read_Tile_Fixup(void)
 }
 
 
-/// <summary>
-/// Can this building undeploy regardless of circumstances?
-/// This routine spots the building types that are allowed to pack themselves up even
-/// where the usual undeploy restrictions would forbid it.
-/// </summary>
-/// <returns>bool; Is undeploying always permitted for this building?</returns>
 bool BuildingTypeClass::Can_Always_Undeploy(void) const
 {
 	return(IsLimpetMine || IsMobileWar);
 }
 
 
-/// <summary>
-/// Is this building the deployed form of a mobile unit?
-/// </summary>
-/// <returns>bool; Can this building undeploy back into a unit?</returns>
 bool BuildingTypeClass::Is_Mobile_Deployer(void) const
 {
 	return(IsSensorArray || IsTickTank || IsICBMLauncher || IsArtillary || IsMobileStealth || IsJuggernaut || IsCoreDefender || IsLimpetMine);
 }
 
 
-/// <summary>
-/// Does an EM pulse leave this type alone? Unset, a structure follows IsCoreDefender.
-/// </summary>
 bool BuildingTypeClass::Is_Immune_To_EMP(void) const
 {
 	return(IsImmuneToEMP.value_or(IsCoreDefender));
 }
 
 
-/// <summary>
-/// Returns the production categories this type builds, as a mask of 1 << ProdCategoryType, or 0
-/// when it is not a factory. Without FactoryCategories= a Naval=yes vehicle factory builds Naval,
-/// a structure factory builds Default and Defense, and any other factory builds Default.
-/// </summary>
 unsigned BuildingTypeClass::Served_Categories(void) const
 {
 	if (ToBuild == RTTI_NONE) {
@@ -2336,11 +2026,6 @@ unsigned BuildingTypeClass::Served_Categories(void) const
 }
 
 
-/// <summary>
-/// Reports whether this building is a factory for the queue: one of the categories
-/// Served_Categories() returns, of the kind Factory= names. Queue kinds compare as Factory= is
-/// written, so Factory=Unit never serves the UnitType queue.
-/// </summary>
 bool BuildingTypeClass::Serves_Queue(ProductionQueueType queue) const
 {
 	if (ToBuild == RTTI_NONE || queue.Kind != ToBuild || queue.Category < PRODCAT_FIRST || queue.Category >= PRODCAT_MAX) {
@@ -2350,23 +2035,12 @@ bool BuildingTypeClass::Serves_Queue(ProductionQueueType queue) const
 }
 
 
-/// <summary>
-/// Reports whether this vehicle factory places each vehicle it releases on a free cell beside
-/// its footprint. A WeaponsFactory=yes structure drives them out instead, and a refinery,
-/// weeder, hospital or armory releases them its own way.
-/// </summary>
 bool BuildingTypeClass::Places_Vehicles_Beside(void) const
 {
 	return(ToBuild == RTTI_UNITTYPE && !IsWeaponsFactory && !IsRefinery && !IsWeeder && !IsHospital && !IsArmory);
 }
 
 
-/// <summary>
-/// Fetches the facing this building takes when it deploys.
-/// This routine is used when a mobile deployer converts between its unit and building
-/// forms so that the two share a sensible orientation.
-/// </summary>
-/// <returns>Returns with the direction the building faces once deployed.</returns>
 Dir256 BuildingTypeClass::Deploy_Facing(void) const
 {
 	if (!Is_Mobile_Deployer()) {
@@ -2382,20 +2056,12 @@ Dir256 BuildingTypeClass::Deploy_Facing(void) const
 }
 
 
-/// <summary>
-/// Fetches the RTTI type of this object.
-/// </summary>
-/// <returns>Returns with RTTI_BUILDINGTYPE.</returns>
 RTTIType BuildingTypeClass::Fetch_RTTI(void) const
 {
 	return(RTTI_BUILDINGTYPE);
 }
 
 
-/// <summary>
-/// Fetches the heap identifier of this building type.
-/// </summary>
-/// <returns>Returns with the index of this type within the building type heap.</returns>
 int BuildingTypeClass::Fetch_Heap_ID(void) const
 {
 	return(HeapID);

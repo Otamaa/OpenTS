@@ -65,9 +65,6 @@ void Draw_Cost(int cost, int maxcost, Surface & surface, Point2D const & drawpoi
 void Draw_Unit_Info(Surface *surface, ConvertClass *drawer, TechnoTypeClass *techtype, bool allowed);
 
 
-/// <summary>
-/// Creates an empty dropship loadout.
-/// </summary>
 DropshipLoadoutClass::DropshipLoadoutClass(void) :
 	EntryCount(0),
 	Entries{},
@@ -77,24 +74,12 @@ DropshipLoadoutClass::DropshipLoadoutClass(void) :
 }
 
 
-/// <summary>
-/// Destroys this dropship loadout.
-/// </summary>
 DropshipLoadoutClass::~DropshipLoadoutClass(void)
 {
 	//nothing
 }
 
 
-/// <summary>
-/// Adds a unit to this dropship loadout.
-/// The request is refused when the dropship is full or when the scenario has
-/// already been given as many of that unit as it allows. On success the cost of
-/// the unit is added to the loadout total and the scenario's tally of restricted
-/// units is charged for it.
-/// </summary>
-/// <param name="ttype">The unit to load aboard.</param>
-/// <returns>bool; Was the unit taken aboard?</returns>
 bool DropshipLoadoutClass::Add(TechnoTypeClass * ttype)
 {
 	if (EntryCount < MAX_ENTRIES) {
@@ -106,7 +91,6 @@ bool DropshipLoadoutClass::Add(TechnoTypeClass * ttype)
 			usage_index = Get_Allowable_Index(ttype);
 		}
 
-		/// If not found in allowed units, or if over max count for that type, reject
 		if (usage_index != -1 && Scen->AllowableUnitCounts[usage_index] >= Scen->AllowableUnitMaximums[usage_index]) {
 			return(false);
 		}
@@ -124,14 +108,6 @@ bool DropshipLoadoutClass::Add(TechnoTypeClass * ttype)
 }
 
 
-/// <summary>
-/// Removes a unit from this dropship loadout.
-/// The cost of the unit is refunded to the loadout total and the scenario's tally
-/// of restricted units is credited back. The remaining units close up so that the
-/// loadout has no gaps in it.
-/// </summary>
-/// <param name="index">The loadout slot to empty.</param>
-/// <returns>bool; Was a unit removed?</returns>
 bool DropshipLoadoutClass::Remove(int index)
 {
 	if (EntryCount > 0 && index >= 0 && index < EntryCount) {
@@ -142,14 +118,10 @@ bool DropshipLoadoutClass::Remove(int index)
 		}
 		TotalCost -= Entries[index]->Raw_Cost();
 
-		/// Shift entries down if not removing the last one
 		for (int i = index; i < EntryCount - 1; ++i) {
 			Entries[i] = Entries[i + 1];
 		}
 
-		/*
-		 * Null out the now-unused last slot
-		 */
 		EntryCount--;
 		Entries[EntryCount] = NULL;
 
@@ -159,11 +131,6 @@ bool DropshipLoadoutClass::Remove(int index)
 }
 
 
-/// <summary>
-/// Empties this dropship loadout.
-/// Every unit is removed one at a time, so the scenario's tally of restricted
-/// units is credited back for each of them.
-/// </summary>
 void DropshipLoadoutClass::Clear(void)
 {
 	int count = EntryCount;
@@ -176,12 +143,6 @@ void DropshipLoadoutClass::Clear(void)
 }
 
 
-/// <summary>
-/// Fetches one of the units in this loadout.
-/// </summary>
-/// <param name="index">The loadout slot to fetch.</param>
-/// <returns>Returns with the unit in that slot, or NULL if the slot is empty.</returns>
-/// <remarks>The index is not checked, so be sure it lies within the loadout.</remarks>
 TechnoTypeClass * DropshipLoadoutClass::Fetch(int index)
 {
 	return(Entries[index]);
@@ -189,13 +150,8 @@ TechnoTypeClass * DropshipLoadoutClass::Fetch(int index)
 
 
 /// <summary>
-/// Finds a unit's place in the scenario's allowable unit list.
-/// This routine is used to reach the tally and the limit the scenario has set for
-/// the unit. Units the scenario does not restrict have no place in the list.
+/// Returns -1 if there is no limit for this unit.
 /// </summary>
-/// <param name="ttype">The unit to look up.</param>
-/// <returns>Returns with the index into the allowable unit list, or -1 if the scenario
-/// places no limit on this unit.</returns>
 int DropshipLoadoutClass::Get_Allowable_Index(TechnoTypeClass * ttype)
 {
 	if (Scen->AllowableUnits.Count()) {
@@ -217,13 +173,6 @@ struct ButtonFadeEffect
 	bool StopAtLow;
 };
 
-
-/*
- * One cameo slot dissolving from one piece of art to another. The "from" art is
- * blitted over the slot as it is, then the "to" art is blitted on top of it through
- * the alpha buffer, whose level ramps up to 255 over the life of the effect. The
- * surfaces belong to the screen.
- */
 struct CrossDissolveEffect
 {
 	Rect FromRect;
@@ -239,8 +188,6 @@ struct CrossDissolveEffect
 };
 
 
-// The pre-mission screen where the player fills the dropships. Everything it needs is
-// loaded once, reused while it runs and released in one place.
 struct DropshipScreen
 {
 	static constexpr int SLOTS = DropshipLoadoutClass::MAX_ENTRIES;
@@ -983,30 +930,14 @@ struct DropshipScreen
 };
 
 
-/// <summary>
-/// Runs the dropship loadout screen until the player accepts the loadout, then records
-/// the chosen units in the player house's dropship loadouts.
-/// </summary>
-/// <remarks>The alpha and depth buffers are re-created around this screen, so anything
-/// held in them beforehand is lost.</remarks>
+
 void Dropship_Screen(void)
 {
 	DropshipScreen::Run();
 }
 
 
-/// <summary>
-/// Draws a money readout on the dropship screen.
-/// This routine restores the readout area from the clean background art before
-/// printing, so that a shrinking number does not leave the tail of the previous
-/// one behind.
-/// </summary>
-/// <param name="cost">The amount to print.</param>
-/// <param name="maxcost">The largest amount that may ever be printed here. It decides how
-/// much of the background has to be restored first.</param>
-/// <param name="surface">The clean background art to restore the readout area from.</param>
-/// <param name="title">The caption to print in front of the amount.</param>
-/// <param name="center">Should the readout be centered about the draw point?</param>
+// maxcost is the amount that was drawn last. Its area is cleared, too.
 void Draw_Cost(int cost, int maxcost, Surface & surface, Point2D const & drawpoint, char const * title, bool center, ConvertClass & drawer, Blitter const * blitter)
 {
 	static const int _width = 110;
@@ -1043,16 +974,6 @@ void Draw_Cost(int cost, int maxcost, Surface & surface, Point2D const & drawpoi
 }
 
 
-/// <summary>
-/// Draws the unit description panel on the dropship screen.
-/// This routine restores the panel from the clean background art and then, if the
-/// player is hovering over a unit, prints its name, armament, armor and cost. The
-/// text is printed in green when the unit may be taken along and red when it may
-/// not.
-/// </summary>
-/// <param name="surface">The clean background art to restore the panel from.</param>
-/// <param name="techtype">The unit to describe, or NULL to just clear the panel.</param>
-/// <param name="allowed">May the player take this unit along?</param>
 void Draw_Unit_Info(Surface *surface, ConvertClass *drawer, TechnoTypeClass *techtype, bool allowed)
 {
 	static const int _xpos = 450;

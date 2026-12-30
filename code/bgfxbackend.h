@@ -29,20 +29,17 @@ enum BackendScaleMode {
 };
 
 
-// Drawable sizes are physical pixel dimensions supplied by the application shell.
 bool Backend_Init(NativeWindow const & window, int drawablewidth, int drawableheight, BackendRenderer renderer, bool vsync);
 void Backend_Shutdown(void);
 
 bool Backend_Set_Frame_Size(int width, int height);
 void Backend_On_Resize(int drawablewidth, int drawableheight);
 
-// The filter and sharpening the next presents use. Sharpness is 0 to 100.
 void Backend_Set_Scale_Filter(ScaleFilter::Type filter, int sharpness);
 
 bool Backend_Present(void const * pixels, int pitch, int destx, int desty, int destwidth, int destheight, BackendScaleMode mode);
 void Backend_End_Frame(void);
 
-// Draws the GPU sprite path's validation quad over each presented frame.
 void Backend_Set_Sprite_Test_Quad(bool enabled);
 
 void Backend_Build_Ortho_Projection(float * result, int width, int height);

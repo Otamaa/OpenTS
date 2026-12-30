@@ -104,11 +104,6 @@ ObjectTypeClass::ObjectTypeClass(char const * ininame) :
 }
 
 
-/// <summary>
-/// Destructor for the object type object.
-/// This routine will detach the object type from the master list of object types, so that
-/// no further code can find it by name or by index.
-/// </summary>
 ObjectTypeClass::~ObjectTypeClass(void)
 {
 	ObjectTypes.Delete(this);
@@ -294,10 +289,8 @@ void ObjectTypeClass::One_Time(void)
 
 
 /// <summary>
-/// Can the building produce this type for the house, busy or not?
+/// Despite its name, needsnopower means that the building has to be switched on.
 /// </summary>
-/// <param name="needsnopower">Must the factory be powered?</param>
-/// <param name="legal">Must the house also meet the prerequisites and tech level?</param>
 bool ObjectTypeClass::Can_Be_Built_At(BuildingClass const * building, bool needsnopower, bool legal, HouseClass const * house) const
 {
 	if (building->IsInLimbo || building->House != house || !building->Class->Serves_Queue(Production_Queue())) {
@@ -378,13 +371,6 @@ BuildingClass * ObjectTypeClass::Who_Can_Build_Me(bool intheory, bool needsnopow
 }
 
 
-/// <summary>
-/// Fetches the voxel artwork for this object type.
-/// This routine will load the voxel model and the motion data that animates it, along
-/// with the turret, barrel, or weapon models that belong with it. If any piece of the set
-/// is missing or refuses to load, the whole set is thrown away so that the object type is
-/// left with no voxel artwork at all.
-/// </summary>
 void ObjectTypeClass::Fetch_Voxel_Image(void)
 {
 	char buffer[256];
@@ -392,6 +378,7 @@ void ObjectTypeClass::Fetch_Voxel_Image(void)
 
 	bool failed = false;
 
+	// Load the body.
 	_makepath(name, 0, 0, (const char *)GraphicName, ".VXL");
 	CCFileClass vxl(name);
 
@@ -418,6 +405,7 @@ void ObjectTypeClass::Fetch_Voxel_Image(void)
 
 	UnitTypeClass *utype = (UnitTypeClass *)this;
 
+	// Load the turret.
 	if (utype->RTTI != RTTI_UNITTYPE || utype->IsTurretEquipped) {
 		sprintf(buffer, "%sTUR", (const char *)utype->GraphicName);
 		_makepath(name, 0, 0, buffer, ".VXL");
@@ -446,6 +434,7 @@ void ObjectTypeClass::Fetch_Voxel_Image(void)
 			//}
 		}
 	} else if (strcmp((const char *)utype->IniName, "APC") == 0) {
+		// Load the body that the APC has in water.
 		sprintf(buffer, "%sW", (const char *)utype->GraphicName);
 		_makepath(name, 0, 0, buffer, ".VXL");
 		CCFileClass wvxl(name);
@@ -473,6 +462,7 @@ void ObjectTypeClass::Fetch_Voxel_Image(void)
 		}
 	}
 
+	// Load the barrel.
 	if (utype->RTTI != RTTI_UNITTYPE || utype->IsTurretEquipped) {
 		sprintf(buffer, "%sBARL", (const char *)utype->GraphicName);
 		_makepath(name, 0, 0, buffer, ".VXL");
@@ -501,6 +491,7 @@ void ObjectTypeClass::Fetch_Voxel_Image(void)
 			//}
 		}
 	}
+	// If one of the files is damaged, none of them is used.
 	if (!failed) {
 		int largest = Voxel.VoxLib->Get_Layer_Info(0, 0).XSize;
 		for (int i = 0; i < (int)Voxel.VoxLib->Get_Layer_Count(); i++) {
@@ -529,12 +520,6 @@ void ObjectTypeClass::Fetch_Voxel_Image(void)
 }
 
 
-/// <summary>
-/// Fetches the turret and barrel voxels for this object type.
-/// This routine is used to attach the auxiliary artwork to a unit that already has its
-/// main voxel loaded. Object types that carry no turret have nothing to fetch and are
-/// left alone.
-/// </summary>
 void ObjectTypeClass::Fetch_Aux_Voxel_Image(void)
 {
 	char buffer[256];
@@ -591,12 +576,6 @@ void ObjectTypeClass::Fetch_Aux_Voxel_Image(void)
 }
 
 
-/// <summary>
-/// Fetches the shape artwork for this object type.
-/// This routine will work out the artwork name that suits the current theater and then
-/// attach the matching shape data to the object type. A type whose artwork is not present
-/// is left with no image, which the drawing code copes with.
-/// </summary>
 void ObjectTypeClass::Fetch_Normal_Image(void)
 {
 	char fullname[260];
@@ -618,14 +597,6 @@ void ObjectTypeClass::Fetch_Normal_Image(void)
 }
 
 
-/// <summary>
-/// Fetches the object type's data from the INI database.
-/// This routine will read the attributes common to every object -- armor, strength,
-/// crushability, and the targeting flags -- from the rules database, and the artwork
-/// settings from the art database. Types that are not voxels have their shape artwork
-/// attached as part of the process.
-/// </summary>
-/// <returns>bool; Was the object type's section found and read?</returns>
 bool ObjectTypeClass::Read_INI(CCINIClass const & ini)
 {
 
@@ -666,21 +637,19 @@ bool ObjectTypeClass::Read_INI(CCINIClass const & ini)
 
 
 /// <summary>
-/// Converts an artwork name to the current theater's spelling.
-/// Only a name whose second letter is already some theater's image letter follows this
-/// convention, so the civilian artwork that carries NewTheater= in error is left alone.
+/// Changes the second letter of the name to the one for the theater. The name stays the same if
+/// this letter isn't used by any theater.
 /// </summary>
-/// <param name="name">The artwork name to adjust in place.</param>
 void ObjectTypeClass::Theater_Naming_Convention(char * name, TheaterType theater) const
 {
-	char letter = TheaterClass::As_Reference(theater).ImageLetter;
+	char letter = TheaterClass::As_Reference(theater).Char;
 
 	if (letter == '\0' || name[0] == '\0' || name[1] == '\0') {
 		return;
 	}
 
 	for (int index = 0; index < Theaters.Count(); index++) {
-		if (toupper((unsigned char)name[1]) == toupper((unsigned char)Theaters[index]->ImageLetter)) {
+		if (toupper((unsigned char)name[1]) == toupper((unsigned char)Theaters[index]->Char)) {
 			name[1] = letter;
 			return;
 		}
@@ -688,10 +657,6 @@ void ObjectTypeClass::Theater_Naming_Convention(char * name, TheaterType theater
 }
 
 
-/// <summary>
-/// Lists the members every object type carries.
-/// </summary>
-/// <param name="stream">The stream carrying the members.</param>
 void ObjectTypeClass::Serialize(SaveStreamClass & stream)
 {
 	BASECLASS::Serialize(stream);
@@ -699,11 +664,6 @@ void ObjectTypeClass::Serialize(SaveStreamClass & stream)
 	stream.Serialize(RadialColor);
 	stream.Serialize(Armor);
 	stream.Serialize(MaxStrength);
-	// ImageData -- artwork, loaded on demand.
-	// AlphaImageData -- artwork, fetched again by name in Post_Load.
-	// Voxel -- the voxel model and its motion data, loaded on demand.
-	// AuxVoxel
-	// AuxVoxel2
 	stream.Serialize(MaxSize);
 	stream.Serialize(CrushSound);
 	stream.Serialize(GraphicName);
@@ -721,10 +681,6 @@ void ObjectTypeClass::Serialize(SaveStreamClass & stream)
 	stream.Serialize(IsNewTheater);
 	stream.Serialize(IsHasRadialIndicator);
 	stream.Serialize(IsIgnoresFirestorm);
-	// VoxelIndex -- caches rendered from the voxel artwork, built again as it is drawn.
-	// AuxVoxelIndex
-	// ShadowVoxelIndex
-	// AuxVoxel2Index
 }
 
 
@@ -761,12 +717,6 @@ void ObjectTypeClass::Load_Alpha_Shape(void)
 }
 
 
-/// <summary>
-/// Re-attaches the artwork this object type names.
-/// Whatever artwork the type was holding is discarded first, and then the alpha shape
-/// is fetched again by name. The voxel libraries are deliberately left empty, since
-/// they are fetched again on demand.
-/// </summary>
 void ObjectTypeClass::Post_Load(void)
 {
 	BASECLASS::Post_Load();
@@ -819,17 +769,12 @@ ObjectTypeClass const * ObjectTypeClass::From_Name(char const * name)
 }
 
 
-/// <summary>
-/// Discards the cached voxel renderings of every object type.
-/// This routine is used by the voxel drawing code when the shared render buffer can no
-/// longer take another entry. Throwing away every type's cached images frees the buffer
-/// so that drawing can carry on.
-/// </summary>
 void ObjectTypeClass::Clear_Voxel_Indexes(void)
 {
 	for (int classid = 0; classid < ObjectTypes.Count(); classid++) {
 		ObjectTypes[classid]->Clear_Voxel_Index();
 	}
 
+	// The indexes point into this buffer.
 	VoxelStaticBuffer.Reset();
 }

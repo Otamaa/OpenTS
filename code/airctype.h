@@ -37,10 +37,6 @@ class AircraftTypeClass : public TechnoTypeClass
 		*/
 		AircraftType HeapID;
 
-		/*
-		 * Can this aircraft lift a vehicle and ferry it elsewhere? A carryall offers the
-		 * "tote" action over a friendly vehicle and carries its cargo slung underneath.
-		 */
 		bool IsCarryall;
 
 		/*
@@ -58,14 +54,12 @@ class AircraftTypeClass : public TechnoTypeClass
 		*/
 		bool IsLandable;
 
-		// A particle system started at this object every TrailParticleInterval frames.
+		// Shots per salvo. If this is 0 or less, strafing aircraft fire 5 shots and others 2.
 		char TrailParticleSystem[24];
 		int TrailParticleInterval;
 
-		// Zero and negative values select the default salvo size for the attack style.
 		int Salvo;
 
-		// AttackController=: how the aircraft attacks.
 		AttackControllerType AttackController;
 
 		AircraftTypeClass(char const * ininame = NULL);

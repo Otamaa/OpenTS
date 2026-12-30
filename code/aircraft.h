@@ -26,8 +26,6 @@
  *                                                                                             *
  *                  Last Update : November 28, 1994 [JLB]                                      *
  *                                                                                             *
- *---------------------------------------------------------------------------------------------*
- * Functions:                                                                                  *
  * - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - */
 
 #pragma once
@@ -186,7 +184,6 @@ class AircraftClass : public FootClass
 
 	public:
 
-		// During a strafing pass, an out-of-range attempt still uses a shot.
 		int SalvoShotsRemaining;
 
 		/*
@@ -196,11 +193,7 @@ class AircraftClass : public FootClass
 		*/
 		bool Passenger;
 
-		/*
-		 * If this aircraft is committed to a strafing run, then this flag will be true. It
-		 * is reported to the locomotor through Is_Locked so the aircraft will hold its
-		 * heading, and it keeps the aircraft from commencing a new order until the run ends.
-		 */
+		// The aircraft has fired during a strafing pass, so it flies straight on.
 		bool IsLockedStraight;
 
 	private:
@@ -216,6 +209,7 @@ class AircraftClass : public FootClass
 		**	number of attack runs the aircraft has left. When this value reaches
 		**	zero then the aircraft is technically out of ammo.
 		*/
+		// Unused. Ammo has the remaining rounds.
 		int AttacksRemaining;
 
 		/*
@@ -227,10 +221,6 @@ class AircraftClass : public FootClass
 		int Do_MISSION_MOVE_Carryall(void);
 		int Do_MISSION_MOVE_Normal(void);
 
-		/*
-		 * This is the name of the scenario INI section that lists the aircraft to be
-		 * placed upon the map when the scenario begins.
-		 */
 		static char const * const INI_NAME;
 };
 

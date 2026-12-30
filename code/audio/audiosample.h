@@ -7,9 +7,6 @@
  * See LICENSE.md for applicable additional terms and warranty disclaimers.
  ******************************************************************************/
 
-// Decoded samples and the cache that owns them. Everything here runs on the game
-// thread; the mixer only reads the PCM of samples the game has pinned for it.
-
 #pragma once
 
 #include "audio/audiobag.h"
@@ -35,25 +32,18 @@ class AudioSampleClass
 		size_t Bytes(void) const { return((size_t)Frames * Channels * sizeof(int16_t)); }
 		int16_t const * Data(void) const { return(Pcm.get()); }
 
-		// Number of holders that may still hand the sample to the mixer. Only an
-		// unpinned sample can be evicted.
-		int PinCount = 0;
+		int PinCount = 0; // Only unused samples are removed from the cache.
 
 		uint64_t Key = 0;
 		uint32_t LastUse = 0;
 };
 
 
-// Supplies file contents to the cache. The engine's reader goes through the
-// game's file layer; tests supply memory.
 class AudioAssetReaderClass
 {
 	public:
 		virtual ~AudioAssetReaderClass(void) = default;
 		virtual bool Read(char const * filename, std::vector<uint8_t> & bytes) = 0;
-
-		// Reads part of a file; fails unless the whole range exists. A size of
-		// zero tests that the file is there.
 		virtual bool Read_Range(char const * filename, size_t offset, size_t size, std::vector<uint8_t> & bytes);
 };
 
@@ -67,24 +57,16 @@ class AudioSampleCacheClass
 		AudioSampleCacheClass(AudioSampleCacheClass const &) = delete;
 		AudioSampleCacheClass & operator=(AudioSampleCacheClass const &) = delete;
 
-		// Both return a pinned sample, or null when the data cannot be decoded or is
-		// too large for the cache. A blob is an AUD in memory; its size may be zero
-		// when only the header knows it. The blob's contents are hashed, so a buffer
-		// refilled with a different sample misses rather than replaying the old one.
 		AudioSampleClass * Acquire_Blob(void const * blob, size_t size);
 		AudioSampleClass * Acquire_Named(char const * basename, AudioAssetReaderClass & reader);
 
 		void Release(AudioSampleClass * sample);
 
-		// Forgets every entry decoded from the blob; call before the buffer is freed.
 		void Invalidate_Blob(void const * blob);
 
-		// Named lookups try these banks before any file. Flush after loading so
-		// that names which already failed are looked up again.
 		AudioBankClass & Bank(void) { return(Banks); }
 		AudioBankClass const & Bank(void) const { return(Banks); }
-
-		// Drops every unpinned entry and returns how many pinned ones remain.
+		
 		unsigned Flush(void);
 
 		size_t Bytes(void) const { return(TotalBytes); }
@@ -94,8 +76,6 @@ class AudioSampleCacheClass
 		static uint64_t Hash_Bytes(void const * data, size_t size, uint64_t seed);
 		static uint64_t Hash_Name(char const * basename);
 
-		// The extensions tried for a named sample, in order of preference, so a loose
-		// modded file wins over an archived one.
 		static int const FORMAT_COUNT = 5;
 		static char const * const FORMAT_EXTENSIONS[FORMAT_COUNT];
 
@@ -109,13 +89,12 @@ class AudioSampleCacheClass
 
 		std::unordered_map<uint64_t, std::unique_ptr<AudioSampleClass>> Table;
 
-		// Which extension a name resolved to last time, or -1 when none was found, so
-		// a re-load after eviction and a missing sound both skip the probing.
+		// Index into FORMAT_EXTENSIONS, or -1 if there is no usable file.
 		std::unordered_map<uint64_t, int> NameFormats;
 
 		AudioBankClass Banks;
 
-		size_t Budget;
+		size_t Budget; // In bytes. The samples in use can exceed it.
 		size_t MaxSample;
 		size_t TotalBytes = 0;
 		uint32_t Clock = 0;
