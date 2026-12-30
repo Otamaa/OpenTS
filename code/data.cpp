@@ -31,12 +31,21 @@
 
 #include "data.h"
 
+#include "_stringtable.h"
+#include "ccfile.h"
+#include "dbgprint.h"
+#include "opents_strings.h"
 #include "sdl/sdlwindow.h"
 #include "utf8.h"
 
 #include <new.h>
 
+#include <format>
+#include <string>
+#include <vector>
+
 HINSTANCE LanguageResources;
+static std::vector<char const *> Translations;
 
 /***********************************************************************************************
  * Load_Alloc_Data -- Allocates a buffer and loads the file into it.                           *
@@ -204,6 +213,9 @@ char const * Fetch_String(int id)
 	*/
 	if (id == -1 || id == TXT_NONE) return("");
 
+	if (id >= 0 && id < static_cast<int>(Translations.size()) && Translations[id] != nullptr) {
+		return(Translations[id]);
+	}
 	/*
 	**	Adjust the 'time stamp' tracking value. This is an artificial value used merely to track
 	**	the relative age of the strings requested.
@@ -261,7 +273,52 @@ char const * Fetch_String(int id)
 }
 
 
+static void Load_String_Table(char const * name, CSFRole role)
+{
+	CCFileClass file(name);
+	if (!file.Is_Available() || !file.Open()) {
+		return;
+	}
+
+	int const size = file.Size();
+	std::vector<std::byte> data(size > 0 ? size : 0);
+	bool const read = !data.empty() && file.Read(data.data(), size) == size;
+	file.Close();
+
+	if (read && StringTable.Load(data, role)) {
+		DebugString("String table %s loaded.\n", name);
+	} else {
+		DebugString("String table %s skipped: it is damaged or in another language.\n", name);
+	}
+}
 /// <summary>
+void Load_String_Tables(void)
+{
+	Translations.clear();
+	StringTable.Clear();
+
+	Load_String_Table("TIBSUN.CSF", CSFRole::BASE);
+	Load_String_Table("OPENTS.CSF", CSFRole::ANY_LANGUAGE);
+	Load_String_Table(std::format("OPENTS_{}.CSF", StringTable.Language_Letter()).c_str(), CSFRole::SAME_LANGUAGE);
+
+	for (int index = 0; index < 100; index++) {
+		Load_String_Table(std::format("STRINGTABLE{:02}.CSF", index).c_str(), CSFRole::SAME_LANGUAGE);
+	}
+
+	if (StringTable.Is_Empty()) {
+		return;
+	}
+
+	for (OpenTSStringName const & entry : OpenTSStringNames) {
+		char const * const text = StringTable.Find(entry.Name);
+		if (text != nullptr) {
+			if (entry.Id >= static_cast<int>(Translations.size())) {
+				Translations.resize(entry.Id + 1, nullptr);
+			}
+			Translations[entry.Id] = text;
+		}
+	}
+}
 /// Returns the uncompressed size in units of 8000 bytes.
 /// </summary>
 /// <param name="palette">Receives the palette of the picture. Can be NULL.</param>

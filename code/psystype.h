@@ -196,9 +196,15 @@ class ParticleSystemTypeClass : public ObjectTypeClass
 		int LineJitter;
 		int LineCount;
 
+		// Forks off each strand of an Arc system.
+		int LineBranches;
+
 		// New smoke and sparks appear anywhere within EmitRadius, EmitHeight leptons up.
 		int EmitRadius;
 		int EmitHeight;
+
+		// Particles a weather system adds each time it spawns.
+		int EmitCount;
 
 		// Frames a railgun's laser lasts.
 		int LaserDuration;

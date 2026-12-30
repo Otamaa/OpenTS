@@ -9,6 +9,8 @@
 
 #include "always.h"
 
+#include "combat.h"
+
 #include "particle.h"
 
 #include "_alpha.h"
@@ -391,6 +393,8 @@ void ParticleClass::Railgun_Behavior_AI(void)
 	if (System != NULL) {
 		Coord const offset = System->Particle_Offset(*Class, PositionCoord);
 		if (offset != Coord(0, 0, 0)) {
+			// The position is rebuilt from PrecisePosition each frame, so the offset goes there too.
+			PrecisePosition += Vector3((float)offset.X, (float)offset.Y, (float)offset.Z);
 			Set_Coord(PositionCoord + offset);
 		}
 	}
@@ -663,6 +667,12 @@ void ParticleClass::Behavior_AI(void)
 			break;
 		case BEHAVIOR_WEB:
 			Web_Behavior_AI();
+			break;
+		case BEHAVIOR_DEBRIS:
+		case BEHAVIOR_WEATHER:
+		case BEHAVIOR_ORB:
+		case BEHAVIOR_SWARM:
+			Thrown_Behavior_AI();
 			break;
 		default:
 			break;
@@ -1023,6 +1033,10 @@ int ParticleClass::Shape_Number(void) const
 		case BEHAVIOR_WEB:
 			return(StateAI);
 
+		case BEHAVIOR_DEBRIS:
+		case BEHAVIOR_WEATHER:
+		case BEHAVIOR_ORB:
+		case BEHAVIOR_SWARM:
 		case BEHAVIOR_WEAKGAS:
 			return(StateAI);
 	}
@@ -1055,3 +1069,103 @@ ObjectTypeClass const * ParticleClass::Class_Of(void) const
 {
 	return(Class);
 }
+
+/// <summary>
+/// The velocity a piece of debris is thrown with, or weather falls with.
+/// </summary>
+Vector3 ParticleClass::Launch_Velocity(ParticleTypeClass const & type)
+{
+	if (type.BehavesLike == BEHAVIOR_WEATHER) {
+		return(Vector3(0.0f, 0.0f, -(float)(type.Velocity + type.Extra_Speed())));
+	}
+
+	int const x = type.XVelocity > 0 ? Scen->RandomNumber(-type.XVelocity, type.XVelocity) : 0;
+	int const y = type.YVelocity > 0 ? Scen->RandomNumber(-type.YVelocity, type.YVelocity) : 0;
+	if (type.BehavesLike == BEHAVIOR_SWARM) {
+		return(Vector3(0.0f, 0.0f, 0.0f));
+	}
+
+	int const z = type.MinZVelocity + (type.ZVelocityRange > 0 ? Scen->RandomNumber(0, type.ZVelocityRange) : 0);
+	return(Vector3((float)x, (float)y, (float)z + type.Extra_Speed()));
+}
+
+
+/// <summary>
+/// Moves debris, weather, orbs or swarm members by a frame.
+/// </summary>
+/// <returns>bool; Did it come to rest on the ground or a bridge?</returns>
+bool ParticleClass::Fly(ParticleTypeClass const & type, Vector3 & position, Vector3 & velocity, int & bounces)
+{
+	float const old_height = position.Z;
+
+	if (type.BehavesLike == BEHAVIOR_DEBRIS) {
+		velocity.Z -= (float)Rule->Gravity;
+	} else if (type.BehavesLike == BEHAVIOR_ORB) {
+		// The first burst dies away as homing takes over.
+		velocity = 0.9f * velocity;
+	} else if (type.WindEffect > 0 && ::Frame % std::max(10 / type.WindEffect, 1) == 0) {
+		position.X += SmokeWindX[Rule->WindDirection];
+		position.Y += SmokeWindY[Rule->WindDirection];
+	}
+	position += velocity;
+
+	Coord const coord((int)position.X, (int)position.Y, (int)position.Z);
+	int ground = Map.Get_Height_GL(coord);
+	if (Map[coord].IsUnderBridge && old_height >= ground + BRIDGE_LEPTON_HEIGHT) {
+		ground += BRIDGE_LEPTON_HEIGHT;
+	}
+	if (position.Z > ground) {
+		return(false);
+	}
+
+	position.Z = (float)ground;
+
+	// Orbs and swarms skim the ground without coming to rest on it.
+	if (type.BehavesLike == BEHAVIOR_ORB || type.BehavesLike == BEHAVIOR_SWARM) {
+		return(false);
+	}
+	return(!type.Try_Bounce(bounces, velocity.X, velocity.Y, velocity.Z));
+}
+
+
+/// <summary>
+/// Steps a debris or weather animation, which loops for as long as the particle lasts.
+/// </summary>
+int ParticleClass::Next_State(ParticleTypeClass const & type, int state, int tick)
+{
+	if (type.EndStateAI <= 0 || tick % std::max<int>(type.StateAIAdvance, 1) != 0) {
+		return(state);
+	}
+	return(state + 1 < type.EndStateAI ? state + 1 : 0);
+}
+
+
+void ParticleClass::Thrown_Behavior_AI(void)
+{
+	bool const struck = Fly(*Class, PrecisePosition, MovementDirection, Bounces);
+	Coord coord((int)PrecisePosition.X, (int)PrecisePosition.Y, (int)PrecisePosition.Z);
+	StateAI = Next_State(*Class, StateAI, RemainingEC);
+
+	bool arrived = false;
+	if (!struck && System != NULL) {
+		Coord const offset = System->Particle_Offset(*Class, coord);
+		PrecisePosition += Vector3((float)offset.X, (float)offset.Y, (float)offset.Z);
+		coord = coord + offset;
+		arrived = System->Has_Arrived(*Class, coord);
+	}
+	Set_Coord(coord);
+
+	if (struck || arrived) {
+		IsToDie = true;
+		HasImpacted = true;
+		if (System != NULL) {
+			System->Spawn_Impact(*Class, coord);
+		}
+
+		// Only particle objects can hurt: a VisualOnly system holds harmless particles.
+		if (Class->Damage > 0 && Class->Warhead != NULL) {
+			Explosion_Damage(coord, Class->Damage, NULL, Class->Warhead);
+		}
+	}
+}
+

@@ -363,6 +363,8 @@ int Init_Game(int , char * [])
 
 	DebugStringNoPrefix(" ...OK\n");
 	AudioEngine.Load_Banks();
+	DebugString("Init String Tables\n");
+	Load_String_Tables();
 
 	DebugString("Init Campaigns\n");
 	Init_Campaigns();

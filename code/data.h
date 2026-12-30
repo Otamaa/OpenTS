@@ -40,6 +40,7 @@ int Load_Picture(FileClass &file, Buffer & scratchbuf, Buffer & destbuf, unsigne
 void * Load_Alloc_Data(FileClass & file);
 int Load_Uncompress(FileClass & file, Buffer & uncomp_buff, Buffer & dest_buff, void * reserved_data);
 char const * Fetch_String(int id);
+void Load_String_Tables(void);
 void * Hires_Load(char * name);
 
 bool Init_Language_Resources(bool show_error);

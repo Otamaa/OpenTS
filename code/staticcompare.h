@@ -12,9 +12,35 @@
 #include "shapecensus.h"
 
 
-// Debug comparison of the tree and overlay draws. Each draw's pixels are copied before and
-// after the software blitter runs, and the GPU then repeats every draw on its own, so this
-// checks the pixel rules, not placement, row depths or the order of draws.
+class DepthShapeClass;
+class Surface;
+
+
+// Debug comparison of the tree and overlay draws. The GPU path works out each draw's
+// clipping, row depths and pixels from the request alone, and they are checked against
+// what the software blitter did. Each draw is still compared on its own, so this does not
+// check the order of draws.
+
+// One shape draw as Draw_Shape hands it to the blitter. X and Y are relative to the window.
+struct StaticDrawRequestType
+{
+	Surface * Target;
+	void const * Data;
+	bool RLE;
+	int WindowX;
+	int WindowY;
+	int WindowWidth;
+	int WindowHeight;
+	int X;
+	int Y;
+	int Width;
+	int Height;
+	int ZDepth;
+	int ZGrad;
+	DepthShapeClass * DepthShape;
+	int DepthShapeX;
+	int DepthShapeY;
+};
 
 void Static_Compare_Enable(bool enabled);
 
@@ -23,7 +49,7 @@ void Static_Compare_Arm(void);
 bool Static_Compare_Armed(void);
 
 // Around one shape blit. Rows are only captured for a supported rule.
-void Static_Compare_Begin_Draw(ShapeSourceType source, bool supported, bool darken, bool depth,
+void Static_Compare_Begin_Draw(ShapeSourceType source, bool supported, bool darken, bool depth, StaticDrawRequestType const & request,
 							   unsigned short const * colors, int levels, int brightness, unsigned short mask);
 void Static_Compare_End_Draw(void);
 bool Static_Compare_Capturing(void);

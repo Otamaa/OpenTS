@@ -4679,7 +4679,7 @@ char const * CellClass::Tiberium_Name(void) const
 	TiberiumType tib = Tiberium_Type_Here();
 
 	if (tib != TIBERIUM_NONE) {
-		return(Tiberiums[tib]->GivenName);
+		return(Tiberiums[tib]->Full_Name());
 	}
 
 	return(NULL);

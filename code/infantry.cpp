@@ -2845,11 +2845,11 @@ const char * InfantryClass::Full_Name(void) const
 
 	if (Class->IsDisguised && !House->Is_Player_Control()) {
 		if (auto disguise = Disguise_Type()) {
-			return(disguise->GivenName);
+			return(disguise->Full_Name());
 		}
 	}
 
-	return(Class->GivenName);
+	return(Class->Full_Name());
 }
 
 

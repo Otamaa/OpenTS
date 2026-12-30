@@ -9925,7 +9925,7 @@ RTTIType BuildingClass::Fetch_RTTI(void) const
 
 char const * BuildingClass::Full_Name(void) const
 {
-	return(Class->GivenName);
+	return(Class->Full_Name());
 }
 
 

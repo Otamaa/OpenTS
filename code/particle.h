@@ -50,6 +50,12 @@ class ParticleClass : public ObjectClass
 		void Gas_Behavior_AI(void);
 		void Railgun_Behavior_AI(void);
 		void Smoke_Behavior_AI(void);
+		void Thrown_Behavior_AI(void);
+
+		// The flight of debris and weather, shared with the records of VisualOnly systems.
+		static Vector3 Launch_Velocity(ParticleTypeClass const & type);
+		static bool Fly(ParticleTypeClass const & type, Vector3 & position, Vector3 & velocity, int & bounces);
+		static int Next_State(ParticleTypeClass const & type, int state, int tick);
 		void Spark_Behavior_AI(void);
 		void Fire_Behavior_AI(void);
 		void Web_Behavior_AI(void);

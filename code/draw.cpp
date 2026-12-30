@@ -178,7 +178,14 @@ void Draw_Shape(Surface & surface, ConvertClass & convert, ShapeSet const * shap
 				bool darken = false;
 				bool depth = false;
 				bool const supported = convert.Comparable_Rule(blitter, darken, depth);
-				Static_Compare_Begin_Draw(source, supported, darken, depth, convert.Alpha_Color_Table(),
+				StaticDrawRequestType const request = {
+					&surface, buffer, true,
+					window.X, window.Y, window.Width, window.Height,
+					x, y, rect.Width, rect.Height,
+					height_offset, (int)zgrad,
+					z_shape, zpoint.X, zpoint.Y,
+				};
+				Static_Compare_Begin_Draw(source, supported, darken, depth, request, convert.Alpha_Color_Table(),
 										  convert.Alpha_Levels(), intensity, convert.Shade_Mask());
 			}
 			RLE_Blit(surface, window, Rect(x, y, rect.Width, rect.Height), shape, rect, rect, *blitter, height_offset, zgrad, intensity, 0, z_shape, zpoint);
@@ -199,7 +206,14 @@ void Draw_Shape(Surface & surface, ConvertClass & convert, ShapeSet const * shap
 				bool darken = false;
 				bool depth = false;
 				bool const supported = convert.Comparable_Rule(blitter, darken, depth);
-				Static_Compare_Begin_Draw(source, supported, darken, depth, convert.Alpha_Color_Table(),
+				StaticDrawRequestType const request = {
+					&surface, buffer, false,
+					window.X, window.Y, window.Width, window.Height,
+					x, y, rect.Width, rect.Height,
+					height_offset, (int)zgrad,
+					z_shape, zpoint.X, zpoint.Y,
+				};
+				Static_Compare_Begin_Draw(source, supported, darken, depth, request, convert.Alpha_Color_Table(),
 										  convert.Alpha_Levels(), intensity, convert.Shade_Mask());
 			}
 			Bit_Blit(surface, window, Rect(x, y, rect.Width, rect.Height), shape, shape.Get_Rect(), rect, *blitter, height_offset, zgrad, intensity, 0);

@@ -46,6 +46,7 @@ class AbstractTypeClass : public AbstractClass
 		*/
 		TStringID<48> GivenName;
 
+		TStringID<31> UINameLabel;
 		AbstractTypeClass(char const * ininame = NULL);
 		virtual ~AbstractTypeClass(void) override;
 
@@ -61,7 +62,7 @@ class AbstractTypeClass : public AbstractClass
 		virtual bool Read_INI(CCINIClass const & ini);
 		virtual bool Write_INI(CCINIClass & ini) const;
 
-		const char * Full_Name(void) const {return(GivenName);}
+		char const * Full_Name(void) const;
 		char const * Name(void) const {return(IniName);}
 };
 

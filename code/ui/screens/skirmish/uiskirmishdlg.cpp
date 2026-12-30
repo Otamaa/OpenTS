@@ -175,7 +175,7 @@ void UI_Skirmish_State(UISkirmishState & state)
 		}
 
 		UISkirmishOption option;
-		option.Label = (char const *)house->GivenName;
+		option.Label = house->Full_Name();
 		option.Value = index;
 		if (index == Session.House) {
 			state.Side = (int)state.Sides.size();

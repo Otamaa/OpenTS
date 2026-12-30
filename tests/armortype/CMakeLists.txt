@@ -7,7 +7,10 @@ opents_add_test(ArmorTypeTest
     SOURCES armortypetest.cpp
     ENGINE
         armortype.cpp
-        abstract.cpp
+	stringtable.cpp
+        _stringtable.cpp
+        abstype.cpp
+	abstract.cpp
         mempool.cpp
         abstype.cpp
         classids.cpp

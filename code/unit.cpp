@@ -6566,7 +6566,7 @@ RTTIType UnitClass::Fetch_RTTI(void) const
 
 char const * UnitClass::Full_Name(void) const
 {
-	return(Class->GivenName);
+	return(Class->Full_Name());
 }
 
 

@@ -121,6 +121,18 @@ bool ParticleSystemClass::Can_Be_Visual(void) const
 			}
 			return(true);
 
+		case PSYS_BEHAVIOR_DEBRIS:
+			return(Is_Harmless(*held, BEHAVIOR_DEBRIS));
+
+		case PSYS_BEHAVIOR_WEATHER:
+			return(Is_Harmless(*held, BEHAVIOR_WEATHER));
+
+		case PSYS_BEHAVIOR_ORB:
+			return(Is_Harmless(*held, BEHAVIOR_ORB));
+
+		case PSYS_BEHAVIOR_SWARM:
+			return(Is_Harmless(*held, BEHAVIOR_SWARM));
+
 		case PSYS_BEHAVIOR_FIRE:
 			// Fire never turns into another particle.
 			return(Is_Harmless(*held, BEHAVIOR_FIRE));
@@ -1042,6 +1054,56 @@ void ParticleSystemClass::Draw_Lines(Rect const & cliprect) const
 }
 
 
+static void Draw_Jagged(Coord const & from, Coord const & to, int segments, int jitter, unsigned int strand, RGBClass const & color, Rect const & cliprect)
+{
+	Coord previous = from;
+	for (int segment = 1; segment <= segments; segment++) {
+		Coord next = to;
+		if (segment < segments) {
+			unsigned int const seed = strand * 131 + segment * 17 + 1;
+			next = from + Coord((to.X - from.X) * segment / segments, (to.Y - from.Y) * segment / segments, (to.Z - from.Z) * segment / segments);
+			next = next + Coord(
+					Arc_Wobble(seed * 2654435761u, jitter),
+					Arc_Wobble(seed * 2246822519u, jitter),
+					Arc_Wobble(seed * 3266489917u, jitter));
+		}
+		Draw_Line_Segment(previous, next, color, cliprect);
+		previous = next;
+	}
+}
+
+
+/// <summary>
+/// Draws branching lightning from the system to its aim point, changing shape every frame.
+/// </summary>
+void ParticleSystemClass::Draw_Arc(Rect const & cliprect) const
+{
+	Coord const target = Aim_Point();
+	if (target == COORD_NONE || Is_Hidden_By_Fog(PositionCoord) || Is_Hidden_By_Fog(target)) {
+		return;
+	}
+
+	Coord const span = target - PositionCoord;
+	for (int strand = 0; strand < Class->LineCount; strand++) {
+		unsigned int const id = (unsigned int)(::Frame * 7919 + Fetch_ID() * 31 + strand);
+		Draw_Jagged(PositionCoord, target, Class->LineSegments, Class->LineJitter, id, Class->LineColor, cliprect);
+	}
+
+	// Forks leave the straight path and end off to one side, a quarter of the way further on.
+	for (int fork = 0; fork < Class->LineBranches; fork++) {
+		unsigned int const id = (unsigned int)(::Frame * 104729 + Fetch_ID() * 37 + fork);
+		int const at = 1 + (int)(id % 6);
+		Coord const root = PositionCoord + Coord(span.X * at / 8, span.Y * at / 8, span.Z * at / 8);
+		int const reach = Class->LineJitter * 4;
+		Coord const tip = root + Coord(
+				span.X / 4 + Arc_Wobble(id * 2654435761u, reach),
+				span.Y / 4 + Arc_Wobble(id * 2246822519u, reach),
+				span.Z / 4);
+		Draw_Jagged(root, tip, std::max(Class->LineSegments / 2, 1), Class->LineJitter / 2, id, Class->LineColor, cliprect);
+	}
+}
+
+
 void ParticleSystemClass::Draw_All_Visual(Rect const & cliprect)
 {
 	for (int index = 0; index < ParticleSystems.Count(); index++) {
@@ -1052,7 +1114,9 @@ void ParticleSystemClass::Draw_All_Visual(Rect const & cliprect)
 		if (system->IsVisual) {
 			system->Draw_Visual_Particles(cliprect);
 		}
-		if (system->Class->LineMode != ParticleSystemTypeClass::LINE_NONE) {
+		if (system->Class->BehavesLike == PSYS_BEHAVIOR_ARC) {
+			system->Draw_Arc(cliprect);
+		} else if (system->Class->LineMode != ParticleSystemTypeClass::LINE_NONE) {
 			system->Draw_Lines(cliprect);
 		}
 	}

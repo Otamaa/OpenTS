@@ -16,7 +16,10 @@
 #include "abuffer.h"
 #include "alphalighting.h"
 #include "bgfx_sprite_renderer.hh"
+#include "depthshape.h"
 #include "gpudebuglog.h"
+#include "staticgeometry.h"
+#include "surface.h"
 #include "zbuffer.h"
 
 #include <algorithm>
@@ -58,6 +61,7 @@ enum SkipType
 	SKIP_ALPHA,
 	SKIP_DEPTH,
 	SKIP_OTHER,			// Missing buffers, uneven rows or no room left on the canvas.
+	SKIP_GEOMETRY,		// Counted and reported apart.
 	SKIP_COUNT,
 };
 static SkipType _Bad = SKIP_NONE;
@@ -71,6 +75,18 @@ static std::vector<std::uint16_t> _ColorAfter;
 static std::vector<std::uint16_t> _DepthBefore;
 static std::vector<std::uint16_t> _DepthAfter;
 static std::vector<std::uint8_t> _Alpha;
+
+// The draw in progress: the GPU path's own geometry, and what the blitter was seen to do.
+static StaticDrawRequestType _Request;
+static StaticGeometryType _Geometry;
+static bool _Visible = false;
+static unsigned short const * _ExpectedDest = NULL;
+static unsigned short const * _SeenDest = NULL;
+static std::vector<int> _SeenDepth;
+static std::vector<short> _SeenShape;
+
+static int _Misplaced = 0;
+static char _FirstMisplaced[200] = "";
 
 static std::map<std::pair<unsigned short const *, int>, int> _ColorRows;
 static std::map<std::pair<int, int>, int> _LightRows;
@@ -98,6 +114,8 @@ static void Reset_Frame(void)
 	_ColorTables.clear();
 	_LightTables.clear();
 	_Unsupported = 0;
+	_Misplaced = 0;
+	_FirstMisplaced[0] = 0;
 	std::fill_n(_Skipped, (int)SKIP_COUNT, 0);
 	_CursorX = 0;
 	_CursorY = 0;
@@ -143,15 +161,37 @@ bool Static_Compare_Capturing(void)
 }
 
 
-void Static_Compare_Begin_Draw(ShapeSourceType source, bool supported, bool darken, bool depth,
+void Static_Compare_Begin_Draw(ShapeSourceType source, bool supported, bool darken, bool depth, StaticDrawRequestType const & request,
 							   unsigned short const * colors, int levels, int brightness, unsigned short mask)
 {
 	if (!_Armed) {
 		return;
 	}
-	if (!supported) {
+	if (!supported || DepthBuffer == NULL) {
 		_Unsupported++;
 		return;
+	}
+
+	ZGradStruct const & gradient = ZGradients[request.ZGrad];
+	StaticGeometryInputType const input = {
+		request.WindowX, request.WindowY, request.WindowWidth, request.WindowHeight,
+		request.X, request.Y, request.Width, request.Height,
+		request.ZDepth, DepthBuffer->Get_Scroll_Delta(0), DepthBuffer->Get_Bounds().Y,
+		request.RLE, request.DepthShape != NULL,
+		gradient.LineIncrement, gradient.StepDenominator, gradient.StepNumerator, gradient.WrapIncrement, gradient.IsTopDown,
+	};
+	_Request = request;
+	_Visible = Static_Geometry(input, _Geometry);
+	_ExpectedDest = NULL;
+	_SeenDest = NULL;
+	_SeenDepth.clear();
+	_SeenShape.clear();
+	if (_Visible) {
+		unsigned char const * base = (unsigned char const *)request.Target->Lock();
+		if (base != NULL) {
+			_ExpectedDest = (unsigned short const *)(base + _Geometry.Y * request.Target->Stride()) + _Geometry.X;
+			request.Target->Unlock();
+		}
 	}
 
 	auto const colorkey = std::make_pair(colors, levels);
@@ -181,7 +221,7 @@ void Static_Compare_Begin_Draw(ShapeSourceType source, bool supported, bool dark
 }
 
 
-void Static_Compare_Row_Before(void const * source, bool rle, int skip, int width, int rowdepth, short const * depthshape,
+void Static_Compare_Row_Before(void const *, bool, int, int width, int rowdepth, short const * depthshape,
 							   unsigned short const * dest, unsigned short * depthrow, unsigned short * alpharow)
 {
 	if (!_Capturing) {
@@ -193,48 +233,19 @@ void Static_Compare_Row_Before(void const * source, bool rle, int skip, int widt
 		_Capturing = false;
 		return;
 	}
+	if (_Draw.Height == 0) {
+		_SeenDest = dest;
+	}
 	_Draw.Width = width;
 	_Draw.Height++;
-
-	// The palette index of each visible pixel, zero where transparent.
-	static std::vector<unsigned char> indices;
-	indices.assign(width, 0);
-	unsigned char const * data = (unsigned char const *)source;
-	if (rle) {
-		for (int x = 0; x < skip + width; ) {
-			unsigned char const value = *data++;
-			if (value == 0) {
-				x += *data++;
-			} else {
-				if (x >= skip) {
-					indices[x - skip] = value;
-				}
-				x++;
-			}
-		}
-	} else {
-		std::copy(data + skip, data + skip + width, indices.begin());
-	}
+	_SeenDepth.push_back(rowdepth);
 
 	for (int x = 0; x < width; x++) {
 		unsigned short const alpha = *alpharow;
-		int const z = _Draw.Depth ? rowdepth - (depthshape != NULL ? depthshape[x] : 0) : 0;
-
-		bool covered = indices[x] != 0;
-		if (covered && z > 65535) {
-			covered = false;		// Never nearer than anything stored.
-		}
-		if (covered && z < 0) {
-			_Bad = SKIP_DEPTH;		// The software stores a wrapped value, which is not reproduced.
-		}
 		if (alpha > 255) {
 			_Bad = SKIP_ALPHA;
 		}
-
-		_Texels.push_back(indices[x]);
-		_Texels.push_back((std::uint8_t)z);
-		_Texels.push_back(covered ? 255 : 0);
-		_Texels.push_back((std::uint8_t)(z >> 8));
+		_SeenShape.push_back(depthshape != NULL ? depthshape[x] : 0);
 		_ColorBefore.push_back(dest[x]);
 		_DepthBefore.push_back(*depthrow);
 		_Alpha.push_back((std::uint8_t)alpha);
@@ -258,6 +269,93 @@ void Static_Compare_Row_After(unsigned short const * dest, unsigned short * dept
 }
 
 
+// Appends the atlas texels for the draw in progress, built without reference to what the
+// blitter did, and checks its geometry against the blitter's.
+static void Build_Draw(void)
+{
+	int const width = _Geometry.Width;
+	bool matches = _Draw.Width == width && _Draw.Height == _Geometry.Height && _SeenDest == _ExpectedDest;
+	char const * what = "size or position";
+
+	unsigned char const * row = (unsigned char const *)_Request.Data;
+	if (_Request.RLE) {
+		for (int y = 0; y < _Geometry.Top; y++) {
+			row += *(unsigned short const *)row;
+		}
+	}
+
+	static std::vector<unsigned char> indices;
+	static std::vector<short> shape;
+	static std::vector<short> scratch;
+
+	for (int y = 0; matches && y < _Geometry.Height; y++) {
+		indices.assign(width, 0);
+		if (_Request.RLE) {
+			unsigned char const * data = row + 2;
+			for (int x = 0; x < _Geometry.Left + width; ) {
+				unsigned char const value = *data++;
+				if (value == 0) {
+					x += *data++;
+				} else {
+					if (x >= _Geometry.Left) {
+						indices[x - _Geometry.Left] = value;
+					}
+					x++;
+				}
+			}
+			row += *(unsigned short const *)row;
+		} else {
+			unsigned char const * data = row + (std::size_t)(_Geometry.Top + y) * _Request.Width + _Geometry.Left;
+			std::copy(data, data + width, indices.begin());
+		}
+
+		shape.assign(width, 0);
+		if (_Request.RLE && _Request.DepthShape != NULL) {
+			scratch.assign(width, 0);
+			short const * values = _Request.DepthShape->Row(_Request.DepthShapeX + _Geometry.Left, _Request.DepthShapeY + _Geometry.Top + y, width, scratch.data());
+			std::copy(values, values + width, shape.begin());
+		}
+
+		int const rowdepth = _Geometry.RowDepth[y];
+		if (rowdepth != _SeenDepth[y]) {
+			matches = false;
+			what = "row depth";
+		} else if (!std::equal(shape.begin(), shape.end(), _SeenShape.begin() + (std::size_t)y * width)) {
+			matches = false;
+			what = "depth shape";
+		}
+
+		for (int x = 0; x < width; x++) {
+			int const z = _Draw.Depth ? rowdepth - shape[x] : 0;
+			bool covered = indices[x] != 0;
+			if (covered && z > 65535) {
+				covered = false;		// Never nearer than anything stored.
+			}
+			if (covered && z < 0) {
+				_Bad = SKIP_DEPTH;		// The software stores a wrapped value, which is not reproduced.
+			}
+			_Texels.push_back(indices[x]);
+			_Texels.push_back((std::uint8_t)z);
+			_Texels.push_back(covered ? 255 : 0);
+			_Texels.push_back((std::uint8_t)(z >> 8));
+		}
+	}
+
+	if (!matches) {
+		if (_Misplaced++ == 0) {
+			std::snprintf(_FirstMisplaced, sizeof(_FirstMisplaced),
+						  "  first geometry difference: %s, source %d %s zgrad %d, size %dx%d (software %dx%d), row depth %d (software %d)",
+						  what, (int)_Draw.Source, _Request.RLE ? "RLE" : "plain", _Request.ZGrad,
+						  _Geometry.Width, _Geometry.Height, _Draw.Width, _Draw.Height,
+						  _Geometry.RowDepth.empty() ? 0 : _Geometry.RowDepth[0], _SeenDepth.empty() ? 0 : _SeenDepth[0]);
+		}
+
+		// A draw with wrong geometry has no texels to compare.
+		_Bad = SKIP_GEOMETRY;
+	}
+}
+
+
 void Static_Compare_End_Draw(void)
 {
 	if (!_InDraw) {
@@ -266,21 +364,33 @@ void Static_Compare_End_Draw(void)
 	_InDraw = false;
 	_Capturing = false;
 
+	if (_Bad == SKIP_NONE && _Draw.Height == 0 && !_Visible) {
+		_Bad = SKIP_NO_ROWS;
+	}
+	if (_Bad == SKIP_NONE) {
+		if (_Visible) {
+			Build_Draw();
+		} else {
+			_Misplaced++;
+			_Bad = SKIP_GEOMETRY;
+		}
+	}
+
 	if (_CursorX + _Draw.Width > CANVAS_WIDTH) {
 		_CursorX = 0;
 		_CursorY += _ShelfHeight;
 		_ShelfHeight = 0;
 	}
 
-	if (_Bad == SKIP_NONE && _Draw.Height == 0) {
-		_Bad = SKIP_NO_ROWS;
-	} else if (_Bad == SKIP_NONE && (_Draw.Width > CANVAS_WIDTH || _CursorY + _Draw.Height > CANVAS_HEIGHT)) {
+	if (_Bad == SKIP_NONE && (_Draw.Width > CANVAS_WIDTH || _CursorY + _Draw.Height > CANVAS_HEIGHT)) {
 		_Bad = SKIP_OTHER;
 	}
 
 	if (_Bad != SKIP_NONE) {
 		Truncate(_Draw.First);
-		_Skipped[_Bad]++;
+		if (_Bad != SKIP_GEOMETRY) {
+			_Skipped[_Bad]++;
+		}
 		return;
 	}
 
@@ -301,6 +411,10 @@ void Static_Compare_End_Frame(void)
 
 	if (_Draws.empty()) {
 		GPU_Debug_Log("Static compare: nothing captured, %d draws not supported", _Unsupported);
+		GPU_Debug_Log("  geometry: %d draws differ from the software", _Misplaced);
+		if (_Misplaced != 0 && _FirstMisplaced[0] != 0) {
+			GPU_Debug_Log("%s", _FirstMisplaced);
+		}
 		GPU_Debug_Log("  skipped: %d reached no rows, %d alpha over 255, %d negative depth, %d other",
 				  _Skipped[SKIP_NO_ROWS], _Skipped[SKIP_ALPHA], _Skipped[SKIP_DEPTH], _Skipped[SKIP_OTHER]);
 		return;
@@ -390,6 +504,10 @@ void Static_Compare_End_Frame(void)
 				  counts[SHAPE_SOURCE_TERRAIN_OBJECT], counts[SHAPE_SOURCE_OVERLAY], counts[SHAPE_SOURCE_OVERLAY_SHADOW], shadows);
 	GPU_Debug_Log("  %d color and %d depth mismatches of %d pixels, %d draws not supported",
 				  badcolor, baddepth, (int)pixels, _Unsupported);
+		GPU_Debug_Log("  geometry: %d draws differ from the software", _Misplaced);
+		if (_Misplaced != 0 && _FirstMisplaced[0] != 0) {
+			GPU_Debug_Log("%s", _FirstMisplaced);
+		}
 	GPU_Debug_Log("  skipped: %d reached no rows, %d alpha over 255, %d negative depth, %d other",
 				  _Skipped[SKIP_NO_ROWS], _Skipped[SKIP_ALPHA], _Skipped[SKIP_DEPTH], _Skipped[SKIP_OTHER]);
 	if (described) {

@@ -76,6 +76,12 @@ class ParticleSystemClass : public ObjectClass
 		// How far from its usual spot a new smoke or spark particle appears.
 		Coord Emit_Offset(void) const;
 
+		// Where orbs and arcs head: the point aimed at, else the target object, else the firer.
+		Coord Aim_Point(void) const;
+
+		// Has an orb reached the aim point?
+		bool Has_Arrived(ParticleTypeClass const & type, Coord const & position) const;
+
 		// Starts the named system at a spot, for a projectile's or aircraft's trail.
 		static void Emit_Trail(char const * name, Coord const & coord);
 
@@ -104,6 +110,11 @@ class ParticleSystemClass : public ObjectClass
 		ShapeParticle Make_Visual_Particle(ParticleTypeClass * type, Coord const & origin, Coord const & target) const;
 		void Add_Visual_Particle(Coord const & origin, Coord const & target, int shuffle);
 		void Visual_Gas_AI(void);
+		bool Is_Thrown(void) const;
+		void Thrown_AI(void);
+		void Throw_Particle(void);
+		void Arc_AI(void);
+		void Draw_Arc(Rect const & cliprect) const;
 		void Visual_Fire_AI(void);
 		int Particle_Count(void) const;
 		void Visual_AI(void);
@@ -205,6 +216,9 @@ class ParticleSystemClass : public ObjectClass
 
 		// Set for a system a particle started.
 		bool IsChild;
+
+		// Set once an Arc system has done its damage.
+		bool HasStruck;
 
 		// Child systems started during the current frame.
 		int ChildrenThisFrame;

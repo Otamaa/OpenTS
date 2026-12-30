@@ -38,8 +38,7 @@
 #include "tracker.h"
 #include "vector.h"
 #include "wave.h"
-
-#include <algorithm>
+#include "combat.h"
 
 extern short SineTable[];
 
@@ -71,6 +70,7 @@ ParticleSystemClass::ParticleSystemClass(ParticleSystemTypeClass const * type, C
 	IsVisual(false),
 	HasFlashed(false),
 	IsChild(false),
+	HasStruck(false),
 	ChildrenThisFrame(0),
 	FlockCenter(0, 0, 0),
 	FlockFrame(-1)
@@ -137,6 +137,7 @@ ParticleSystemClass::ParticleSystemClass(void) :
 	IsVisual(false),
 	HasFlashed(false),
 	IsChild(false),
+	HasStruck(false),
 	ChildrenThisFrame(0),
 	FlockCenter(0, 0, 0),
 	FlockFrame(-1)
@@ -179,8 +180,8 @@ ParticleSystemClass::~ParticleSystemClass(void)
 void ParticleSystemClass::Draw_It(Point2D const & point, Rect const & cliprect) const
 {
 	if (Class->OneFrameLight) {
-		if (Class->LightSize > 0 && Particle_Count() > 0) {
-			float cap = (float)Particle_Count() / (float)Class->ParticleCap;
+		if (Class->LightSize > 0 && (Particle_Count() > 0 || Class->BehavesLike == PSYS_BEHAVIOR_ARC)) {
+			float cap = Class->BehavesLike == PSYS_BEHAVIOR_ARC ? 1.0f : (float)Particle_Count() / (float)Class->ParticleCap;
 			float fullness = std::max(0.4f, std::min(1.0f, cap));
 			int spotsize = (int)(fullness * Class->LightSize);
 			SpotLightClass * spotlight = new SpotLightClass(PositionCoord, spotsize);
@@ -202,7 +203,8 @@ void ParticleSystemClass::Draw_It(Point2D const & point, Rect const & cliprect) 
 /// <returns>Returns with a pointer to the particle created. Otherwise, NULL is returned.</returns>
 ParticleClass * ParticleSystemClass::Spawn_Held_Particle(Coord const & coord1, Coord const & coord2)
 {
-	if (Class->HoldsWhat == PARTICLE_NONE) {
+	// Debris and weather systems make their own particles.
+	if (Class->HoldsWhat == PARTICLE_NONE || Is_Thrown() || Class->BehavesLike == PSYS_BEHAVIOR_ARC) {
 		return(NULL);
 	}
 
@@ -262,7 +264,8 @@ ParticleClass * ParticleSystemClass::Spawn_Particle(ParticleTypeClass * type, Co
 /// <returns>Returns with a pointer to the particle created. Otherwise, NULL is returned.</returns>
 ParticleClass * ParticleSystemClass::Spawn_Held_Particle_Random(Coord const & coord1, Coord const & coord2, int v)
 {
-	if (Class->HoldsWhat == PARTICLE_NONE) {
+	// Debris and weather systems make their own particles.
+	if (Class->HoldsWhat == PARTICLE_NONE || Is_Thrown() || Class->BehavesLike == PSYS_BEHAVIOR_ARC) {
 		return(NULL);
 	}
 
@@ -797,7 +800,11 @@ void ParticleSystemClass::AI(void)
 {
 	ChildrenThisFrame = 0;
 
-	if (IsVisual) {
+	if (Class->BehavesLike == PSYS_BEHAVIOR_ARC) {
+		Arc_AI();
+	} else if (Is_Thrown()) {
+		Thrown_AI();
+	} else if (IsVisual) {
 		Visual_AI();
 	} else switch (Class->BehavesLike) {
 		case PSYS_BEHAVIOR_SMOKE:
@@ -824,7 +831,7 @@ void ParticleSystemClass::AI(void)
 	}
 
 	// A single flash as the system first gives off particles. Sparks light their own.
-	if (Class->IsLightFlash && !HasFlashed && Class->BehavesLike != PSYS_BEHAVIOR_SPARK && Particle_Count() > 0) {
+	if (Class->IsLightFlash && !HasFlashed && Class->BehavesLike != PSYS_BEHAVIOR_SPARK && (Particle_Count() > 0 || Class->BehavesLike == PSYS_BEHAVIOR_ARC)) {
 		HasFlashed = true;
 		if (Options.DetailLevel == 2 && Class->LightSize > 0 && !Class->OneFrameLight) {
 			new SpotLightClass(PositionCoord, Class->LightSize);
@@ -833,8 +840,8 @@ void ParticleSystemClass::AI(void)
 
 	Lifetime--;
 	if (Lifetime == 0) {
-		// A VisualOnly spark, railgun or smoke system lets its particles finish, as in Ares.
-		if (IsVisual && !Takes_Visual_Particles()) {
+		// Debris, weather and a VisualOnly spark, railgun or smoke system let its particles finish, as in Ares.
+		if (Is_Thrown() || IsVisual && !Takes_Visual_Particles()) {
 			IsMarkedForDeletion = true;
 		} else {
 			Delete_Me();
@@ -918,6 +925,7 @@ void ParticleSystemClass::Serialize(SaveStreamClass & stream)
 	stream.Serialize(IsVisual);
 	stream.Serialize(HasFlashed);
 	stream.Serialize(IsChild);
+	stream.Serialize(HasStruck);
 	stream.Serialize(MotionParticles);
 	stream.Serialize(ShapeParticles);
 }
@@ -1131,10 +1139,7 @@ Coord ParticleSystemClass::Particle_Offset(ParticleTypeClass const & type, Coord
 
 	// Homing particles make for the system's target, or for its firer if it has none.
 	if (type.HomingSpeed > 0) {
-		Coord target = SpawnCoord;
-		if (target == COORD_NONE && Source != NULL) {
-			target = Source->Center_Coord();
-		}
+		Coord const target = Aim_Point();
 		if (target != COORD_NONE) {
 			double const x = target.X - position.X;
 			double const y = target.Y - position.Y;
@@ -1148,7 +1153,8 @@ Coord ParticleSystemClass::Particle_Offset(ParticleTypeClass const & type, Coord
 	}
 
 	if (type.FlockSpeed > 0) {
-		Coord const center = Flock_Center();
+		// A swarm circles its system; other flocks follow their own middle.
+		Coord const center = Class->BehavesLike == PSYS_BEHAVIOR_SWARM ? PositionCoord : Flock_Center();
 		double const x = center.X - position.X;
 		double const y = center.Y - position.Y;
 		double const z = center.Z - position.Z;
@@ -1189,5 +1195,150 @@ Coord ParticleSystemClass::Emit_Offset(void) const
 		y = Scen->RandomNumber(-Class->EmitRadius, Class->EmitRadius);
 	}
 	return(Coord(x, y, Class->EmitHeight));
+}
+
+/// <summary>
+/// Adds one piece of debris or weather, as an object or as a record.
+/// </summary>
+void ParticleSystemClass::Throw_Particle(void)
+{
+	ParticleTypeClass * type = ParticleTypes[Class->HoldsWhat];
+	Coord const at = PositionCoord + Emit_Offset();
+	Vector3 const velocity = ParticleClass::Launch_Velocity(*type);
+
+	if (IsVisual) {
+		ShapeParticle item;
+		item.Type = type;
+		item.Position = at;
+		item.Precise = Vector3((float)at.X, (float)at.Y, (float)at.Z);
+		item.Motion = velocity;
+		item.Frame = type->StartStateAI + type->Extra_State();
+		item.Translucency = type->Translucency;
+		item.Duration = type->MaxEC + Scen->RandomNumber(0, type->MaxEC) + type->Extra_Lifetime();
+		ShapeParticles.push_back(item);
+		return;
+	}
+
+	ParticleClass * particle = new ParticleClass(type, at, at, this);
+	particle->PrecisePosition = Vector3((float)at.X, (float)at.Y, (float)at.Z);
+	particle->MovementDirection = velocity;
+	SystemParticles.push_back(particle);
+}
+
+
+/// <summary>
+/// Debris is thrown in one burst; weather keeps falling until the system ends.
+/// </summary>
+void ParticleSystemClass::Thrown_AI(void)
+{
+	// A swarm stays with whatever it was started on.
+	if (Class->BehavesLike == PSYS_BEHAVIOR_SWARM && Source != NULL && Source->As_ObjectClass() != NULL) {
+		Set_Coord(Source->Center_Coord() + CoordOffset);
+	}
+
+	if (!IsMarkedForDeletion && Class->HoldsWhat != PARTICLE_NONE) {
+		// Debris and orbs come in one burst; weather and swarms are kept topped up.
+		if (Class->BehavesLike == PSYS_BEHAVIOR_DEBRIS || Class->BehavesLike == PSYS_BEHAVIOR_ORB) {
+			for (int count = Class->ParticleCap; count > 0; count--) {
+				Throw_Particle();
+			}
+			IsMarkedForDeletion = true;
+		} else if (::Frame % std::max((int)SpawnFrames, 1) == 0) {
+			for (int count = std::min(Class->EmitCount, Class->ParticleCap - Particle_Count()); count > 0; count--) {
+				Throw_Particle();
+			}
+		}
+	}
+
+	for (int index = (int)SystemParticles.size() - 1; index >= 0; index--) {
+		ParticleClass * particle = SystemParticles[index];
+		particle->Behavior_AI();
+		if (particle->IsToDie) {
+			Particle_Expired(*particle);
+			particle->Delete_Me();
+		}
+	}
+
+	for (ShapeParticle & item : ShapeParticles) {
+		ParticleTypeClass const & type = *item.Type;
+		bool const struck = ParticleClass::Fly(type, item.Precise, item.Motion, item.Bounces);
+		item.Position = Coord((int)item.Precise.X, (int)item.Precise.Y, (int)item.Precise.Z);
+		item.Frame = ParticleClass::Next_State(type, item.Frame, item.Duration);
+
+		bool arrived = false;
+		if (!struck) {
+			Coord const offset = Particle_Offset(type, item.Position);
+			item.Precise += Vector3((float)offset.X, (float)offset.Y, (float)offset.Z);
+			item.Position = item.Position + offset;
+			arrived = Has_Arrived(type, item.Position);
+		}
+		if (struck || arrived) {
+			item.IsExpired = true;
+			item.HasImpacted = true;
+			Spawn_Impact(type, item.Position);
+		}
+
+		if (--item.Duration <= 0) {
+			item.IsExpired = true;
+		}
+	}
+	Remove_Expired_Particles();
+}
+
+bool ParticleSystemClass::Is_Thrown(void) const
+{
+	return(Class->BehavesLike == PSYS_BEHAVIOR_DEBRIS || Class->BehavesLike == PSYS_BEHAVIOR_WEATHER
+			|| Class->BehavesLike == PSYS_BEHAVIOR_ORB || Class->BehavesLike == PSYS_BEHAVIOR_SWARM);
+}
+
+Coord ParticleSystemClass::Aim_Point(void) const
+{
+	if (SpawnCoord != COORD_NONE) {
+		return(SpawnCoord);
+	}
+	if (Target != NULL) {
+		return(Target->Center_Coord());
+	}
+	return(Source != NULL ? Source->Center_Coord() : COORD_NONE);
+}
+
+
+bool ParticleSystemClass::Has_Arrived(ParticleTypeClass const & type, Coord const & position) const
+{
+	Coord const target = Aim_Point();
+	if (type.BehavesLike != BEHAVIOR_ORB || target == COORD_NONE) {
+		return(false);
+	}
+
+	// Aimed back at where it started, an orb would arrive as it appeared, so it circles instead.
+	if ((target - PositionCoord).Length() <= 128) {
+		return(false);
+	}
+	return((target - position).Length() <= std::max(type.HomingSpeed, 16));
+}
+
+
+/// <summary>
+/// An arc has no particles. If it holds a particle that does damage, that damage lands once on
+/// the aim point; the arc itself lasts for the system's lifetime.
+/// </summary>
+void ParticleSystemClass::Arc_AI(void)
+{
+	if (HasStruck) {
+		return;
+	}
+	HasStruck = true;
+
+	if (Lifetime <= 0) {
+		Lifetime = 8;
+	}
+
+	Coord const target = Aim_Point();
+	if (target != COORD_NONE && Class->HoldsWhat != PARTICLE_NONE) {
+		ParticleTypeClass const & held = *ParticleTypes[Class->HoldsWhat];
+		if (held.Damage > 0 && held.Warhead != NULL) {
+			Explosion_Damage(target, held.Damage, NULL, held.Warhead);
+		}
+	}
 }
 

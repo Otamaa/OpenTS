@@ -137,7 +137,7 @@ void UINetLobbyEngineServiceClass::Read(UINetLobbyState & state)
 				row.Hint = Fetch_String(TXT_GDI);
 			} else {
 				row.House = "nodi.pcx";
-				row.Hint = (side == SIDE_NOD || side == SIDE_NONE) ? Fetch_String(TXT_NOD) : (char const *)HouseTypes[country]->GivenName;
+				row.Hint = (side == SIDE_NOD || side == SIDE_NONE) ? Fetch_String(TXT_NOD) : HouseTypes[country]->Full_Name();
 			}
 
 			if (std::strcmp(who->Name, Session.GameName) == 0) {
@@ -171,7 +171,7 @@ void UINetLobbyEngineServiceClass::Read(UINetLobbyState & state)
 		}
 
 		UINetOption option;
-		option.Label = (char const *)house->GivenName;
+		option.Label = house->Full_Name();
 		option.Value = index;
 		if (index == Session.House) {
 			state.Side = (int)state.Sides.size();

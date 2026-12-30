@@ -155,6 +155,8 @@
 #include "win.h"
 #include "wsproto.h"
 #include "xstraw.h"
+#include "utf8.h"
+#include "_stringtable.h"
 
 #include "bench.hh"
 
@@ -1127,6 +1129,8 @@ void Clear_Scenario(void)
 
 	Scen->UniqueID = 1000 * 1000;
 
+	Release_Pool_Memory();
+
 	Set_Speech_State(true);
 }
 
@@ -2069,11 +2073,22 @@ ScenarioState Read_Scenario_INI(CCINIClass const & ini, bool is_mapgen)
 				mini.Get_String(Scen->ScenarioName, "Name", "", Scen->Description, sizeof(Scen->Description));
 			}
 
+			if (mini.Is_Present(Scen->ScenarioName, "UIName")) {
+				std::string const label = mini.Get_String(Scen->ScenarioName, "UIName");
+				if (!label.empty()) {
+					UTF8::Copy(Scen->Description, sizeof(Scen->Description), StringTable.Fetch(label));
+				}
+			}
 			if (mini.Is_Present(Scen->ScenarioName, "Briefing")) {
 				mini.Get_String(Scen->ScenarioName, "Briefing", "", buffer, sizeof(buffer));
 
 				if (strlen(buffer) > 0) {
-					mini.Get_TextBlock(buffer, Scen->BriefingText, sizeof(Scen->BriefingText));
+					char const * const text = StringTable.Find(buffer);
+					if (text != NULL) {
+						UTF8::Copy(Scen->BriefingText, sizeof(Scen->BriefingText), text);
+					} else {
+						mini.Get_TextBlock(buffer, Scen->BriefingText, sizeof(Scen->BriefingText));
+					}
 				}
 			}
 		}

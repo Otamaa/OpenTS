@@ -61,6 +61,11 @@ struct ShapeParticle
 	bool IsExpired = false;
 	bool HasImpacted = false;
 
+	// Debris and weather only.
+	Vector3 Precise = Vector3(0, 0, 0);
+	Vector3 Motion = Vector3(0, 0, 0);
+	int Bounces = 0;
+
 	// Gas only: the random drift, and the slide a slope gives.
 	Coord Drift = Coord(0, 0, 0);
 	float SlideX = 0;
@@ -76,6 +81,9 @@ struct ShapeParticle
 	void Serialize(SaveStreamClass & stream)
 	{
 		stream.Serialize(HasImpacted);
+		stream.Serialize(Precise);
+		stream.Serialize(Motion);
+		stream.Serialize(Bounces);
 		stream.Serialize(Drift);
 		stream.Serialize(SlideX);
 		stream.Serialize(SlideY);

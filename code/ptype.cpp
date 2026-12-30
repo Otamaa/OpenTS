@@ -212,6 +212,32 @@ bool ParticleTypeClass::Read_INI(CCINIClass const & ini)
 		ini.Get_String(IniName, "BehavesLike", NULL, buffer, sizeof(buffer));
 		BehavesLike = Particle_Behavior_From_Name(buffer);
 
+		// Usual values for the thrown kinds, where the section leaves them out.
+		if (BehavesLike == BEHAVIOR_DEBRIS) {
+			if (!ini.Is_Present(IniName, "BounceCount")) BounceCount = 2;
+			if (!ini.Is_Present(IniName, "MaxEC")) MaxEC = 90;
+			if (!ini.Is_Present(IniName, "XVelocity")) XVelocity = 12;
+			if (!ini.Is_Present(IniName, "YVelocity")) YVelocity = 12;
+			if (!ini.Is_Present(IniName, "MinZVelocity")) MinZVelocity = 20;
+			if (!ini.Is_Present(IniName, "ZVelocityRange")) ZVelocityRange = 20;
+		} else if (BehavesLike == BEHAVIOR_WEATHER) {
+			if (!ini.Is_Present(IniName, "MaxEC")) MaxEC = 300;
+			if (!ini.Is_Present(IniName, "Velocity")) Velocity = 8;
+		}
+		if (BehavesLike == BEHAVIOR_ORB) {
+			if (!ini.Is_Present(IniName, "MaxEC")) MaxEC = 150;
+			if (!ini.Is_Present(IniName, "HomingSpeed")) HomingSpeed = 12;
+			if (!ini.Is_Present(IniName, "XVelocity")) XVelocity = 8;
+			if (!ini.Is_Present(IniName, "YVelocity")) YVelocity = 8;
+			if (!ini.Is_Present(IniName, "MinZVelocity")) MinZVelocity = 6;
+			if (!ini.Is_Present(IniName, "ZVelocityRange")) ZVelocityRange = 6;
+		} else if (BehavesLike == BEHAVIOR_SWARM) {
+			if (!ini.Is_Present(IniName, "MaxEC")) MaxEC = 600;
+			if (!ini.Is_Present(IniName, "FlockSpeed")) FlockSpeed = 6;
+			if (!ini.Is_Present(IniName, "Flutter")) Flutter = 6;
+		}
+		MaxEC = std::max<int>(MaxEC, 1);
+
 		return(true);
 	}
 	return(false);
@@ -460,7 +486,11 @@ ParticleBehaviorType Particle_Behavior_From_Name(char const * name)
 		"Spark",
 		"Railgun",
 		"Web",
-		"WeakGas"
+		"WeakGas",
+		"Debris",
+		"Weather",
+		"Orb",
+		"Swarm"
 	};
 
 	for (ParticleBehaviorType behavior = BEHAVIOR_FIRST; behavior < BEHAVIOR_COUNT; behavior++) {

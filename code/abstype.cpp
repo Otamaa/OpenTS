@@ -17,6 +17,8 @@
 
 #include "abstype.h"
 
+#include "_stringtable.h"
+
 #include "ccini.h"
 #include "crc.h"
 #include "globals.h"
@@ -47,7 +49,8 @@
 AbstractTypeClass::AbstractTypeClass(char const * ininame) :
 	BASECLASS(),
 	IniName(),
-	GivenName()
+	GivenName(),
+	UINameLabel()
 {
 	if (ininame == NULL) {
 		char pstr[2 * sizeof(void *) + 1];
@@ -91,6 +94,7 @@ bool AbstractTypeClass::Read_INI(CCINIClass const & ini)
 	if (ini.Section_Present(IniName)) {
 
 		ini.Get_String(IniName, "Name", GivenName);
+		ini.Get_String(IniName, "UIName", UINameLabel);
 		return(true);
 	}
 	return(false);
@@ -101,6 +105,9 @@ bool AbstractTypeClass::Write_INI(CCINIClass &ini) const
 {
 	ini.Clear(IniName);
 	ini.Put_String(IniName, "Name", GivenName);
+	if (!UINameLabel.empty()) {
+		ini.Put_String(IniName, "UIName", UINameLabel);
+	}
 	return(true);
 }
 
@@ -112,12 +119,21 @@ void AbstractTypeClass::Compute_CRC(CRCEngine & crc) const
 }
 
 
+char const * AbstractTypeClass::Full_Name(void) const
+{
+	if (!UINameLabel.empty()) {
+		return(StringTable.Fetch(UINameLabel.c_str()));
+	}
+	return(GivenName);
+}
+
 void AbstractTypeClass::Serialize(SaveStreamClass & stream)
 {
 	BASECLASS::Serialize(stream);
 
 	stream.Serialize(IniName);
 	stream.Serialize(GivenName);
+	stream.Serialize(UINameLabel);
 
 	if (stream.Is_Loading()) {
 		NameIndexClass::Invalidate();

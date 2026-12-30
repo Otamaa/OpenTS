@@ -57,11 +57,13 @@ ParticleSystemTypeClass::ParticleSystemTypeClass(char const * ininame) :
 	IsLaser(false),
 	OneFrameLight(false),
 	IsVisualOnly(false),
+	EmitCount(1),
 	LineMode(LINE_NONE),
 	LineColor(160, 200, 255),
 	LineSegments(6),
 	LineJitter(24),
 	LineCount(16),
+	LineBranches(3),
 	VortexRadius(0),
 	VortexPull(0),
 	VortexSwirl(0),
@@ -114,6 +116,7 @@ bool ParticleSystemTypeClass::Read_INI(CCINIClass const & ini)
 
 		ini.Get_String(IniName, "BehavesLike", "", buffer, sizeof(buffer));
 		BehavesLike = Particle_System_Behavior_From_Name(buffer);
+		EmitCount = std::max(ini.Get_Int(IniName, "EmitCount", EmitCount), 1);
 
 		SpawnDirection = ini.Get_Vector(IniName, "SpawnDirection", SpawnDirection);
 		ParticlesPerCoord = ini.Get_Float(IniName, "ParticlesPerCoord", ParticlesPerCoord);
@@ -136,12 +139,33 @@ bool ParticleSystemTypeClass::Read_INI(CCINIClass const & ini)
 		LineSegments = std::clamp(ini.Get_Int(IniName, "LineSegments", LineSegments), 1, 32);
 		LineJitter = std::clamp(ini.Get_Int(IniName, "LineJitter", LineJitter), 0, 256);
 		LineCount = std::clamp(ini.Get_Int(IniName, "LineCount", LineCount), 1, 256);
+		LineBranches = std::clamp(ini.Get_Int(IniName, "LineBranches", LineBranches), 0, 16);
 		VortexRadius = ini.Get_Int(IniName, "VortexRadius", VortexRadius);
 		VortexPull = ini.Get_Int(IniName, "VortexPull", VortexPull);
 		VortexSwirl = ini.Get_Int(IniName, "VortexSwirl", VortexSwirl);
 		EmitRadius = ini.Get_Int(IniName, "EmitRadius", EmitRadius);
 		EmitHeight = ini.Get_Int(IniName, "EmitHeight", EmitHeight);
 		EmitRadius = std::max(EmitRadius, 0);
+		if (BehavesLike == PSYS_BEHAVIOR_WEATHER) {
+			if (!ini.Is_Present(IniName, "EmitRadius")) EmitRadius = 1024;
+			if (!ini.Is_Present(IniName, "EmitHeight")) EmitHeight = 800;
+			if (!ini.Is_Present(IniName, "ParticleCap")) ParticleCap = 200;
+			if (!ini.Is_Present(IniName, "EmitCount")) EmitCount = 4;
+		} else if (BehavesLike == PSYS_BEHAVIOR_ORB) {
+			if (!ini.Is_Present(IniName, "ParticleCap")) ParticleCap = 8;
+		} else if (BehavesLike == PSYS_BEHAVIOR_SWARM) {
+			if (!ini.Is_Present(IniName, "ParticleCap")) ParticleCap = 20;
+			if (!ini.Is_Present(IniName, "EmitCount")) EmitCount = std::max(ParticleCap, 1);
+			if (!ini.Is_Present(IniName, "EmitRadius")) EmitRadius = 64;
+			if (!ini.Is_Present(IniName, "EmitHeight")) EmitHeight = 128;
+		} else if (BehavesLike == PSYS_BEHAVIOR_ARC) {
+			if (!ini.Is_Present(IniName, "Lifetime")) Lifetime = 8;
+			if (!ini.Is_Present(IniName, "LineSegments")) LineSegments = 12;
+			if (!ini.Is_Present(IniName, "LineJitter")) LineJitter = 48;
+			if (!ini.Is_Present(IniName, "LineCount")) LineCount = 2;
+		} else if (BehavesLike == PSYS_BEHAVIOR_DEBRIS) {
+			if (!ini.Is_Present(IniName, "ParticleCap")) ParticleCap = 8;
+		}
 		LaserDuration = std::max(ini.Get_Int(IniName, "LaserDuration", LaserDuration), 1);
 		IsLightFlash = ini.Get_Bool(IniName, "LightFlash", IsLightFlash);
 		SpawnSparkPercentage = ini.Get_Float(IniName, "SpawnSparkPercentage", SpawnSparkPercentage);
@@ -230,11 +254,13 @@ void ParticleSystemTypeClass::Compute_CRC(CRCEngine & crc) const
 	crc(LineSegments);
 	crc(LineJitter);
 	crc(LineCount);
+	crc(LineBranches);
 	crc(VortexRadius);
 	crc(VortexPull);
 	crc(VortexSwirl);
 	crc(EmitRadius);
 	crc(EmitHeight);
+	crc(EmitCount);
 	crc(LaserDuration);
 	crc(IsLightFlash);
 }
@@ -283,11 +309,13 @@ void ParticleSystemTypeClass::Serialize(SaveStreamClass & stream)
 	stream.Serialize(LineSegments);
 	stream.Serialize(LineJitter);
 	stream.Serialize(LineCount);
+	stream.Serialize(LineBranches);
 	stream.Serialize(VortexRadius);
 	stream.Serialize(VortexPull);
 	stream.Serialize(VortexSwirl);
 	stream.Serialize(EmitRadius);
 	stream.Serialize(EmitHeight);
+	stream.Serialize(EmitCount);
 	stream.Serialize(LaserDuration);
 	stream.Serialize(IsLightFlash);
 }
@@ -309,7 +337,12 @@ ParticleSystemBehaviorType Particle_System_Behavior_From_Name(char const * name)
 		"Spark",
 		"Railgun",
 		"Web",
-		"WeakGas"
+		"WeakGas",
+		"Debris",
+		"Weather",
+		"Orb",
+		"Swarm",
+		"Arc"
 	};
 
 	for (ParticleSystemBehaviorType behavior = PSYS_BEHAVIOR_FIRST; behavior < PSYS_BEHAVIOR_COUNT; behavior++) {

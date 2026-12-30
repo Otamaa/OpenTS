@@ -3862,7 +3862,7 @@ ClassID AircraftClass::Class_ID(void) const
 
 char const * AircraftClass::Full_Name(void) const
 {
-	return(Class->GivenName);
+	return(Class->Full_Name());
 }
 
 

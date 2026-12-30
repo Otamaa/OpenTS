@@ -116,7 +116,7 @@ HousesType HouseTypeClass::From_Name(char const * name)
 	if (name != NULL) {
 		for (int house = HOUSE_FIRST; house < HouseTypes.Count(); house++) {
 			HouseTypeClass *ptr = HouseTypes[house];
-			if (stricmp(ptr->Full_Name(), name) == 0 || stricmp(ptr->Name(), name) == 0) {
+			if (stricmp(ptr->GivenName, name) == 0 || stricmp(ptr->Name(), name) == 0) {
 				return(ptr->House);
 			}
 		}
