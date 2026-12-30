@@ -73,7 +73,7 @@ bool Storm_Sound_Present(VocClass const * sound)
 	AudioEventTypeClass const & type = sound->Type_Data();
 	for (unsigned i = 0; i < type.SoundCount; i++) {
 		char filename[64];
-		if (AudioEngineClass::Find_Named_File(type.Sounds[i], filename, sizeof(filename))) {
+		if (AudioEngine.Samples().Bank().Contains(type.Sounds[i]) || AudioEngineClass::Find_Named_File(type.Sounds[i], filename, sizeof(filename))) {
 			return(true);
 		}
 	}

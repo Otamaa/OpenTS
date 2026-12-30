@@ -9,6 +9,7 @@ opents_add_test(AudioEvent
         audio/audioevent.cpp
         audio/audiomixer.cpp
         audio/audiolevel.cpp
+        audio/audiobag.cpp
         audio/audiosample.cpp
         audio/audiostream.cpp
         audio/audiodecode.cpp

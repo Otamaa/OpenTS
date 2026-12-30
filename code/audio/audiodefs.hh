@@ -135,6 +135,7 @@ int const AUDIO_MOVIE_RING_BLOCKS = 4;
 // Memory.
 size_t const AUDIO_CACHE_BUDGET_BYTES = 64u * 1024u * 1024u;
 size_t const AUDIO_CACHE_MAX_SAMPLE_BYTES = 8u * 1024u * 1024u;
+size_t const AUDIO_FILE_CACHE_BUDGET_BYTES = 64u * 1024u * 1024u;
 
 // Mixing.
 float const AUDIO_CLIP_THRESHOLD = 0.9f;

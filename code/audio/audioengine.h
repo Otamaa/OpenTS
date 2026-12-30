@@ -15,6 +15,7 @@
 
 #include "audio/audiodefs.hh"
 #include "audio/audioevent.h"
+#include "audio/audiofilecache.h"
 #include "audio/audiohandle.h"
 #include "audio/audiomixer.h"
 #include "audio/audiosample.h"
@@ -41,6 +42,17 @@ class AudioEngineClass
 		bool Init(void);
 		void End(void);
 		bool Is_Available(void) const { return(Available); }
+
+		// Reads the RA2 sound banks. Call once the mixfiles are registered.
+		void Load_Banks(void);
+
+		// Drops the cached file bytes. Call when the mounted archives change.
+		void Clear_File_Cache(void);
+
+		// A banked sample as a WAV image, read without filling the file cache.
+		bool Read_Bank_Wave(char const * name, std::vector<uint8_t> & wave);
+
+		AudioFileCacheClass const * File_Cache(void) const { return(Files.get()); }
 
 		AudioHandle Play_Event(AudioEventTypeClass const & type, AudioGroupType group, float volume, float pan, bool noattack = false);
 
@@ -134,6 +146,7 @@ class AudioEngineClass
 		AudioSampleCacheClass Cache;
 		AudioEventPoolClass Pool;
 		std::unique_ptr<AudioAssetReaderClass> Reader;
+		std::unique_ptr<AudioFileCacheClass> Files;
 		std::unique_ptr<AudioClipProviderClass> Provider;
 		StreamSlotClass Streams[AUDIO_MAX_STREAMS];
 		float GroupGains[AUDIO_GROUP_COUNT];

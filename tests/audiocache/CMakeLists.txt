@@ -6,6 +6,7 @@ opents_add_test(AudioCache
     NAME audiocache
     SOURCES audiocache.cpp
     ENGINE
+        audio/audiobag.cpp
         audio/audiosample.cpp
         audio/audiodecode.cpp
         soscodec.cpp

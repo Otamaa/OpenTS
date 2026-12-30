@@ -399,6 +399,8 @@ int Init_Game(int , char * [])
 
 	DebugStringNoPrefix(" ...OK\n");
 
+	AudioEngine.Load_Banks();
+
 	DebugString("Init Campaigns\n");
 	Init_Campaigns();
 
@@ -6032,6 +6034,7 @@ bool Prep_For_Side(SideType side)
 
 	DebugString("Preparing Mixfiles for Side %02d.\n", side);
 
+	AudioEngine.Clear_File_Cache();
 	SideMixfiles.clear();
 
 	if (SideCMix != NULL) {
@@ -6182,6 +6185,7 @@ bool Prep_Speech_For_Side(SideType side)
 
 	// A line still streaming from the old archive must be closed before it goes.
 	Stop_Speaking();
+	AudioEngine.Clear_File_Cache();
 
 	if (SpeechMix != NULL) {
 		DebugString("     Releasing %s\n", SpeechMix->Filename);

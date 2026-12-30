@@ -114,7 +114,88 @@ class CCFileReaderClass : public AudioAssetReaderClass
 			file.Close();
 			return(ok);
 		}
+
+		bool Read_Range(char const * filename, size_t offset, size_t size, std::vector<uint8_t> & bytes) override
+		{
+			CCFileClass file(filename);
+			if (!file.Is_Available() || !file.Open(FileClass::READ)) {
+				return(false);
+			}
+			bool const ok = Read_Opened(file, offset, size, bytes);
+			file.Close();
+			return(ok);
+		}
+
+	private:
+		static bool Read_Opened(CCFileClass & file, size_t offset, size_t size, std::vector<uint8_t> & bytes)
+		{
+			int const total = file.Size();
+			if (total < 0 || offset > (size_t)total || size > (size_t)total - offset) {
+				return(false);
+			}
+			bytes.resize(size);
+			if (size == 0) {
+				return(true);
+			}
+			if (file.Seek((int)offset, SEEK_SET) != (int)offset) {
+				return(false);
+			}
+			return(file.Read(bytes.data(), (int)size) == (int)size);
+		}
 };
+
+
+// A stream over cached bytes, which it keeps alive while it plays.
+class CachedByteSourceClass : public AudioByteSourceClass
+{
+	public:
+		explicit CachedByteSourceClass(AudioFileCacheClass::BlobType blob) : Blob(std::move(blob)) {}
+
+		size_t Read(void * buffer, size_t bytes) override
+		{
+			size_t const count = std::min(bytes, Blob->size() - Cursor);
+			if (count != 0) {
+				std::memcpy(buffer, Blob->data() + Cursor, count);
+				Cursor += count;
+			}
+			return(count);
+		}
+
+		bool Seek(size_t position) override
+		{
+			if (position > Blob->size()) {
+				return(false);
+			}
+			Cursor = position;
+			return(true);
+		}
+
+		size_t Position(void) const override { return(Cursor); }
+		size_t Size(void) const override { return(Blob->size()); }
+
+	private:
+		AudioFileCacheClass::BlobType Blob;
+		size_t Cursor = 0;
+};
+
+
+// Music is long and streams from its file. Everything else plays from the cache.
+std::unique_ptr<AudioByteSourceClass> Make_Stream_Source(char const * filename, AudioGroupType group, AudioFileCacheClass & files)
+{
+	if (group == AUDIO_GROUP_MUSIC) {
+		auto source = std::make_unique<CCFileByteSourceClass>(filename);
+		if (!source->Is_Open()) {
+			return(nullptr);
+		}
+		return(source);
+	}
+
+	AudioFileCacheClass::BlobType blob = files.Fetch(filename);
+	if (blob == nullptr) {
+		return(nullptr);
+	}
+	return(std::make_unique<CachedByteSourceClass>(std::move(blob)));
+}
 
 
 class CacheProviderClass : public AudioClipProviderClass
@@ -194,7 +275,8 @@ bool AudioEngineClass::Init(void)
 	}
 
 	Reader.reset(new CCFileReaderClass());
-	Provider.reset(new CacheProviderClass(Cache, *Reader));
+	Files = std::make_unique<AudioFileCacheClass>(*Reader, AUDIO_FILE_CACHE_BUDGET_BYTES, AUDIO_CACHE_MAX_SAMPLE_BYTES);
+	Provider.reset(new CacheProviderClass(Cache, *Files));
 	if (!Pool.Init(&Mixer, Provider.get())) {
 		DebugString("Audio: event pool init failed\n");
 		Device->Stop();
@@ -202,6 +284,7 @@ bool AudioEngineClass::Init(void)
 		Device.reset();
 		Mixer.Shutdown();
 		Provider.reset();
+		Files.reset();
 		Reader.reset();
 		return(false);
 	}
@@ -251,8 +334,40 @@ void AudioEngineClass::End(void)
 	}
 	Mixer.Shutdown();
 	Cache.Flush();
+	Cache.Bank().Clear();
 	Provider.reset();
+	Files.reset();
 	Reader.reset();
+}
+
+
+void AudioEngineClass::Load_Banks(void)
+{
+	if (!Available) {
+		return;
+	}
+	Cache.Bank().Clear();
+	Clear_File_Cache();
+	unsigned const banks = Cache.Bank().Load_Standard(*Reader);
+	Cache.Flush();
+	DebugString("Audio: %u sound banks, %u samples\n", banks, Cache.Bank().Count());
+}
+
+
+void AudioEngineClass::Clear_File_Cache(void)
+{
+	if (Files != nullptr) {
+		Files->Clear();
+	}
+}
+
+
+bool AudioEngineClass::Read_Bank_Wave(char const * name, std::vector<uint8_t> & wave)
+{
+	if (!Available) {
+		return(false);
+	}
+	return(Cache.Bank().Read_Wave(name, *Reader, wave));
 }
 
 
@@ -300,8 +415,8 @@ AudioHandle AudioEngineClass::Open_Stream(char const * filename, AudioGroupType 
 		return(AudioHandle());
 	}
 
-	std::unique_ptr<CCFileByteSourceClass> source(new CCFileByteSourceClass(filename));
-	if (!source->Is_Open()) {
+	std::unique_ptr<AudioByteSourceClass> source = Make_Stream_Source(filename, group, *Files);
+	if (source == nullptr) {
 		return(AudioHandle());
 	}
 	std::unique_ptr<AudioFileStreamProducerClass> producer(new AudioFileStreamProducerClass());

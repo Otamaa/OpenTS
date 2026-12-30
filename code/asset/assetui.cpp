@@ -15,6 +15,7 @@
 #include "animtype.h"
 #include "audio/audiodecode.h"
 #include "audio/audiodevice.h"
+#include "audio/audioengine.h"
 #include "dbgprint.h"
 #include "globals.h"
 #include "mixfile.h"
@@ -866,7 +867,7 @@ static char const * Category(std::string const & name)
 {
 	static std::pair<char const *, char const *> const table[] = {
 		{".SHP", "Shapes"}, {".VXL", "Voxels"}, {".HVA", "Voxel animations"}, {".PAL", "Palettes"},
-		{".AUD", "Audio"}, {".WAV", "Audio"}, {".OGG", "Audio"}, {".VQA", "Movies"},
+		{".AUD", "Audio"}, {".WAV", "Audio"}, {".OGG", "Audio"}, {".BAG", "Audio"}, {".IDX", "Audio"}, {".VQA", "Movies"},
 		{".PCX", "Images"}, {".PNG", "Images"}, {".TGA", "Images"}, {".INI", "Rules and settings"},
 		{".MAP", "Maps"}, {".MPR", "Maps"}, {".MIX", "Mix archives"}, {".FNT", "Fonts"},
 		{".TEM", "Theater art"}, {".SNO", "Theater art"}, {".RML", "UI"}, {".RCSS", "UI"}
@@ -1014,6 +1015,58 @@ static void Draw_Toolbar(void)
 }
 
 
+//----------------------------------------------------------------------------
+// Sound banks
+//----------------------------------------------------------------------------
+
+static void Select_Bank_Sample(std::string const & name)
+{
+	auto wave = std::make_shared<AssetManager::Bytes>();
+	bool const read = AudioEngine.Read_Bank_Wave(name.c_str(), *wave);
+	Select(name + ".WAV", read ? std::move(wave) : nullptr);
+}
+
+
+static void Draw_Bank_Row(AudioBankClass::InfoType const & sample)
+{
+	if (ImGui::Selectable(sample.Name.c_str(), _View.Name == sample.Name + ".WAV")) {
+		Select_Bank_Sample(sample.Name);
+	}
+	ImGui::SetItemTooltip("%s, %s, %u Hz, %u channel(s), %u bytes",
+		sample.Bank.c_str(), sample.Format, sample.Rate, sample.Channels, sample.Size);
+}
+
+
+static void Draw_File_Cache_Totals(void)
+{
+	AudioFileCacheClass const * files = AudioEngine.File_Cache();
+	if (files != nullptr) {
+		ImGui::TextDisabled("File cache: %u entries, %zu KB", files->Count(), files->Bytes() / 1024);
+	}
+}
+
+
+static void Draw_Banks(void)
+{
+	Draw_File_Cache_Totals();
+
+	std::vector<AudioBankClass::InfoType> rows = AudioEngine.Samples().Bank().List();
+	if (rows.empty()) {
+		ImGui::TextDisabled("No sound bank is loaded.");
+		return;
+	}
+	std::erase_if(rows, [](AudioBankClass::InfoType const & sample) { return(!_Filter.PassFilter(sample.Name.c_str())); });
+
+	ImGuiListClipper clipper;
+	clipper.Begin((int)rows.size());
+	while (clipper.Step()) {
+		for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; i++) {
+			Draw_Bank_Row(rows[i]);
+		}
+	}
+}
+
+
 static void Draw_Tabs(void)
 {
 	if (!ImGui::BeginTabBar("views")) {
@@ -1031,6 +1084,7 @@ static void Draw_Tabs(void)
 	tab("Folders", Draw_Folders);
 	tab("Mounted mixes", Draw_Mounted);
 	tab("Paks", Draw_Paks);
+	tab("Sound banks", Draw_Banks);
 	tab("Art", Draw_Art);
 	tab("In use", Draw_In_Use);
 	tab("Kept", Draw_Retained);

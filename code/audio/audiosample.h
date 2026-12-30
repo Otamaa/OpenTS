@@ -12,6 +12,7 @@
 
 #pragma once
 
+#include "audio/audiobag.h"
 #include "audio/audiodefs.hh"
 
 #include <cstddef>
@@ -50,6 +51,10 @@ class AudioAssetReaderClass
 	public:
 		virtual ~AudioAssetReaderClass(void) = default;
 		virtual bool Read(char const * filename, std::vector<uint8_t> & bytes) = 0;
+
+		// Reads part of a file; fails unless the whole range exists. A size of
+		// zero tests that the file is there.
+		virtual bool Read_Range(char const * filename, size_t offset, size_t size, std::vector<uint8_t> & bytes);
 };
 
 
@@ -74,6 +79,11 @@ class AudioSampleCacheClass
 		// Forgets every entry decoded from the blob; call before the buffer is freed.
 		void Invalidate_Blob(void const * blob);
 
+		// Named lookups try these banks before any file. Flush after loading so
+		// that names which already failed are looked up again.
+		AudioBankClass & Bank(void) { return(Banks); }
+		AudioBankClass const & Bank(void) const { return(Banks); }
+
 		// Drops every unpinned entry and returns how many pinned ones remain.
 		unsigned Flush(void);
 
@@ -95,12 +105,15 @@ class AudioSampleCacheClass
 		std::unique_ptr<AudioSampleClass> Decode(void const * data, size_t size, bool audonly);
 		void Evict_To_Budget(void);
 		void Remove(uint64_t key);
+		AudioSampleClass * Acquire_Banked(uint64_t key, char const * name, AudioAssetReaderClass & reader);
 
 		std::unordered_map<uint64_t, std::unique_ptr<AudioSampleClass>> Table;
 
 		// Which extension a name resolved to last time, or -1 when none was found, so
 		// a re-load after eviction and a missing sound both skip the probing.
 		std::unordered_map<uint64_t, int> NameFormats;
+
+		AudioBankClass Banks;
 
 		size_t Budget;
 		size_t MaxSample;

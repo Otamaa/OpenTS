@@ -25,6 +25,17 @@ char const * const AudioSampleCacheClass::FORMAT_EXTENSIONS[AudioSampleCacheClas
 };
 
 
+bool AudioAssetReaderClass::Read_Range(char const * filename, size_t offset, size_t size, std::vector<uint8_t> & bytes)
+{
+	std::vector<uint8_t> whole;
+	if (!Read(filename, whole) || offset > whole.size() || size > whole.size() - offset) {
+		return(false);
+	}
+	bytes.assign(whole.begin() + offset, whole.begin() + offset + size);
+	return(true);
+}
+
+
 AudioSampleCacheClass::AudioSampleCacheClass(size_t budget, size_t maxsample) :
 	Budget(budget),
 	MaxSample(maxsample)
@@ -195,14 +206,34 @@ AudioSampleClass * AudioSampleCacheClass::Acquire_Blob(void const * blob, size_t
 }
 
 
+AudioSampleClass * AudioSampleCacheClass::Acquire_Banked(uint64_t key, char const * name, AudioAssetReaderClass & reader)
+{
+	std::vector<uint8_t> wave;
+	if (!Banks.Read_Wave(name, reader, wave)) {
+		return(nullptr);
+	}
+	std::unique_ptr<AudioSampleClass> decoded = Decode(wave.data(), wave.size(), false);
+	if (decoded == nullptr) {
+		return(nullptr);
+	}
+	return(Insert(key, std::move(decoded)));
+}
+
+
 AudioSampleClass * AudioSampleCacheClass::Acquire_Named(char const * basename, AudioAssetReaderClass & reader)
 {
+	basename = Audio_Trim_Sample_Name(basename);
 	if (basename == nullptr || basename[0] == '\0') {
 		return(nullptr);
 	}
 	uint64_t key = Hash_Name(basename);
 
 	AudioSampleClass * sample = Find(key);
+	if (sample != nullptr) {
+		return(sample);
+	}
+
+	sample = Acquire_Banked(key, basename, reader);
 	if (sample != nullptr) {
 		return(sample);
 	}
