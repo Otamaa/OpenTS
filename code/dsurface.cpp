@@ -996,7 +996,10 @@ bool DSurface::Draw_Depth_Glow_Line(Rect const & cliprect, Point2D const & start
 /// <param name="intensity">From 0 to 1.</param>
 bool DSurface::Draw_Depth_Antialiased_Line(Rect const & cliprect, Point2D const & startpoint, Point2D const & endpoint, RGBClass & color, int start_depth, int end_depth, bool write_depth, bool blend_red, bool blend_green, bool blend_blue, float intensity)
 {
-	Static_Compare_Note_Blended_Line();
+	{
+		int const shifts[6] = { RedLeft, RedRight, GreenLeft, GreenRight, BlueLeft, BlueRight };
+		Static_Compare_Blend_Format(shifts);
+	}
 
 	static int GradientTable[257];
 	static bool onetime = false;
@@ -1180,6 +1183,10 @@ bool DSurface::Draw_Depth_Antialiased_Line(Rect const & cliprect, Point2D const 
 									outlr = 255;
 								}
 								*(unsigned short *)((char *)buffer + neighoff) = (unsigned short)Build_Hicolor_Pixel(outlr, outlg, outlb);
+								Static_Compare_Blend((unsigned short const *)((char *)buffer + 2 * xoff), neighbor.Get_Red(), neighbor.Get_Green(), neighbor.Get_Blue(),
+													 red, green, blue, lf, lbk, cov, blend_red, blend_green, blend_blue);
+								Static_Compare_Blend((unsigned short const *)((char *)buffer + neighoff), line.Get_Red(), line.Get_Green(), line.Get_Blue(),
+													 red, green, blue, nf, nbk, cov, blend_red, blend_green, blend_blue);
 								if (write_depth) {
 									*zbuffer = z;
 								}
@@ -1282,6 +1289,10 @@ bool DSurface::Draw_Depth_Antialiased_Line(Rect const & cliprect, Point2D const 
 									outnr = 255;
 								}
 								*(unsigned short *)((char *)buffer + byteoff + 2) = (unsigned short)Build_Hicolor_Pixel(outnr, outng, outnb);
+								Static_Compare_Blend((unsigned short const *)((char *)buffer + byteoff), line.Get_Red(), line.Get_Green(), line.Get_Blue(),
+													 red, green, blue, lf, lbk, cov, blend_red, blend_green, blend_blue);
+								Static_Compare_Blend((unsigned short const *)((char *)buffer + byteoff + 2), neighbor.Get_Red(), neighbor.Get_Green(), neighbor.Get_Blue(),
+													 red, green, blue, nf, nbk, cov, blend_red, blend_green, blend_blue);
 								if (write_depth) {
 									*zbuffer = z;
 								}
@@ -1390,6 +1401,10 @@ bool DSurface::Draw_Depth_Antialiased_Line(Rect const & cliprect, Point2D const 
 									outlr = 255;
 								}
 								*(unsigned short *)((char *)buffer + neighoff) = (unsigned short)Build_Hicolor_Pixel(outlr, outlg, outlb);
+								Static_Compare_Blend((unsigned short const *)((char *)buffer + 2 * xoff), neighbor.Get_Red(), neighbor.Get_Green(), neighbor.Get_Blue(),
+													 red, green, blue, lf, lbk, cov, blend_red, blend_green, blend_blue);
+								Static_Compare_Blend((unsigned short const *)((char *)buffer + neighoff), line.Get_Red(), line.Get_Green(), line.Get_Blue(),
+													 red, green, blue, nf, nbk, cov, blend_red, blend_green, blend_blue);
 								if (write_depth) {
 									*zbuffer = z;
 								}
@@ -1489,6 +1504,10 @@ bool DSurface::Draw_Depth_Antialiased_Line(Rect const & cliprect, Point2D const 
 									outnr = 255;
 								}
 								*(unsigned short *)((char *)buffer + byteoff + 2) = (unsigned short)Build_Hicolor_Pixel(outnr, outng, outnb);
+								Static_Compare_Blend((unsigned short const *)((char *)buffer + byteoff), line.Get_Red(), line.Get_Green(), line.Get_Blue(),
+													 red, green, blue, lf, lbk, cov, blend_red, blend_green, blend_blue);
+								Static_Compare_Blend((unsigned short const *)((char *)buffer + byteoff + 2), neighbor.Get_Red(), neighbor.Get_Green(), neighbor.Get_Blue(),
+													 red, green, blue, nf, nbk, cov, blend_red, blend_green, blend_blue);
 								if (write_depth) {
 									*zbuffer = z;
 								}

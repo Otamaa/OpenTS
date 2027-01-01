@@ -408,7 +408,7 @@ static void Draw_GPU_Report_Window(void)
 		GPU_Debug_Request_Compare();
 	}
 	ImGui::SameLine();
-	if (ImGui::Button("Wait for particles")) {
+	if (ImGui::Button("Wait for laser")) {
 		GPU_Debug_Request_Particle_Compare();
 	}
 	ImGui::SameLine();

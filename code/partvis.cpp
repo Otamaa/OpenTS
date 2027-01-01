@@ -964,9 +964,15 @@ static void Plot_Line_Pixel(Point2D const & pixel, int height, RGBClass const & 
 
 	Point2D const depth_point = pixel - Point2D(0, DepthBuffer->Get_Bounds().Y);
 	int const zdepth = (unsigned short)(DepthBuffer->Get_Bounds().Y + DepthBuffer->Get_Scroll_Delta(pixel.Y)) - TacticalMap->Z_Lepton_To_Pixel(height) - 50;
-	if (zdepth >= *DepthBuffer->Get_Buffer_Offset(depth_point)) {
+	// Only the comparison reads the alpha buffer here. The line itself is not lit by it.
+	int const depth = *DepthBuffer->Get_Buffer_Offset(depth_point);
+	int const alpha = std::min<int>(*AlphaBuffer->Get_Buffer_Offset(pixel - Point2D(0, AlphaBuffer->Get_Bounds().Y)), 255);
+	if (zdepth >= depth) {
+		Static_Compare_Pixel(*LogicalSurface, pixel.X, pixel.Y, zdepth, depth, alpha, -1);
 		return;
 	}
+	Static_Compare_Pixel(*LogicalSurface, pixel.X, pixel.Y, zdepth, depth, alpha,
+						 (unsigned short)DSurface::Build_Hicolor_Pixel(color.Get_Red(), color.Get_Green(), color.Get_Blue()));
 	LogicalSurface->Put_Pixel(pixel, (unsigned short)DSurface::Build_Hicolor_Pixel(color.Get_Red(), color.Get_Green(), color.Get_Blue()));
 }
 

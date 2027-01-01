@@ -21,17 +21,20 @@
 #include "glsl/vs_terrain.sc.bin.h"
 #include "glsl/fs_terrain.sc.bin.h"
 #include "glsl/fs_terrain_init.sc.bin.h"
+#include "glsl/fs_terrain_blend.sc.bin.h"
 #include "spirv/vs_sprite.sc.bin.h"
 #include "spirv/fs_sprite.sc.bin.h"
 #include "spirv/vs_terrain.sc.bin.h"
 #include "spirv/fs_terrain.sc.bin.h"
 #include "spirv/fs_terrain_init.sc.bin.h"
+#include "spirv/fs_terrain_blend.sc.bin.h"
 #if defined(_WIN32)
 #include "dxbc/vs_sprite.sc.bin.h"
 #include "dxbc/fs_sprite.sc.bin.h"
 #include "dxbc/vs_terrain.sc.bin.h"
 #include "dxbc/fs_terrain.sc.bin.h"
 #include "dxbc/fs_terrain_init.sc.bin.h"
+#include "dxbc/fs_terrain_blend.sc.bin.h"
 #endif
 
 
@@ -57,6 +60,9 @@ static bgfx::TextureHandle _TestTexture = BGFX_INVALID_HANDLE;
 static bgfx::VertexLayout _TerrainLayout;
 static bgfx::ProgramHandle _TerrainProgram = BGFX_INVALID_HANDLE;
 static bgfx::ProgramHandle _TerrainInitProgram = BGFX_INVALID_HANDLE;
+static bgfx::ProgramHandle _BlendProgram = BGFX_INVALID_HANDLE;
+static bgfx::UniformHandle _BlendDivide = BGFX_INVALID_HANDLE;
+static bgfx::UniformHandle _BlendMultiply = BGFX_INVALID_HANDLE;
 static bgfx::UniformHandle _TerrainSamplers[4];
 static bgfx::UniformHandle _InitSamplers[2];
 static bgfx::UniformHandle _UnderSampler = BGFX_INVALID_HANDLE;
@@ -108,7 +114,8 @@ static void Create_Programs(void)
 #define SPRITE_SET(suffix) \
 	_Program = Link(BYTES(vs_sprite_##suffix), BYTES(fs_sprite_##suffix)); \
 	_TerrainProgram = Link(BYTES(vs_terrain_##suffix), BYTES(fs_terrain_##suffix)); \
-	_TerrainInitProgram = Link(BYTES(vs_terrain_##suffix), BYTES(fs_terrain_init_##suffix))
+	_TerrainInitProgram = Link(BYTES(vs_terrain_##suffix), BYTES(fs_terrain_init_##suffix)); \
+	_BlendProgram = Link(BYTES(vs_terrain_##suffix), BYTES(fs_terrain_blend_##suffix))
 
 	switch (bgfx::getRendererType()) {
 #if defined(_WIN32)
@@ -163,6 +170,8 @@ bool Sprite_Renderer_Init(void)
 	}
 	_TerrainQuarter = bgfx::createUniform("u_terrainQuarter", bgfx::UniformType::Vec4);
 	_UnderSampler = bgfx::createUniform("s_under", bgfx::UniformType::Sampler);
+	_BlendDivide = bgfx::createUniform("u_blendDivide", bgfx::UniformType::Vec4);
+	_BlendMultiply = bgfx::createUniform("u_blendMultiply", bgfx::UniformType::Vec4);
 	_TerrainSize = bgfx::createUniform("u_terrainSize", bgfx::UniformType::Vec4);
 	_TerrainRows = bgfx::createUniform("u_terrainRows", bgfx::UniformType::Vec4);
 	_Sampler = bgfx::createUniform("s_tex", bgfx::UniformType::Sampler);
@@ -204,6 +213,9 @@ void Sprite_Renderer_Shutdown(void)
 	}
 	Release(_UnderSampler);
 	Release(_TerrainQuarter);
+	Release(_BlendProgram);
+	Release(_BlendDivide);
+	Release(_BlendMultiply);
 	Release(_TerrainSize);
 	Release(_TerrainRows);
 
@@ -446,6 +458,89 @@ bool Sprite_Renderer_Run_Terrain_Pass(TerrainPassType const & pass, std::uint16_
 	Release(under);
 	if (bgfx::isValid(target)) {
 		bgfx::destroy(target);		// Destroys its attachments.
+	}
+	return(ready);
+}
+
+
+bool Sprite_Renderer_Run_Blend_Pass(BlendPixelType const * pixels, std::size_t count, int const shifts[6], std::uint16_t * out)
+{
+	int const width = 1024;
+	int const height = (int)((count + width - 1) / width);
+	if (!bgfx::isValid(_BlendProgram) || count == 0 || height > (int)bgfx::getCaps()->limits.maxTextureSize) {
+		return(false);
+	}
+
+	// One small quad per pixel. Every value is small enough to survive as a float.
+	std::vector<TerrainVertex> vertices;
+	vertices.reserve(count * 6);
+	for (std::size_t i = 0; i < count; i++) {
+		BlendPixelType const & pixel = pixels[i];
+		float const x = (float)(i % width);
+		float const y = (float)(i / width);
+		float const weights = (float)(pixel.Weight * 8 + pixel.Channels);
+		float const other = (float)pixel.UnderWeight;
+		float const a = (float)(pixel.Under[0] + pixel.Under[1] * 256);
+		float const b = (float)(pixel.Under[2] + pixel.Color[0] * 256);
+		float const c = (float)(pixel.Color[1] + pixel.Color[2] * 256);
+		float const cov = (float)pixel.Cov;
+		TerrainVertex const corners[4] = {
+			{ x, y, weights, other, a, b, c, cov }, { x + 1, y, weights, other, a, b, c, cov },
+			{ x + 1, y + 1, weights, other, a, b, c, cov }, { x, y + 1, weights, other, a, b, c, cov },
+		};
+		for (int corner : { 0, 1, 2, 0, 2, 3 }) {
+			vertices.push_back(corners[corner]);
+		}
+	}
+
+	bgfx::VertexBufferHandle buffer = bgfx::createVertexBuffer(bgfx::copy(vertices.data(), (std::uint32_t)(vertices.size() * sizeof(TerrainVertex))), _TerrainLayout);
+	bgfx::TextureHandle const attachment = bgfx::createTexture2D((std::uint16_t)width, (std::uint16_t)height, false, 1, bgfx::TextureFormat::RGBA8, BGFX_TEXTURE_RT);
+	bgfx::FrameBufferHandle target = bgfx::createFrameBuffer(1, &attachment, true);
+	bgfx::TextureHandle readback = bgfx::createTexture2D((std::uint16_t)width, (std::uint16_t)height, false, 1, bgfx::TextureFormat::RGBA8, BGFX_TEXTURE_BLIT_DST | BGFX_TEXTURE_READ_BACK);
+
+	bool const ready = bgfx::isValid(buffer) && bgfx::isValid(target) && bgfx::isValid(readback);
+	std::vector<std::uint8_t> result((std::size_t)width * height * 4);
+	if (ready) {
+		float projection[16];
+		Backend_Build_Ortho_Projection(projection, width, height);
+		bgfx::setViewFrameBuffer(VIEW_TERRAIN_COMPARE, target);
+		bgfx::setViewRect(VIEW_TERRAIN_COMPARE, 0, 0, (std::uint16_t)width, (std::uint16_t)height);
+		bgfx::setViewTransform(VIEW_TERRAIN_COMPARE, nullptr, projection);
+
+		float divide[4] = {};
+		float multiply[4] = {};
+		for (int i = 0; i < 3; i++) {
+			divide[i] = (float)(1 << shifts[i * 2]);
+			multiply[i] = (float)(1 << shifts[i * 2 + 1]);
+		}
+		bgfx::setUniform(_BlendDivide, divide);
+		bgfx::setUniform(_BlendMultiply, multiply);
+		bgfx::setVertexBuffer(0, buffer);
+		bgfx::setState(BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A);
+		bgfx::submit(VIEW_TERRAIN_COMPARE, _BlendProgram);
+
+		bgfx::TextureRegion destination;
+		destination.handle = readback;
+		bgfx::TextureRegion source;
+		source.handle = attachment;
+		bgfx::blit(VIEW_TERRAIN_READBACK, destination, source);
+
+		std::uint32_t const frame = bgfx::read(destination, result.data());
+		while (bgfx::frame() < frame) {
+		}
+		bgfx::setViewFrameBuffer(VIEW_TERRAIN_COMPARE, BGFX_INVALID_HANDLE);
+
+		for (std::size_t i = 0; i < count; i++) {
+			std::size_t const row = i / width;
+			std::size_t const at = (bgfx::getCaps()->originBottomLeft ? height - 1 - row : row) * width + i % width;
+			out[i] = (std::uint16_t)(result[at * 4] | (result[at * 4 + 1] << 8));
+		}
+	}
+
+	Release(buffer);
+	Release(readback);
+	if (bgfx::isValid(target)) {
+		bgfx::destroy(target);
 	}
 	return(ready);
 }

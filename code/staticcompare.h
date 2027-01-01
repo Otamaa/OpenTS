@@ -49,7 +49,7 @@ void Static_Compare_Enable(bool statics, bool animated, bool effects);
 void Static_Compare_Arm(void);
 bool Static_Compare_Armed(void);
 
-// Captures every frame until one has effect pixels, and compares that one.
+// Captures every frame until one has pixels drawn by a laser, and compares that one.
 void Static_Compare_Wait_For_Particles(void);
 
 // The blitter's pixel rule.
@@ -103,8 +103,24 @@ class StaticLinePixelClass
 		unsigned short DepthBefore;
 };
 
-// Counts an antialiased line, which is not compared yet.
-void Static_Compare_Note_Blended_Line(void);
+// For antialiased lines. The format is the surface's RedLeft, RedRight, GreenLeft,
+// GreenRight, BlueLeft and BlueRight. Blend is called after a pixel is written, with the inputs it was made
+// from, and the GPU repeats the arithmetic. Depth and position are not checked.
+void Static_Compare_Blend_Format(int const shifts[6]);
+void Static_Compare_Blend(unsigned short const * pixel, int underred, int undergreen, int underblue,
+						  int red, int green, int blue, int weight, int underweight, int cov,
+						  bool blendred, bool blendgreen, bool blendblue);
+
+// Marks the pixels drawn while in scope as a laser's, since other lines use the same code.
+class StaticLaserScopeClass
+{
+	public:
+		StaticLaserScopeClass(void);
+		~StaticLaserScopeClass(void);
+
+		StaticLaserScopeClass(StaticLaserScopeClass const &) = delete;
+		StaticLaserScopeClass & operator = (StaticLaserScopeClass const &) = delete;
+};
 
 // Runs the comparison on whatever the frame captured, and reports it.
 void Static_Compare_End_Frame(void);

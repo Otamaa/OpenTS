@@ -39,7 +39,8 @@ static int const LAYER_LIMIT = 128;
 struct DrawType
 {
 	ShapeSourceType Source;
-	bool Pixel;				// A single particle pixel rather than a shape.
+	bool Pixel;				// A single effect pixel rather than a shape.
+	bool Line;				// The pixel belongs to a shaded line.
 	bool Darken;
 	bool Depth;
 	bool KeepDepth;
@@ -79,7 +80,12 @@ static unsigned short _Mask = 0;
 static unsigned short _QuarterMask = 0;
 static int _HiddenPixels = 0;
 static bool _Waiting = false;
-static int _BlendedLines = 0;
+static bool _InLaser = false;
+static int _Lasers = 0;
+static int _LaserPixels = 0;
+static std::vector<BlendPixelType> _Blends;
+static std::vector<std::uint16_t> _BlendWant;
+static int _BlendShifts[6] = {};
 static int _NarrowDraws = 0;
 static std::map<int, int> _SolidRows;		// A color to its one color table.
 static std::uint8_t _Remap[256];			// Identity unless the draw recolors.
@@ -134,7 +140,10 @@ static void Reset_Frame(void)
 	_LightTables.clear();
 	_Unsupported = 0;
 	_HiddenPixels = 0;
-	_BlendedLines = 0;
+	_Lasers = 0;
+	_LaserPixels = 0;
+	_Blends.clear();
+	_BlendWant.clear();
 	_NarrowDraws = 0;
 	_SolidRows.clear();
 	_Misplaced = 0;
@@ -174,7 +183,7 @@ void Static_Compare_Wait_For_Particles(void)
 	Reset_Frame();
 	_Armed = true;
 	_Waiting = true;
-	GPU_Debug_Log("Static compare: waiting for particle or line pixels");
+	GPU_Debug_Log("Static compare: waiting for a laser");
 }
 
 
@@ -260,7 +269,7 @@ void Static_Compare_Begin_Draw(ShapeSourceType source, bool supported, StaticRul
 		_Remap[i] = rule.Remap != NULL ? rule.Remap[i] : (std::uint8_t)i;
 	}
 
-	_Draw = {source, false, rule.Darken, rule.Depth, rule.KeepDepth, rule.Blend, colorrow->second, lightrow->second, 0, 0, _ColorBefore.size(), 0, 0, 0, 0};
+	_Draw = {source, false, false, rule.Darken, rule.Depth, rule.KeepDepth, rule.Blend, colorrow->second, lightrow->second, 0, 0, _ColorBefore.size(), 0, 0, 0, 0};
 	_Mask = mask;
 	_QuarterMask = rule.QuarterMask;
 	_Bad = SKIP_NONE;
@@ -592,7 +601,7 @@ static void Compare_In_Order(std::vector<std::uint8_t> const & atlas, int atlash
 // Queues one pixel as a draw of its own. The offered color is what the GPU writes if its
 // depth test passes; a pixel that is never covered is not drawn at all.
 static void Add_Pixel(int x, int y, int zdepth, int stored, int alpha, bool covered, bool writedepth,
-					  std::uint16_t offered, std::uint16_t before, std::uint16_t after, std::uint16_t depthafter)
+					  std::uint16_t offered, std::uint16_t before, std::uint16_t after, std::uint16_t depthafter, bool line)
 {
 	// A negative depth passes against anything but zero, which the GPU cannot say.
 	if (alpha > 255 || (zdepth < 0 && stored == 0)) {
@@ -615,6 +624,8 @@ static void Add_Pixel(int x, int y, int zdepth, int stored, int alpha, bool cove
 	DrawType draw = {};
 	draw.Source = SHAPE_SOURCE_PARTICLE;
 	draw.Pixel = true;
+	draw.Line = line;
+	_LaserPixels += _InLaser;
 	draw.Depth = true;
 	draw.KeepDepth = !writedepth;
 	draw.ColorRow = solid->second;
@@ -660,7 +671,7 @@ void Static_Compare_Pixel(Surface & surface, int x, int y, int zdepth, int store
 	// A hidden pixel is offered in a color unlike the one there, so drawing it would show.
 	bool const hidden = color < 0;
 	Add_Pixel(x, y, zdepth, stored, alpha, true, false, (std::uint16_t)(hidden ? ~before : color),
-			  before, hidden ? before : (std::uint16_t)color, (std::uint16_t)stored);
+			  before, hidden ? before : (std::uint16_t)color, (std::uint16_t)stored, false);
 }
 
 
@@ -707,14 +718,70 @@ StaticLinePixelClass::~StaticLinePixelClass(void)
 
 	// The alpha buffer gates the line: where it is zero, nothing is drawn.
 	Add_Pixel(X, Y, Depth, DepthBefore, Alpha, Alpha != 0, WriteDepth,
-			  offered, ColorBefore, after, *DepthPixel);
+			  offered, ColorBefore, after, *DepthPixel, true);
 }
 
 
-void Static_Compare_Note_Blended_Line(void)
+StaticLaserScopeClass::StaticLaserScopeClass(void)
 {
-	if (_Armed && _Effects) {
-		_BlendedLines++;
+	_InLaser = true;
+	_Lasers++;
+}
+
+
+StaticLaserScopeClass::~StaticLaserScopeClass(void)
+{
+	_InLaser = false;
+}
+
+
+void Static_Compare_Blend_Format(int const shifts[6])
+{
+	std::copy_n(shifts, 6, _BlendShifts);
+}
+
+
+void Static_Compare_Blend(unsigned short const * pixel, int underred, int undergreen, int underblue,
+						  int red, int green, int blue, int weight, int underweight, int cov,
+						  bool blendred, bool blendgreen, bool blendblue)
+{
+	if (!_Armed || !_Effects) {
+		return;
+	}
+	_Blends.push_back({
+		{underred, undergreen, underblue}, {red, green, blue}, weight, underweight, cov,
+		(blendred ? 1 : 0) | (blendgreen ? 2 : 0) | (blendblue ? 4 : 0),
+	});
+	_BlendWant.push_back(*pixel);
+	_LaserPixels += _InLaser;
+}
+
+
+static void Compare_Blends(void)
+{
+	if (_Blends.empty()) {
+		return;
+	}
+	std::vector<std::uint16_t> got(_Blends.size());
+	if (!Sprite_Renderer_Run_Blend_Pass(_Blends.data(), _Blends.size(), _BlendShifts, got.data())) {
+		GPU_Debug_Log("Blend compare: the GPU pass could not run on this renderer");
+		return;
+	}
+
+	int bad = 0;
+	std::size_t first = 0;
+	for (std::size_t i = 0; i < got.size(); i++) {
+		if (got[i] != _BlendWant[i]) {
+			if (bad++ == 0) {
+				first = i;
+			}
+		}
+	}
+	GPU_Debug_Log("Blend compare: %d antialiased line pixels, %d color mismatches", (int)got.size(), bad);
+	if (bad != 0) {
+		BlendPixelType const & pixel = _Blends[first];
+		GPU_Debug_Log("  first: color %04X GPU %04X, weights %d %d, cov %d, blend %d",
+					  _BlendWant[first], got[first], pixel.Weight, pixel.UnderWeight, pixel.Cov, pixel.Channels);
 	}
 }
 
@@ -725,10 +792,8 @@ void Static_Compare_End_Frame(void)
 		return;
 	}
 	if (_Waiting) {
-		bool found = false;
-		for (DrawType const & draw : _Draws) {
-			found = found || draw.Pixel;
-		}
+		// Only a laser ends the wait. Sparks, markers and radius circles use the same code.
+		bool const found = _LaserPixels != 0;
 		if (!found) {
 			Reset_Frame();		// Stay armed for the next frame.
 			return;
@@ -737,9 +802,10 @@ void Static_Compare_End_Frame(void)
 	}
 	_Armed = false;
 
-	if (_BlendedLines != 0) {
-		GPU_Debug_Log("Static compare: %d antialiased lines drawn, not compared yet", _BlendedLines);
+	if (_Lasers != 0) {
+		GPU_Debug_Log("Static compare: %d lasers drawn, %d captured pixels from them", _Lasers, _LaserPixels);
 	}
+	Compare_Blends();
 	if (_NarrowDraws != 0) {
 		GPU_Debug_Log("Static compare: %d draws into 8 bit unit buffers left for the voxel stage", _NarrowDraws);
 	}
@@ -810,6 +876,7 @@ void Static_Compare_End_Frame(void)
 	int counts[SHAPE_SOURCE_COUNT] = {};
 	int shadows = 0;
 	int dots = 0;
+	int lines = 0;
 	int badcolor = 0;
 	int baddepth = 0;
 	std::size_t pixels = 0;
@@ -818,7 +885,7 @@ void Static_Compare_End_Frame(void)
 
 	for (DrawType const & draw : _Draws) {
 		if (draw.Pixel) {
-			dots++;
+			(draw.Line ? lines : dots)++;
 		} else {
 			counts[draw.Source]++;
 		}
@@ -849,7 +916,7 @@ void Static_Compare_End_Frame(void)
 	GPU_Debug_Log("  animated: %d animation, %d infantry, %d unit, %d particle, %d bullet draws",
 				  counts[SHAPE_SOURCE_ANIM], counts[SHAPE_SOURCE_INFANTRY], counts[SHAPE_SOURCE_UNIT],
 				  counts[SHAPE_SOURCE_PARTICLE], counts[SHAPE_SOURCE_BULLET]);
-	GPU_Debug_Log("  effects: %d particle pixels, %d of them hidden by depth", dots, _HiddenPixels);
+	GPU_Debug_Log("  effects: %d particle pixels, %d shaded line pixels, %d of them left unchanged", dots, lines, _HiddenPixels);
 	GPU_Debug_Log("  %d color and %d depth mismatches of %d pixels, %d draws not supported",
 				  badcolor, baddepth, (int)pixels, _Unsupported);
 		GPU_Debug_Log("  geometry: %d draws differ from the software", _Misplaced);

@@ -74,3 +74,20 @@ void Sprite_Renderer_Shutdown(void);
 // Draws the validation quad at (8, 8) in game pixels. The destination rectangle is where
 // the game frame lands in the window, in physical pixels.
 void Sprite_Renderer_Draw_Test_Quad(int destx, int desty, int destwidth, int destheight, int framewidth, int frameheight);
+
+
+// One pixel of an antialiased line: the inputs the software blended.
+struct BlendPixelType
+{
+	int Under[3];		// Red, green and blue of the pixel blended with, 0 to 255.
+	int Color[3];		// The line's.
+	int Weight;			// For the line's color.
+	int UnderWeight;
+	int Cov;
+	int Channels;		// Bits 0 to 2: blend red, green, blue. Others keep the color under.
+};
+
+
+// Debug comparison only, as above. The shifts are the surface's
+// RedLeft, RedRight, GreenLeft and so on. "Left" drops bits and "Right" places the channel.
+bool Sprite_Renderer_Run_Blend_Pass(BlendPixelType const * pixels, std::size_t count, int const shifts[6], std::uint16_t * out);

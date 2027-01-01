@@ -25,6 +25,7 @@
 #include "rgb.h"
 #include "scenario.h"
 #include "tactical.h"
+#include "staticcompare.h"
 
 #include <algorithm>
 
@@ -102,6 +103,8 @@ void LaserDrawClass::Draw_All(void)
 
 void LaserDrawClass::Draw_It(void)
 {
+	StaticLaserScopeClass const laser;
+
 	if (!Scen->Special.IsFogOfWar || !Map.Is_Fogged(Start) || !Map.Is_Fogged(End)) {
 		// Two per direction, in pixels, for the outer lines on both sides.
 		static Point2D _glow_offsets[16] = {

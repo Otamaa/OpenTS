@@ -174,7 +174,7 @@ set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/ui/rml/rmlrender.cpp" APPEND PR
 set(OPENTS_SHADER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/shaders")
 set(OPENTS_SHADER_OUT "${OPENTS_GENERATED_DIR}/shaders")
 set(OPENTS_SHADER_HEADERS)
-foreach(shader vs_scaler fs_scaler_basic fs_scaler_xbr fs_scaler_xbrz vs_sprite fs_sprite vs_terrain fs_terrain fs_terrain_init)
+foreach(shader vs_scaler fs_scaler_basic fs_scaler_xbr fs_scaler_xbrz vs_sprite fs_sprite vs_terrain fs_terrain fs_terrain_init fs_terrain_blend)
     if(shader MATCHES "^vs_")
         set(type vertex)
     else()
