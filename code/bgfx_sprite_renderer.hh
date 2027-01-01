@@ -29,6 +29,8 @@ struct TerrainQuadType
 	bool StrictDepth;	// Draw only where nearer, not where equal.
 	bool KeepDepth;		// Test depth but leave it as it was.
 	bool Darken;		// Halve the color underneath, as it stood when this quad's layer began.
+	int Blend;			// 25, 50 or 75 percent translucency with the color underneath, else 0.
+						// It reads underneath, as Darken does, so it needs a layer the same way.
 	int Layer;			// Layers are drawn in turn, from zero. A darkening quad needs a later one
 						// than every earlier quad it overlaps.
 };
@@ -52,6 +54,7 @@ struct TerrainPassType
 	TerrainQuadType const * Quads;		// In draw order.
 	std::size_t QuadCount;
 	std::uint16_t DarkenMask;			// Applied to the halved color.
+	std::uint16_t QuarterMask;			// Applied to the quartered color.
 };
 
 

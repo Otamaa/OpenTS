@@ -11,12 +11,15 @@
 
 #include <algorithm>
 #include <array>
+#include <climits>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <span>
 #include <string_view>
+#include <string>
+#include <utility>
 #include <vector>
 
 
@@ -108,16 +111,11 @@ struct AssetDecode
 		return(data.size() > 128 && data[0] == 10 && data[1] <= 5 && data[2] == 1 && (data[3] == 1 || data[3] == 8));
 	}
 
+	// True only for a file of exactly the size its header calls for, for naming unknown entries.
 	static bool Is_Hva(View data)
 	{
-		std::int32_t frames = 0, sections = 0;
-		if (!Get(data, 16, frames) || !Get(data, 20, sections)) {
-			return(false);
-		}
-		if (frames <= 0 || frames > 4096 || sections <= 0 || sections > 256) {
-			return(false);
-		}
-		return(data.size() == 24 + (size_t)sections * 16 + (size_t)frames * sections * 48);
+		Hva hva;
+		return (Hva_Parse(data, hva) && data.size() == 24 + hva.Sections.size() * 16 + hva.Matrices.size() * 48);
 	}
 
 	// Terrain tiles, in the Tiberian Sun or Red Alert 2 cell size.
@@ -153,12 +151,61 @@ struct AssetDecode
 		return(false);
 	}
 
+	// The format of a WAVE file in words, or empty when the data is not one.
+	static std::string Wave_Format(View data)
+	{
+		if (!Has_Magic(data, 0, "RIFF") || !Has_Magic(data, 8, "WAVE")) {
+			return(std::string());
+		}
+
+		for (size_t at = 12; data.size() - at >= 8;) {
+			std::uint32_t size = 0;
+			Get(data, at + 4, size);
+			if (Has_Magic(data, at, "fmt ")) {
+				std::uint16_t tag = 0, channels = 0, bits = 0;
+				std::uint32_t rate = 0;
+				if (size < 16 || !Get(data, at + 8, tag) || !Get(data, at + 10, channels)
+						|| !Get(data, at + 12, rate) || !Get(data, at + 22, bits)) {
+					break;
+				}
+
+				// The extensible form names the real format further on.
+				if (tag == 0xFFFE && size >= 40) {
+					Get(data, at + 32, tag);
+				}
+
+				static constexpr std::pair<std::uint16_t, char const *> const names[] = {
+					{ 0x0001, "PCM" }, { 0x0002, "MS ADPCM" }, { 0x0003, "float" }, { 0x0006, "A-law" },
+					{ 0x0007, "mu-law" }, { 0x0011, "IMA ADPCM" }, { 0x0031, "GSM 6.10" }, { 0x0055, "MP3" }
+				};
+				std::string text = "format " + std::to_string(tag);
+				for (auto const & [known, name] : names) {
+					if (known == tag) {
+						text = name;
+					}
+				}
+				return("WAVE " + text + ", " + std::to_string(rate) + " Hz, " + std::to_string(channels)
+					+ " channel(s), " + std::to_string(bits) + " bit");
+			}
+
+			size_t const step = 8 + (size_t)size + (size & 1);
+			if (step > data.size() - at) {
+				break;
+			}
+			at += step;
+		}
+		return("WAVE with no readable format");
+	}
+
 	// An extension for the content, or "BIN" when nothing matches.
 	static char const * Sniff(View data)
 	{
 		if (Has_Magic(data, 0, "\x89PNG")) return("PNG");
 		if (Has_Magic(data, 0, "\xFF\xD8\xFF")) return("JPG");
 		if (Has_Magic(data, 0, "OggS")) return("OGG");
+		if (Has_Magic(data, 0, "fLaC")) return("FLAC");
+		if (Has_Magic(data, 0, "ID3")) return("MP3");
+		if (Has_Magic(data, 0, "GABA")) return("IDX");
 		if (Has_Magic(data, 0, "RIFF") && Has_Magic(data, 8, "WAVE")) return("WAV");
 		if (Has_Magic(data, 0, "FORM") && Has_Magic(data, 8, "WVQA")) return("VQA");
 		if (Has_Magic(data, 0, "Voxel Animation")) return("VXL");
@@ -329,8 +376,42 @@ struct AssetDecode
 		unsigned char Color;
 	};
 
-	// Limbs are placed by their own bounds; no HVA animation is applied.
-	static std::vector<Voxel> Vxl_Points(View data)
+	// HVA: one 3x4 transform, row by row, for each section in each frame.
+	struct Hva
+	{
+		std::vector<std::string> Sections;
+		int Frames = 0;
+		std::vector<std::array<float, 12>> Matrices;	// Frame by frame.
+
+		std::array<float, 12> const & Matrix(int frame, int section) const
+		{
+			return(Matrices[(size_t)frame * Sections.size() + section]);
+		}
+	};
+
+	static bool Hva_Parse(View data, Hva & hva)
+	{
+		static constexpr size_t HEADER = 24, NAME = 16, MATRIX = 48;
+		std::int32_t frames = 0, sections = 0;
+		hva = Hva();
+		if (!Get(data, 16, frames) || !Get(data, 20, sections)
+			|| frames <= 0 || sections <= 0 || frames > 4096 || sections > 512
+			|| HEADER + (size_t)sections * NAME + (size_t)frames * sections * MATRIX > data.size()) {
+			return(false);
+		}
+
+		hva.Frames = frames;
+		for (int section = 0; section < sections; section++) {
+			char const * name = reinterpret_cast<char const *>(data.data()) + HEADER + section * NAME;
+			hva.Sections.emplace_back(name, std::find(name, name + NAME, '\0'));
+		}
+		hva.Matrices.resize((size_t)frames * sections);
+		std::memcpy(hva.Matrices.data(), data.data() + HEADER + sections * NAME, hva.Matrices.size() * MATRIX);
+		return(true);
+	}
+
+	// Limbs are placed by their own bounds, then moved by the motion's frame when one is given.
+	static std::vector<Voxel> Vxl_Points(View data, Hva const * motion = nullptr, int frame = 0)
 	{
 		static constexpr size_t HEADER = 802, LIMB = 28, TAILER = 92;
 		std::uint32_t limbs = 0, tailers = 0, bodysize = 0;
@@ -361,6 +442,11 @@ struct AssetDecode
 				continue;
 			}
 
+			// The game scales every limb's translation by the first limb's scale.
+			float scale = 1.0f;
+			Get(data, tail + 12, scale);
+			bool const moved = motion != nullptr && limb < motion->Sections.size() && frame >= 0 && frame < motion->Frames;
+
 			auto place = [&](int axis, int cell) {
 				return(bounds[axis] + (cell + 0.5f) * (bounds[axis + 3] - bounds[axis]) / size[axis]);
 			};
@@ -376,7 +462,14 @@ struct AssetDecode
 					z += data[read++];
 					int count = data[read++];
 					for (int i = 0; i < count && read + 2 <= tail; i++, z++, read += 2) {
-						points.push_back({ place(0, column % size[0]), place(1, column / size[0]), place(2, z), data[read] });
+						Voxel voxel{ place(0, column % size[0]), place(1, column / size[0]), place(2, z), data[read] };
+						if (moved) {
+							std::array<float, 12> const & m = motion->Matrix(frame, (int)limb);
+							voxel = { m[0] * voxel.X + m[1] * voxel.Y + m[2] * voxel.Z + m[3] * scale,
+									m[4] * voxel.X + m[5] * voxel.Y + m[6] * voxel.Z + m[7] * scale,
+									m[8] * voxel.X + m[9] * voxel.Y + m[10] * voxel.Z + m[11] * scale, voxel.Color };
+						}
+						points.push_back(voxel);
 					}
 					read++;		// The count is stored again after the run.
 				}
@@ -425,6 +518,167 @@ struct AssetDecode
 					if (away < depth[cell]) {
 						depth[cell] = away;
 						picture.Pixels[cell] = palette[voxel.Color];
+					}
+				}
+			}
+		}
+		return(picture);
+	}
+
+	// TMP: an isometric tile set. A grid of sub-tiles, each a diamond of pixels and depth,
+	// some with an extra image standing above. The layout follows IsoTileSet and IsoTileRecord.
+	struct TmpTile
+	{
+		bool Present = false;
+		int X = 0, Y = 0;
+		int ExtraX = 0, ExtraY = 0, ExtraWidth = 0, ExtraHeight = 0;
+		size_t Pixels = 0, Depth = 0, Extra = 0, ExtraDepth = 0;	// File offsets; 0 if absent.
+		int Level = 0, LandType = 0, RampType = 0;
+	};
+
+	struct TmpSet
+	{
+		int Columns = 0, Rows = 0;		// In sub-tiles.
+		int Width = 0, Height = 0;		// Of one sub-tile.
+		std::vector<TmpTile> Tiles;
+	};
+
+	static bool Tmp_Parse(View data, TmpSet & set)
+	{
+		static constexpr size_t HEADER = 16, RECORD = 52;
+		set = TmpSet();
+		std::int32_t columns = 0, rows = 0, width = 0, height = 0;
+		if (!Get(data, 0, columns) || !Get(data, 4, rows) || !Get(data, 8, width) || !Get(data, 12, height)
+			|| columns < 1 || columns > 64 || rows < 1 || rows > 64
+			|| (width != 48 && width != 60) || height != width / 2) {
+			return(false);
+		}
+
+		size_t const count = (size_t)columns * rows;
+		size_t const diamond = (size_t)width * height / 2;
+		if (data.size() < HEADER + count * 4) {
+			return(false);
+		}
+
+		// A run of bytes inside the file, or 0.
+		auto inside = [&](size_t base, std::int32_t offset, size_t length) {
+			size_t const at = base + (size_t)offset;
+			return(offset > 0 && at <= data.size() && data.size() - at >= length ? at : (size_t)0);
+		};
+
+		set = { columns, rows, width, height, std::vector<TmpTile>(count) };
+		bool any = false;
+		for (size_t index = 0; index < count; index++) {
+			std::int32_t offset = 0;
+			Get(data, HEADER + index * 4, offset);
+			if (offset == 0) {
+				continue;
+			}
+			if (offset < (std::int64_t)(HEADER + count * 4) || (size_t)offset > data.size() || data.size() - offset < RECORD + diamond) {
+				set = TmpSet();
+				return(false);
+			}
+
+			size_t const record = (size_t)offset;
+			std::int32_t field[9] = {};		// X, Y, extra, depth, extra depth, extra X, Y, width, height.
+			std::uint32_t flags = 0;
+			Get(data, record, field);
+			Get(data, record + 36, flags);
+
+			TmpTile & tile = set.Tiles[index];
+			tile.Present = true;
+			tile.X = field[0];
+			tile.Y = field[1];
+			tile.Level = data[record + 40];
+			tile.LandType = data[record + 41];
+			tile.RampType = data[record + 42];
+			tile.Pixels = record + RECORD;
+			if ((flags & 0x02) != 0) {
+				tile.Depth = inside(record, field[3], diamond);
+			}
+			if ((flags & 0x01) != 0 && Fits(field[7], field[8])) {
+				size_t const area = (size_t)field[7] * field[8];
+				tile.Extra = inside(record, field[2], area);
+				if (tile.Extra != 0) {
+					tile.ExtraX = field[5];
+					tile.ExtraY = field[6];
+					tile.ExtraWidth = field[7];
+					tile.ExtraHeight = field[8];
+					tile.ExtraDepth = inside(record, field[4], area);
+				}
+			}
+			any = true;
+		}
+		if (!any) {
+			set = TmpSet();
+		}
+		return(any);
+	}
+
+	// Draws one sub-tile, or the whole set when only is negative. Depth shows the depth bytes
+	// as grey in place of the colors.
+	static Picture Tmp(View data, Palette const & palette, int only = -1, bool extras = true, bool depth = false)
+	{
+		TmpSet set;
+		if (!Tmp_Parse(data, set) || only >= (int)set.Tiles.size()) {
+			return{};
+		}
+
+		// Each height level lifts a sub-tile by half a tile.
+		auto lift = [&](TmpTile const & tile) { return((std::int64_t)tile.Level * (set.Height / 2)); };
+
+		std::int64_t left = INT64_MAX, top = INT64_MAX, right = INT64_MIN, bottom = INT64_MIN;
+		auto cover = [&](std::int64_t x, std::int64_t y, int w, int h) {
+			left = std::min(left, x);
+			top = std::min(top, y);
+			right = std::max(right, x + w);
+			bottom = std::max(bottom, y + h);
+		};
+		for (int index = 0; index < (int)set.Tiles.size(); index++) {
+			TmpTile const & tile = set.Tiles[index];
+			if (tile.Present && (only < 0 || only == index)) {
+				cover(tile.X, tile.Y - lift(tile), set.Width, set.Height);
+				if (extras && tile.Extra != 0) {
+					cover(tile.ExtraX, tile.ExtraY - lift(tile), tile.ExtraWidth, tile.ExtraHeight);
+				}
+			}
+		}
+		if (left == INT64_MAX || right - left > MAX_SIDE || bottom - top > MAX_SIDE) {
+			return{};
+		}
+
+		int const width = (int)(right - left), height = (int)(bottom - top);
+		Picture picture{ width, height, std::vector<std::uint32_t>((size_t)width * height, 0) };
+		auto plot = [&](std::int64_t x, std::int64_t y, unsigned char value) {
+			picture.Pixels[(size_t)((y - top) * width + (x - left))] = depth ? Rgb(value, value, value) : palette[value];
+		};
+
+		for (int index = 0; index < (int)set.Tiles.size(); index++) {
+			TmpTile const & tile = set.Tiles[index];
+			if (!tile.Present || (only >= 0 && only != index)) {
+				continue;
+			}
+
+			size_t const source = depth ? tile.Depth : tile.Pixels;
+			size_t read = source;
+			for (int row = 0; source != 0 && row < set.Height - 1; row++) {
+				int const span = 4 * (row < set.Height / 2 ? row + 1 : set.Height - 1 - row);
+				for (int column = (set.Width - span) / 2, end = column + span; column < end; column++, read++) {
+					if (depth || data[read] != 0) {
+						plot((std::int64_t)tile.X + column, tile.Y - lift(tile) + row, data[read]);
+					}
+				}
+			}
+
+			size_t const above = depth ? tile.ExtraDepth : tile.Extra;
+			if (extras && tile.Extra != 0 && above != 0) {
+				for (int row = 0; row < tile.ExtraHeight; row++) {
+					for (int column = 0; column < tile.ExtraWidth; column++) {
+						size_t const at = (size_t)row * tile.ExtraWidth + column;
+						// The color image says which pixels the extra covers.
+						if (data[tile.Extra + at] != 0) {
+							plot((std::int64_t)tile.ExtraX + column, tile.ExtraY - lift(tile) + row, data[above + at]);
+						}
 					}
 				}
 			}

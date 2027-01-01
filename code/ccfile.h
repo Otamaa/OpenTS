@@ -41,6 +41,9 @@
 **	a file that is embedded within a mixfile. This is true if the mixfile is cached or resides on
 **	disk. It is functionally similar to pakfiles, except much faster and less RAM intensive.
 */
+class MixFileClass;
+
+
 class CCFileClass : public CDFileClass
 {
 		typedef CDFileClass BASECLASS;
@@ -48,7 +51,7 @@ class CCFileClass : public CDFileClass
 	public:
 		CCFileClass(char const * filename);
 		CCFileClass(void);
-		virtual ~CCFileClass(void) override {Position = 0;};
+		virtual ~CCFileClass(void) override;
 
 		// Delete should be overloaded here as well. Don't allow deletes of mixfiles.
 
@@ -68,6 +71,10 @@ class CCFileClass : public CDFileClass
 		virtual void Error(int error, int canretry = false, char const * filename=NULL) override;
 
 	private:
+
+		// Opens without telling the asset hooks. On success, report says whether the caller
+		// should, and mix names the archive that supplied the file.
+		int Open_Data(int rights, MixFileClass const *& mix, bool & report);
 
 		/*
 		**	This indicates the file is actually part of a resident image of the mixfile

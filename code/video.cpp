@@ -159,7 +159,7 @@ bool Video_Init(NativeWindow const & window, int drawablewidth, int drawableheig
 	Backend_Set_Scale_Filter(static_cast<ScaleFilter::Type>(Options.ScaleFilterType), Options.Sharpness);
 	Backend_Set_Sprite_Test_Quad(Options.SpriteTestQuad);
 	Tile_Recorder_Enable(Options.GpuTerrain);
-	Static_Compare_Enable(Options.GpuStaticObjects);
+	Static_Compare_Enable(Options.GpuStaticObjects, Options.GpuAnimatedSprites);
 	bool const firstreport = Options.DebugGPURendering && !GPU_Debug_Log_Enabled();
 	GPU_Debug_Log_Enable(Options.DebugGPURendering);
 	if (firstreport) {
@@ -167,6 +167,8 @@ bool Video_Init(NativeWindow const & window, int drawablewidth, int drawableheig
 										: "Terrain compare: off, set GpuTerrain=yes to run it");
 		GPU_Debug_Log(Options.GpuStaticObjects ? "Static compare: press Compare now"
 											   : "Static compare: off, set GpuStaticObjects=yes to run it");
+		GPU_Debug_Log(Options.GpuAnimatedSprites ? "Animated sprites: compared with Compare now"
+												 : "Animated sprites: off, set GpuAnimatedSprites=yes to compare them");
 	}
 
 	_Initialized = true;

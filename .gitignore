@@ -62,3 +62,4 @@ manual/data/.manual-generate-*/
 /docs/local/
 *.patch
 *.zip
+*.rar

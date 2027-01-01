@@ -63,8 +63,9 @@ class ConvertClass
 	public:
 		// Read only views for the GPU comparison.
 		// False for a blitter whose pixel rule the GPU path does not reproduce.
-		bool Comparable_Rule(Blitter const * blitter, bool & darken, bool & depth, bool & keepdepth, bool & remaps) const;
-		bool Comparable_Rule(RLEBlitter const * blitter, bool & darken, bool & depth, bool & keepdepth, bool & remaps) const;
+		bool Comparable_Rule(Blitter const * blitter, bool & darken, bool & depth, bool & keepdepth, bool & remaps, int & blend) const;
+		bool Comparable_Rule(RLEBlitter const * blitter, bool & darken, bool & depth, bool & keepdepth, bool & remaps, int & blend) const;
+		unsigned short Quarter_Mask(void) const { return((unsigned short)QuarterbrightMask); }
 		unsigned char const * Remap_Table(void) const { return(RemapTable); }
 		unsigned short Shade_Mask(void) const { return((unsigned short)HalfbrightMask); }
 		Blitter const * Alpha_Blitter(void) const { return(BlitTransXlatAlphaPtr); }

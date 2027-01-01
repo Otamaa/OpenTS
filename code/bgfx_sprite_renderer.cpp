@@ -62,6 +62,7 @@ static bgfx::UniformHandle _InitSamplers[2];
 static bgfx::UniformHandle _UnderSampler = BGFX_INVALID_HANDLE;
 static bgfx::UniformHandle _TerrainSize = BGFX_INVALID_HANDLE;
 static bgfx::UniformHandle _TerrainRows = BGFX_INVALID_HANDLE;
+static bgfx::UniformHandle _TerrainQuarter = BGFX_INVALID_HANDLE;
 
 struct TerrainVertex
 {
@@ -160,6 +161,7 @@ bool Sprite_Renderer_Init(void)
 	for (int i = 0; i < 4; i++) {
 		_TerrainSamplers[i] = bgfx::createUniform(terrain[i], bgfx::UniformType::Sampler);
 	}
+	_TerrainQuarter = bgfx::createUniform("u_terrainQuarter", bgfx::UniformType::Vec4);
 	_UnderSampler = bgfx::createUniform("s_under", bgfx::UniformType::Sampler);
 	_TerrainSize = bgfx::createUniform("u_terrainSize", bgfx::UniformType::Vec4);
 	_TerrainRows = bgfx::createUniform("u_terrainRows", bgfx::UniformType::Vec4);
@@ -201,6 +203,7 @@ void Sprite_Renderer_Shutdown(void)
 		Release(sampler);
 	}
 	Release(_UnderSampler);
+	Release(_TerrainQuarter);
 	Release(_TerrainSize);
 	Release(_TerrainRows);
 
@@ -269,7 +272,8 @@ static void Add_Quad(std::vector<TerrainVertex> & vertices, TerrainQuadType cons
 	float const color = (float)quad.ColorRow;
 	float const light = (float)quad.LightRow;
 	float const depth = (float)quad.BaseDepth;
-	float const darken = quad.Darken ? 1.0f : 0.0f;
+	// 0 opaque, 1 darken, then 2, 3 and 4 for the translucencies.
+	float const darken = quad.Darken ? 1.0f : quad.Blend == 25 ? 2.0f : quad.Blend == 50 ? 3.0f : quad.Blend == 75 ? 4.0f : 0.0f;
 
 	vertices.push_back({ left, top, u0, v0, color, light, depth, darken });
 	vertices.push_back({ right, top, u1, v0, color, light, depth, darken });
@@ -399,6 +403,8 @@ bool Sprite_Renderer_Run_Terrain_Pass(TerrainPassType const & pass, std::uint16_
 				float const layerrows[4] = { rows[0], rows[1], rows[2], flip };
 				bgfx::setUniform(_TerrainSize, size);
 				bgfx::setUniform(_TerrainRows, layerrows);
+				float const quarter[4] = { (float)pass.QuarterMask, 0.0f, 0.0f, 0.0f };
+				bgfx::setUniform(_TerrainQuarter, quarter);
 				for (int i = 0; i < 4; i++) {
 					bgfx::setTexture((std::uint8_t)i, _TerrainSamplers[i], textures[2 + i]);
 				}

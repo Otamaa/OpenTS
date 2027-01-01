@@ -42,7 +42,8 @@ struct StaticDrawRequestType
 	int DepthShapeY;
 };
 
-void Static_Compare_Enable(bool enabled);
+// Static objects and animated sprites are switched separately.
+void Static_Compare_Enable(bool statics, bool animated);
 
 // Captures the draws of the next rendered frame.
 void Static_Compare_Arm(void);
@@ -55,12 +56,17 @@ struct StaticRuleType
 	bool Depth;						// Test depth, and write it unless KeepDepth.
 	bool KeepDepth;
 	unsigned char const * Remap;	// The house color table, or null.
+	int Blend;						// 25, 50 or 75 percent translucency, else 0.
+	unsigned short QuarterMask;
 };
 
 // Around one shape blit. Rows are only captured for a supported rule.
 void Static_Compare_Begin_Draw(ShapeSourceType source, bool supported, StaticRuleType const & rule, StaticDrawRequestType const & request,
 							   unsigned short const * colors, int levels, int brightness, unsigned short mask);
 void Static_Compare_End_Draw(void);
+
+// Counts a pixel an animated sprite wrote without a blitter, which is not compared.
+void Static_Compare_Note_Direct_Pixel(void);
 bool Static_Compare_Capturing(void);
 
 // Around the blitter's work on one row. The source is the row's pixel data, of which the

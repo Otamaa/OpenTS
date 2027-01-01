@@ -100,6 +100,11 @@ static void Report_Close(CCFileClass const & file)
 }
 
 
+CCFileClass::~CCFileClass(void)
+{
+	Report_Close(*this);
+	Position = 0;
+}
 
 void CCFileClass::Error(int , int , char const * )
 {
@@ -420,6 +425,22 @@ int CCFileClass::Open(char const * filename, int rights)
  *=============================================================================================*/
 int CCFileClass::Open(int rights)
 {
+	MixFileClass const * mix = nullptr;
+	bool report = false;
+
+	int const opened = Open_Data(rights, mix, report);
+	if (opened && report) {
+		Report_Open(*this, mix);
+	}
+	return(opened);
+}
+
+
+int CCFileClass::Open_Data(int rights, MixFileClass const *& mix, bool & report)
+{
+	mix = nullptr;
+	report = false;
+
 	/*
 	**	Always close the file if it was open.
 	*/
@@ -435,19 +456,17 @@ int CCFileClass::Open(int rights)
 		return(BASECLASS::Open(rights));
 	}
 	if (BASECLASS::Is_Available()) {
-		int const opened = BASECLASS::Open(rights);
-		if (opened) {
-			Report_Open(*this, nullptr);
-		}
-		return(opened);
+		report = true;
+		return(BASECLASS::Open(rights));
 	}
 
+	// A pak entry is read from memory, like a file in a cached mix.
 	void const * data = nullptr;
 	int size = 0;
 	if (PakStore::Find(File_Name(), &data, &size)) {
 		new (&Data) ::Buffer(const_cast<void *>(data), size);
 		Position = 0;
-		Report_Open(*this, nullptr);
+		report = true;
 		return(true);
 	}
 
@@ -476,11 +495,21 @@ int CCFileClass::Open(int rights)
 			**	attached to the file handle.
 			*/
 			char * dupfile = strdup(File_Name());
-			Open(mixfile->Filename, READ);
+
+			// The archive is opened through this object, but it is not what was asked for, so
+			// it is not reported. It may itself sit inside another archive.
+			Set_Name(mixfile->Filename);
+			MixFileClass const * outer = nullptr;
+			bool outer_report = false;
+			int const container = Open_Data(READ, outer, outer_report);
+
 			Searching(false);				// Disable multi-drive search.
 			Set_Name(dupfile);
 			Searching(true);
 			free(dupfile);
+			if (!container) {
+				return(false);
+			}
 			Bias(0);
 			Bias(start, length);
 			Seek(0, SEEK_SET);
@@ -488,7 +517,8 @@ int CCFileClass::Open(int rights)
 			new (&Data) ::Buffer(pointer, length);
 			Position = 0;
 		}
-		Report_Open(*this, mixfile);
+		mix = mixfile;
+		report = true;
 
 	} else {
 

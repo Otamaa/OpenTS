@@ -41,6 +41,7 @@ struct DrawType
 	bool Darken;
 	bool Depth;
 	bool KeepDepth;
+	int Blend;
 	int ColorRow;
 	int LightRow;
 	int Width;
@@ -53,7 +54,8 @@ struct DrawType
 };
 
 
-static bool _Enabled = false;
+static bool _Statics = false;
+static bool _Animated = false;
 static bool _Armed = false;
 static bool _InDraw = false;
 static bool _Capturing = false;
@@ -71,6 +73,8 @@ enum SkipType
 static SkipType _Bad = SKIP_NONE;
 static DrawType _Draw;
 static unsigned short _Mask = 0;
+static unsigned short _QuarterMask = 0;
+static int _DirectPixels = 0;
 static std::uint8_t _Remap[256];			// Identity unless the draw recolors.
 
 static std::vector<DrawType> _Draws;
@@ -119,6 +123,7 @@ static void Reset_Frame(void)
 	_ColorTables.clear();
 	_LightTables.clear();
 	_Unsupported = 0;
+	_DirectPixels = 0;
 	_Misplaced = 0;
 	_FirstMisplaced[0] = 0;
 	std::fill_n(_Skipped, (int)SKIP_COUNT, 0);
@@ -139,15 +144,16 @@ static void Truncate(std::size_t pixels)
 }
 
 
-void Static_Compare_Enable(bool enabled)
+void Static_Compare_Enable(bool statics, bool animated)
 {
-	_Enabled = enabled;
+	_Statics = statics;
+	_Animated = animated;
 }
 
 
 void Static_Compare_Arm(void)
 {
-	if (_Enabled && GPU_Debug_Log_Enabled()) {
+	if ((_Statics || _Animated) && GPU_Debug_Log_Enabled()) {
 		Reset_Frame();
 		_Armed = true;
 	}
@@ -169,7 +175,7 @@ bool Static_Compare_Capturing(void)
 void Static_Compare_Begin_Draw(ShapeSourceType source, bool supported, StaticRuleType const & rule, StaticDrawRequestType const & request,
 							   unsigned short const * colors, int levels, int brightness, unsigned short mask)
 {
-	if (!_Armed) {
+	if (!_Armed || !(source >= SHAPE_SOURCE_ANIM ? _Animated : _Statics)) {
 		return;
 	}
 	if (!supported || DepthBuffer == NULL) {
@@ -222,8 +228,9 @@ void Static_Compare_Begin_Draw(ShapeSourceType source, bool supported, StaticRul
 		_Remap[i] = rule.Remap != NULL ? rule.Remap[i] : (std::uint8_t)i;
 	}
 
-	_Draw = {source, rule.Darken, rule.Depth, rule.KeepDepth, colorrow->second, lightrow->second, 0, 0, _ColorBefore.size(), 0, 0, 0, 0};
+	_Draw = {source, rule.Darken, rule.Depth, rule.KeepDepth, rule.Blend, colorrow->second, lightrow->second, 0, 0, _ColorBefore.size(), 0, 0, 0, 0};
 	_Mask = mask;
+	_QuarterMask = rule.QuarterMask;
 	_Bad = SKIP_NONE;
 	_InDraw = true;
 	_Capturing = true;
@@ -454,7 +461,7 @@ static void Compare_In_Order(std::vector<std::uint8_t> const & atlas, int atlash
 				wantcolor[at] = _ColorAfter[from];
 				wantdepth[at] = _DepthAfter[from];
 				if (_Texels[from * 4 + 2] != 0 && written[at] >= 0) {
-					layer = std::max(layer, written[at] + (draw.Darken ? 1 : 0));
+					layer = std::max(layer, written[at] + (draw.Darken || draw.Blend != 0 ? 1 : 0));
 				}
 			}
 		}
@@ -480,12 +487,13 @@ static void Compare_In_Order(std::vector<std::uint8_t> const & atlas, int atlash
 		quad.StrictDepth = true;
 		quad.KeepDepth = draw.KeepDepth;
 		quad.Darken = draw.Darken;
+		quad.Blend = draw.Blend;
 		quad.Layer = layer;
 		quads.push_back(quad);
 	}
 
 	if (layers > LAYER_LIMIT) {
-		GPU_Debug_Log("Ordered compare: not run, the shadows stack %d layers deep", layers);
+		GPU_Debug_Log("Ordered compare: not run, translucent draws and shadows stack %d layers deep", layers);
 		return;
 	}
 
@@ -497,6 +505,7 @@ static void Compare_In_Order(std::vector<std::uint8_t> const & atlas, int atlash
 		_LightTables.data(), (int)(_LightTables.size() / 256),
 		quads.data(), quads.size(),
 		_Mask,
+		_QuarterMask,
 	};
 
 	std::vector<std::uint16_t> gpucolor(area);
@@ -539,12 +548,24 @@ static void Compare_In_Order(std::vector<std::uint8_t> const & atlas, int atlash
 }
 
 
+void Static_Compare_Note_Direct_Pixel(void)
+{
+	if (_Armed && _Animated) {
+		_DirectPixels++;
+	}
+}
+
+
 void Static_Compare_End_Frame(void)
 {
 	if (!_Armed) {
 		return;
 	}
 	_Armed = false;
+
+	if (_DirectPixels != 0) {
+		GPU_Debug_Log("Static compare: %d particle pixels written directly, not compared", _DirectPixels);
+	}
 
 	if (_Draws.empty()) {
 		GPU_Debug_Log("Static compare: nothing captured, %d draws not supported", _Unsupported);
@@ -587,6 +608,7 @@ void Static_Compare_End_Frame(void)
 		quad.StrictDepth = true;
 		quad.KeepDepth = draw.KeepDepth;
 		quad.Darken = draw.Darken;
+		quad.Blend = draw.Blend;
 		quads.push_back(quad);
 	}
 
@@ -598,6 +620,7 @@ void Static_Compare_End_Frame(void)
 		_LightTables.data(), (int)(_LightTables.size() / 256),
 		quads.data(), quads.size(),
 		_Mask,
+		_QuarterMask,
 	};
 
 	std::vector<std::uint16_t> gpucolor(area);
@@ -607,7 +630,7 @@ void Static_Compare_End_Frame(void)
 		return;
 	}
 
-	int counts[SHAPE_SOURCE_BUILDING + 1] = {};
+	int counts[SHAPE_SOURCE_COUNT] = {};
 	int shadows = 0;
 	int badcolor = 0;
 	int baddepth = 0;
@@ -641,6 +664,9 @@ void Static_Compare_End_Frame(void)
 	GPU_Debug_Log("Static compare: %d building, %d terrain object, %d overlay, %d overlay shadow draws (%d darkening)",
 				  counts[SHAPE_SOURCE_BUILDING],
 				  counts[SHAPE_SOURCE_TERRAIN_OBJECT], counts[SHAPE_SOURCE_OVERLAY], counts[SHAPE_SOURCE_OVERLAY_SHADOW], shadows);
+	GPU_Debug_Log("  animated: %d animation, %d infantry, %d unit, %d particle, %d bullet draws",
+				  counts[SHAPE_SOURCE_ANIM], counts[SHAPE_SOURCE_INFANTRY], counts[SHAPE_SOURCE_UNIT],
+				  counts[SHAPE_SOURCE_PARTICLE], counts[SHAPE_SOURCE_BULLET]);
 	GPU_Debug_Log("  %d color and %d depth mismatches of %d pixels, %d draws not supported",
 				  badcolor, baddepth, (int)pixels, _Unsupported);
 		GPU_Debug_Log("  geometry: %d draws differ from the software", _Misplaced);

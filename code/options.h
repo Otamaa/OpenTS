@@ -139,6 +139,9 @@ class OptionsClass {
 		// Compares tree and overlay draws on the GPU. It is read but never saved.
 		bool GpuStaticObjects;
 
+		// Compares animated sprite draws on the GPU. It is read but never saved.
+		bool GpuAnimatedSprites;
+
 		// Runs the GPU comparisons and shows their report. It is read but never saved.
 		bool DebugGPURendering;
 

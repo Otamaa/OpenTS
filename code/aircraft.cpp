@@ -76,6 +76,7 @@
 #include "weapon.h"
 
 #include "waypoint.hh"
+#include "shapecensus.h"
 
 #include <algorithm>
 
@@ -300,6 +301,8 @@ bool AircraftClass::Unlimbo(Coord const & coord, Dir256 dir)
  *=============================================================================================*/
 void AircraftClass::Draw_It(Point2D const & xpoint, Rect const & cliprect) const
 {
+	ShapeSourceScopeClass const shapesource(SHAPE_SOURCE_UNIT);
+
 	if (!Debug_Map && MainWindow && Scen->Special.IsFogOfWar) {
 		Coord headto = (Coord)Locomotion->Head_To_Coord();
 		headto.Z = PositionCoord.Z;

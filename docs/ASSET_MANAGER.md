@@ -115,6 +115,34 @@ The Converters tab lists every `ConvertClass` and `LightConvertClass` alive now:
 it, which globals or color schemes use it, its art palette and its table size. Open an entry
 for details. **Copy list** puts the whole list on the clipboard.
 
+## The Assets tab
+
+The **Assets** tab shows the whole `assets` folder as a tree, with buttons to copy its path or
+open it. Click a file to preview it, or open a mix to browse it. **(not read)** marks a file
+in a folder the game does not look in. Press **Rescan** after adding or removing files.
+
+## Tile sets, voxel motion and binary files
+
+A tile set (`.TEM`, `.SNO` and so on) shows as the whole set or one sub-tile, with its extra
+images or its depth. The extension picks the theater's tile palette.
+
+A `.HVA` shows its sections and transforms, and plays on the `.VXL` of the same name if one
+is found. Selecting that `.VXL` offers the same controls. `.BIN` files open as hex.
+
+## Encrypted mixes
+
+**ENCRYPTED** marks a mix whose directory is encrypted on disk, and any preview taken from
+one. **In use** adds `[encrypted]` to the mix heading. Only the directory is encrypted, so
+exported files are ordinary files. A mix inside an encrypted mix is marked only if its own
+directory is encrypted.
+
+## Export
+
+**Export** above the preview saves the selected asset to `Exports/<archive>/<name>` in the
+game folder. **Export all** inside an opened mix saves every entry of that mix. A name the
+game does not know is saved as `#<CRC>` with a guessed extension. Existing files are
+replaced.
+
 ## Keep unloaded assets in memory
 
 Data the game unloads from now on is kept until the program ends. A 32-bit build can

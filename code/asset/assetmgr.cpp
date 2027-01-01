@@ -23,6 +23,7 @@
 #include "pakfile.h"
 
 #include <algorithm>
+#include <format>
 #include <cctype>
 #include <cstring>
 #include <filesystem>
@@ -121,6 +122,20 @@ static std::string Pak_Serving(char const * name)
 {
 	int const source = PakStore::Source_Of(name);
 	return(source < 0 ? std::string() : PakStore::Archives()[source].Name);
+}
+
+
+// The sound banks the engine looks for, so that their mix entries are labelled.
+static void Learn_Bank_Names(void)
+{
+	std::vector<std::string> banks{ "AUDIO", "ARES" };
+	for (int index = 1; index < 100; index++) {
+		banks.push_back(std::format("AUDIO{:02}", index));
+	}
+	for (std::string const & bank : banks) {
+		Remember((bank + ".IDX").c_str());
+		Remember((bank + ".BAG").c_str());
+	}
 }
 
 
@@ -293,6 +308,7 @@ char const * AssetManager::Mix_Name(MixFileClass const & mix) { return(mix.Filen
 bool AssetManager::Is_Resident(MixFileClass const & mix) { return(mix.Data != nullptr); }
 int AssetManager::Data_Size(MixFileClass const & mix) { return(mix.DataSize); }
 int AssetManager::Data_Start(MixFileClass const & mix) { return(mix.DataStart); }
+bool AssetManager::Is_Encrypted(MixFileClass const & mix) { return(mix.IsEncrypted); }
 
 
 // Reads the XCC name list that many mod archives carry.
@@ -332,7 +348,7 @@ static void Learn_From(SOURCE const & mix, std::vector<AssetManager::Entry> cons
 //----------------------------------------------------------------------------
 
 // Reads a mix directory without leaving the archive mounted.
-static void Probe_Mix(AssetManager::DiskFile & file, std::vector<AssetManager::Entry> & entries, int & datastart)
+static void Probe_Mix(AssetManager::DiskFile & file, std::vector<AssetManager::Entry> & entries, int & datastart, bool & encrypted)
 {
 	AssetQuietScope quiet;
 	try {
@@ -342,6 +358,7 @@ static void Probe_Mix(AssetManager::DiskFile & file, std::vector<AssetManager::E
 		}
 		entries = AssetManager::Entries(*probe);
 		datastart = AssetManager::Data_Start(*probe);
+		encrypted = AssetManager::Is_Encrypted(*probe);
 	} catch (std::exception const & error) {
 		DebugString("[Assets] %s is not a readable mix: %s\n", file.Path.c_str(), error.what());
 	}
@@ -403,6 +420,70 @@ static std::vector<std::string> Search_Folders(void)
 }
 
 
+bool AssetManager::Reads_Folder(std::string const & folder)
+{
+	return(folder == "pak" || std::ranges::any_of(_Folders, [&](char const * name) { return(_stricmp(folder.c_str(), name) == 0); }));
+}
+
+
+// Notes whether a file on disk is a mix, and if so reads its directory. A .YRO is a mix that
+// holds one map and the list that describes it, both named after the package.
+static void Probe_If_Mix(AssetManager::DiskFile & file)
+{
+	bool const package = file.Name.ends_with(".YRO");
+	file.IsMix = package || file.Name.ends_with(".MIX");
+	if (!file.IsMix) {
+		return;
+	}
+	if (package) {
+		std::string const stem = file.Name.substr(0, file.Name.size() - 4);
+		Remember((stem + ".MAP").c_str());
+		Remember((stem + ".PKT").c_str());
+	}
+	Probe_Mix(file, file.Entries, file.DataStart, file.Encrypted);
+	Learn_From(file, file.Entries);
+}
+
+
+// Lists the whole asset tree, including the folders the game does not look in.
+static void Scan_Assets(void)
+{
+	AssetManager::State & state = AssetManager::Data();
+	state.Assets.clear();
+	state.AssetFolders.clear();
+
+	std::filesystem::path root = std::filesystem::path(state.Root).lexically_normal();
+	if (!root.has_filename()) {
+		root = root.parent_path();
+	}
+
+	std::error_code error;
+	std::filesystem::recursive_directory_iterator item(root, std::filesystem::directory_options::skip_permission_denied, error);
+	for (; !error && item != std::filesystem::recursive_directory_iterator(); item.increment(error)) {
+		std::error_code ignored;
+		std::filesystem::path const relative = item->path().lexically_relative(root);
+		if (item->is_directory(ignored)) {
+			state.AssetFolders.push_back(relative.generic_string());
+			continue;
+		}
+		if (!item->is_regular_file(ignored)) {
+			continue;
+		}
+
+		AssetManager::DiskFile file;
+		file.Folder = relative.parent_path().generic_string();
+		file.Path = std::filesystem::absolute(item->path(), ignored).string();
+		file.Name = Remember(file.Path.c_str());
+		file.Size = item->file_size(ignored);
+		Probe_If_Mix(file);
+		state.Assets.push_back(std::move(file));
+	}
+
+	std::ranges::sort(state.AssetFolders);
+	std::ranges::sort(state.Assets, {}, [](AssetManager::DiskFile const & file) { return(std::tie(file.Folder, file.Name)); });
+}
+
+
 void AssetManager::Rescan(void)
 {
 	State & state = Data();
@@ -410,8 +491,10 @@ void AssetManager::Rescan(void)
 
 	Index_Overrides();
 	Learn_Pak_Names();
+	Learn_Bank_Names();
 	Learn_Name_File(state.Root + "names.txt");
 	Learn_Global_Database(state.Root + "global mix database.dat");
+	Scan_Assets();
 	state.Disk.clear();
 
 	std::unordered_map<std::string, bool> seen;
@@ -432,11 +515,7 @@ void AssetManager::Rescan(void)
 			file.Path = std::filesystem::absolute(item.path(), error).string();
 			file.Name = Remember(file.Path.c_str());
 			file.Size = item.file_size(error);
-			file.IsMix = file.Name.ends_with(".MIX");
-			if (file.IsMix) {
-				Probe_Mix(file, file.Entries, file.DataStart);
-				Learn_From(file, file.Entries);
-			}
+			Probe_If_Mix(file);
 			state.Disk.push_back(std::move(file));
 		}
 	}

@@ -17,6 +17,8 @@
 #include <string>
 #include <vector>
 
+#include "asset/assethooks.h"
+#include "ccfile.h"
 #include "crc.h"
 #include "mixfile.h"
 #include "random.h"
@@ -125,7 +127,7 @@ struct MixDirectoryFixture
 
 	~MixDirectoryFixture(void)
 	{
-		for (char const * name : { "FIRST.MIX", "SECOND.MIX", "THIRD.MIX", "LOOSE.TXT" }) {
+		for (char const * name : { "FIRST.MIX", "SECOND.MIX", "THIRD.MIX", "HOOKS.MIX", "LOOSE.TXT" }) {
 			DeleteFile(name);
 		}
 		SetCurrentDirectory(OriginalDirectory);
@@ -207,4 +209,31 @@ TEST_CASE_FIXTURE(MixDirectoryFixture, "Retrieve also finds loose files and file
 	CHECK_MESSAGE(Retrieves("BOTH.TXT", "second"), "a deleted mixfile takes its files with it");
 	delete second;
 	CHECK_FALSE(Retrieves("BOTH.TXT", ""));
+}
+
+static std::vector<std::string> ReportedNames;
+
+
+TEST_CASE_FIXTURE(MixDirectoryFixture, "opening a member of an archive on disk reports the member alone")
+{
+	Write_Mixfile("HOOKS.MIX", { { "MEMBER.TXT", "member" } });
+	MixFileClass * mix = new MixFileClass("HOOKS.MIX", NULL);
+	REQUIRE(mix->Is_Valid());
+
+	ReportedNames.clear();
+	AssetHooks::FileOpened = [](void const *, char const * name, MixFileClass const *) { ReportedNames.push_back(name); };
+
+	{
+		CCFileClass file("MEMBER.TXT");
+		REQUIRE(file.Open(FileClass::READ));
+		CHECK(std::string(file.File_Name()) == "MEMBER.TXT");
+
+		char contents[6] = {};
+		CHECK(file.Read(contents, sizeof(contents)) == 6);
+		CHECK(std::string(contents, sizeof(contents)) == "member");
+	}
+
+	AssetHooks::FileOpened = nullptr;
+	CHECK(ReportedNames == std::vector<std::string>{ "MEMBER.TXT" });
+	delete mix;
 }

@@ -71,6 +71,7 @@
 #include "tracker.h"
 
 #include "bench.hh"
+#include "shapecensus.h"
 
 #include <algorithm>
 #include <intrin.h>
@@ -435,6 +436,8 @@ bool AnimClass::Render(Rect & rect, bool forced, bool extras_only) const
  *=============================================================================================*/
 void AnimClass::Draw_It(Point2D const & point, Rect const & cliprect) const
 {
+	ShapeSourceScopeClass const shapesource(SHAPE_SOURCE_ANIM);
+
 	AnimDrawContext context;
 	context.Class = Class;
 	context.Stage = Fetch_Stage();

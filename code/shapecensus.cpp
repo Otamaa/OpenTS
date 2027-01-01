@@ -58,7 +58,8 @@ void Shape_Census_Record(char const * blitter, bool rle, unsigned flags, int zgr
 		return;
 	}
 
-	static char const * const names[] = { "none", "terrain object", "overlay", "overlay shadow", "smudge", "building" };
+	static char const * const names[] = { "none", "terrain object", "overlay", "overlay shadow", "smudge", "building",
+										"animation", "infantry", "unit", "particle", "bullet" };
 	GPU_Debug_Log("Shape census: %s | %s | %s | flags %04X zgrad %d%s%s%s",
 				  names[_Source], blitter, rle ? "RLE" : "plain", flags, zgrad,
 				  remap ? " remap" : "", zshape ? " zshape" : "", tinted ? " tinted" : "");

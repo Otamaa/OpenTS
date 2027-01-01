@@ -52,6 +52,8 @@
 #include "zbuffer.h"
 
 #include "draw.hh"
+#include "shapecensus.h"
+#include "staticcompare.h"
 
 #include <algorithm>
 #include <cmath>
@@ -851,6 +853,8 @@ static bool Is_Hidden_By_Fog(Coord const & coord)
 
 void ParticleSystemClass::Draw_Visual_Particles(Rect const & cliprect) const
 {
+	ShapeSourceScopeClass const shapesource(SHAPE_SOURCE_PARTICLE);
+
 	ParticleTypeClass const * held = ParticleTypes[Class->HoldsWhat];
 
 	// Low detail leaves out sparks and smoke, as it does for particle objects.
@@ -903,6 +907,7 @@ void ParticleSystemClass::Draw_Visual_Particles(Rect const & cliprect) const
 			green = (green * alpha) >> 7;
 			blue = (blue * alpha) >> 7;
 		}
+		Static_Compare_Note_Direct_Pixel();
 		LogicalSurface->Put_Pixel(pixel, (unsigned short)DSurface::Build_Hicolor_Pixel(red, green, blue));
 	}
 

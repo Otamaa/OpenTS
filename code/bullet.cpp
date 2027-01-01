@@ -73,6 +73,7 @@
 #include "voxdrsys.h"
 #include "warhead.h"
 #include "weapon.h"
+#include "shapecensus.h"
 
 #include <algorithm>
 #include <intrin.h>
@@ -751,6 +752,8 @@ int BulletClass::Shape_Number(void) const
  *=============================================================================================*/
 void BulletClass::Draw_It(Point2D const & point, Rect const & cliprect) const
 {
+	ShapeSourceScopeClass const shapesource(SHAPE_SOURCE_BULLET);
+
 	if (Scen->Special.IsFogOfWar && Map.Is_Fogged(PositionCoord)) return;
 
 	/*

@@ -90,6 +90,7 @@
 
 #include "bench.hh"
 #include "tube.hh"
+#include "shapecensus.h"
 
 #include <algorithm>
 #include <intrin.h>
@@ -592,6 +593,8 @@ int InfantryClass::Shape_Number(void) const
  *=============================================================================================*/
 void InfantryClass::Draw_It(Point2D const & xpoint, Rect const & cliprect) const
 {
+	ShapeSourceScopeClass const shapesource(SHAPE_SOURCE_INFANTRY);
+
 	static int _zadj = -10;
 
 	Point2D point = xpoint;

@@ -52,6 +52,7 @@
 #include "veintype.h"
 
 #include "ramp.hh"
+#include "shapecensus.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -607,6 +608,8 @@ void VeinholeMonsterClass::Init(TheaterType theater)
 
 void VeinholeMonsterClass::Draw_It(void)
 {
+	ShapeSourceScopeClass const shapesource(SHAPE_SOURCE_ANIM);
+
 	if (!IsDead) {
 		VeinholeTypeClass const & type = Type_Of();
 		ShapeSet const * shape = (ShapeSet const *)type.Image_Data(Scen->Theater);

@@ -124,6 +124,7 @@ OptionsClass::OptionsClass(void) :
 	SpriteTestQuad(false),
 	GpuTerrain(false),
 	GpuStaticObjects(false),
+	GpuAnimatedSprites(false),
 	DebugGPURendering(false),
 	CursorScale(0),
 	SystemCursor(false),

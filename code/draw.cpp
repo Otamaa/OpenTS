@@ -173,9 +173,10 @@ void Draw_Shape(Surface & surface, ConvertClass & convert, ShapeSet const * shap
 			if (Static_Compare_Armed() && source != SHAPE_SOURCE_NONE && source != SHAPE_SOURCE_SMUDGE) {
 				StaticRuleType rule = {};
 				bool remaps = false;
-				bool const supported = convert.Comparable_Rule(blitter, rule.Darken, rule.Depth, rule.KeepDepth, remaps)
+				bool const supported = convert.Comparable_Rule(blitter, rule.Darken, rule.Depth, rule.KeepDepth, remaps, rule.Blend)
 						&& (!remaps || convert.Remap_Table() != NULL);
 				rule.Remap = remaps ? convert.Remap_Table() : NULL;
+				rule.QuarterMask = convert.Quarter_Mask();
 				StaticDrawRequestType const request = {
 					&surface, buffer, true,
 					window.X, window.Y, window.Width, window.Height,
@@ -203,9 +204,10 @@ void Draw_Shape(Surface & surface, ConvertClass & convert, ShapeSet const * shap
 			if (Static_Compare_Armed() && source != SHAPE_SOURCE_NONE && source != SHAPE_SOURCE_SMUDGE) {
 				StaticRuleType rule = {};
 				bool remaps = false;
-				bool const supported = convert.Comparable_Rule(blitter, rule.Darken, rule.Depth, rule.KeepDepth, remaps)
+				bool const supported = convert.Comparable_Rule(blitter, rule.Darken, rule.Depth, rule.KeepDepth, remaps, rule.Blend)
 						&& (!remaps || convert.Remap_Table() != NULL);
 				rule.Remap = remaps ? convert.Remap_Table() : NULL;
+				rule.QuarterMask = convert.Quarter_Mask();
 				StaticDrawRequestType const request = {
 					&surface, buffer, false,
 					window.X, window.Y, window.Width, window.Height,

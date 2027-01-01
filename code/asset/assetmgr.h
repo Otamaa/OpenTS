@@ -54,6 +54,7 @@ struct AssetManager
 		std::uint64_t Size = 0;
 		bool IsMix = false;
 		int DataStart = 0;
+		bool Encrypted = false;	// The mix directory is encrypted on disk.
 		std::vector<Entry> Entries;
 	};
 
@@ -79,6 +80,8 @@ struct AssetManager
 		std::unordered_map<MixFileClass const *, MixRecord> Mixes;
 		std::vector<Retained> Graveyard;
 		std::vector<DiskFile> Disk;
+		std::vector<DiskFile> Assets;				// Everything under Root; Folder is relative to it.
+		std::vector<std::string> AssetFolders;		// Relative to Root, with forward slashes.
 	};
 
 	static State & Data(void);
@@ -98,12 +101,16 @@ struct AssetManager
 	static Blob Read_Entry(DiskFile const & mix, Entry const & entry);
 	static Blob Read_Disk(std::string const & path);
 
+	// True if the game itself looks for files in this folder of the asset tree.
+	static bool Reads_Folder(std::string const & folder);
+
 	static std::vector<MixFileClass const *> Mounted(void);		// In search order.
 	static std::vector<Entry> Entries(MixFileClass const & mix);
 	static char const * Mix_Name(MixFileClass const & mix);
 	static bool Is_Resident(MixFileClass const & mix);
 	static int Data_Size(MixFileClass const & mix);
 	static int Data_Start(MixFileClass const & mix);
+	static bool Is_Encrypted(MixFileClass const & mix);
 
 	static std::string Key(char const * name);					// Upper case, directory removed.
 	static std::int32_t Crc(std::string const & key);

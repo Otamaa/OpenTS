@@ -103,6 +103,7 @@
 #include <algorithm>
 #include <vector>
 #include "asset/assetref.h"
+#include "shapecensus.h"
 
 char const * const UnitClass::INI_NAME = "Units";
 
@@ -2827,6 +2828,8 @@ void UnitClass::Unit_Draw_Shape(Point2D xdrawpoint, Rect xcliprect, int brightne
  *=============================================================================================*/
 void UnitClass::Draw_It(Point2D const & point, Rect const & cliprect) const
 {
+	ShapeSourceScopeClass const shapesource(SHAPE_SOURCE_UNIT);
+
 	static AssetRef<ShapeSet> const harvesting_ref("HARVESTR.SHP");
 	ShapeSet const * harvesting_shape = harvesting_ref.Get();
 

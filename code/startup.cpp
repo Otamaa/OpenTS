@@ -531,6 +531,7 @@ int CALLBACK WinMain ( HINSTANCE instance , HINSTANCE , char * , int )
 		Options.SpriteTestQuad = ConfigINI.Get_Bool("Video", "SpriteTestQuad", Options.SpriteTestQuad);
 		Options.GpuTerrain = ConfigINI.Get_Bool("Video", "GpuTerrain", Options.GpuTerrain);
 		Options.GpuStaticObjects = ConfigINI.Get_Bool("Video", "GpuStaticObjects", Options.GpuStaticObjects);
+		Options.GpuAnimatedSprites = ConfigINI.Get_Bool("Video", "GpuAnimatedSprites", Options.GpuAnimatedSprites);
 		Options.DebugGPURendering = ConfigINI.Get_Bool("Video", "DebugGPURendering", Options.DebugGPURendering);
 
 		if (!WindowedMode) {

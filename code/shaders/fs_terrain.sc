@@ -11,9 +11,25 @@ SAMPLER2D(s_under, 4);	// The color before the pass.
 uniform vec4 u_terrainSize;		// Target width and height, atlas width and height.
 uniform vec4 u_terrainRows;		// Color table rows, light rows, darken mask, flip under.
 
+uniform vec4 u_terrainQuarter;	// Quarter mask.
+
 float wsByte(float v)
 {
 	return floor(v * 255.0 + 0.5);
+}
+
+// A bitwise AND of two 16 bit values held in floats.
+float wsAnd(float a, float b)
+{
+	float result = 0.0;
+	float bit = 1.0;
+	for (int i = 0; i < 16; ++i) {
+		result += mod(a, 2.0) * mod(b, 2.0) * bit;
+		a = floor(a / 2.0);
+		b = floor(b / 2.0);
+		bit *= 2.0;
+	}
+	return result;
 }
 
 void main()
@@ -28,21 +44,27 @@ void main()
 	float band = wsByte(texture2DLod(s_light, vec2((alpha + 0.5) / 256.0, (params.y + 0.5) / u_terrainRows.y), 0.0).r);
 	vec2 color = texture2DLod(s_lut, vec2((wsByte(texel.r) + 0.5) / 256.0, (params.x + band + 0.5) / u_terrainRows.x), 0.0).rg;
 
-	// Darkening halves the color underneath and masks off the bits that bled across channels.
+	// Darkening and translucency mix with the color underneath. Each halves or quarters
+	// and masks off the bits that bled across channels.
 	if (params.w > 0.5) {
 		vec2 at = (floor(v_texcoord0.zw) + 0.5) / u_terrainSize.xy;
 		at.y = mix(at.y, 1.0 - at.y, u_terrainRows.w);
 		vec2 under = texture2DLod(s_under, at, 0.0).rg;
-		float value = floor((wsByte(under.r) + wsByte(under.g) * 256.0) / 2.0);
-		float mask = u_terrainRows.z;
-		float result = 0.0;
-		float bit = 1.0;
-		for (int i = 0; i < 16; ++i) {
-			result += mod(value, 2.0) * mod(mask, 2.0) * bit;
-			value = floor(value / 2.0);
-			mask = floor(mask / 2.0);
-			bit *= 2.0;
+		float below = wsByte(under.r) + wsByte(under.g) * 256.0;
+		float above = wsByte(color.r) + wsByte(color.g) * 256.0;
+		float halfmask = u_terrainRows.z;
+		float quartermask = u_terrainQuarter.x;
+		float result;
+		if (params.w < 1.5) {
+			result = wsAnd(floor(below / 2.0), halfmask);
+		} else if (params.w < 2.5) {
+			result = wsAnd(floor(below / 4.0), quartermask) + 3.0 * wsAnd(floor(above / 4.0), quartermask);
+		} else if (params.w < 3.5) {
+			result = wsAnd(floor(below / 2.0), halfmask) + wsAnd(floor(above / 2.0), halfmask);
+		} else {
+			result = 3.0 * wsAnd(floor(below / 4.0), quartermask) + wsAnd(floor(above / 4.0), quartermask);
 		}
+		result = mod(result, 65536.0);
 		color = vec2(mod(result, 256.0), floor(result / 256.0)) / 255.0;
 	}
 

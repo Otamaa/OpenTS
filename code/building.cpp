@@ -871,6 +871,8 @@ void BuildingClass::Draw_It(Point2D const & xdrawpoint, Rect const & xcliprect) 
 
 void BuildingClass::Draw_Extras(Point2D & xy, Rect & rect)
 {
+	ShapeSourceScopeClass const shapesource(SHAPE_SOURCE_BUILDING);
+
 	Cell cell = PositionCell;
 
 	// Draw the vehicle that is leaving through the door.

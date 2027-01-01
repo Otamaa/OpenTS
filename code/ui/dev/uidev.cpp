@@ -26,6 +26,7 @@
 #include "bench.hh"
 
 #include <cstdio>
+#include <string>
 #include <imgui.h>
 
 
@@ -431,6 +432,33 @@ bool UIDev_Active(void)
 }
 
 
+// The built-in font covers little beyond English, so string tables in other languages showed as
+// question marks. Windows fonts are merged in for the rest, and glyphs load as they are drawn.
+static void Load_Fonts(void)
+{
+	ImGuiIO & io = ImGui::GetIO();
+	io.Fonts->AddFontDefault();
+
+	char directory[MAX_PATH];
+	unsigned int const length = GetWindowsDirectoryA(directory, MAX_PATH);
+	if (length == 0 || length >= MAX_PATH) {
+		return;
+	}
+
+	// Latin, Greek and Cyrillic; Thai; Chinese and Japanese; Korean.
+	static char const * const faces[] = { "segoeui.ttf", "leelawui.ttf", "msyh.ttc", "malgun.ttf" };
+
+	ImFontConfig config;
+	config.MergeMode = true;
+	for (char const * face : faces) {
+		std::string const path = std::string(directory) + "\\Fonts\\" + face;
+		if (GetFileAttributesA(path.c_str()) != INVALID_FILE_ATTRIBUTES) {
+			io.Fonts->AddFontFromFileTTF(path.c_str(), 0.0f, &config);
+		}
+	}
+}
+
+
 void Create_Context(UIRmlRenderClass const & render)
 {
 	if (_Context == NULL) {
@@ -448,6 +476,8 @@ void Create_Context(UIRmlRenderClass const & render)
 		ImGuiPlatformIO & platform = ImGui::GetPlatformIO();
 		platform.Renderer_TextureMaxWidth = render.Texture_Limit();
 		platform.Renderer_TextureMaxHeight = render.Texture_Limit();
+
+		Load_Fonts();
 
 		Build_Key_Map();
 		_CPUSpeed = Get_RDTSC_CPU_Speed();

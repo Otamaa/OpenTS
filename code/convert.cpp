@@ -1165,7 +1165,7 @@ void ConvertClass::Reinitialize_Hicolor_Tables(int redleft, int redright, int gr
 }
 
 
-bool ConvertClass::Comparable_Rule(Blitter const * blitter, bool & darken, bool & depth, bool & keepdepth, bool & remaps) const
+bool ConvertClass::Comparable_Rule(Blitter const * blitter, bool & darken, bool & depth, bool & keepdepth, bool & remaps, int & blend) const
 {
 	if (blitter == NULL) {
 		return(false);
@@ -1186,11 +1186,28 @@ bool ConvertClass::Comparable_Rule(Blitter const * blitter, bool & darken, bool 
 	remaps = house || houseread || housewrite;
 	keepdepth = darkread || litread || houseread;
 	depth = keepdepth || darkwrite || litwrite || housewrite;
-	return(darken || depth || lit || house);
+
+	blend = 0;
+	if (type == typeid(BlitTransLucent25Alpha<unsigned short>) || type == typeid(BlitTransLucent25AlphaZRead<unsigned short>) || type == typeid(BlitTransLucent25AlphaZReadWrite<unsigned short>)) {
+		blend = 25;
+		keepdepth = type == typeid(BlitTransLucent25AlphaZRead<unsigned short>);
+		depth = keepdepth || type == typeid(BlitTransLucent25AlphaZReadWrite<unsigned short>);
+	}
+	if (type == typeid(BlitTransLucent50Alpha<unsigned short>) || type == typeid(BlitTransLucent50AlphaZRead<unsigned short>) || type == typeid(BlitTransLucent50AlphaZReadWrite<unsigned short>)) {
+		blend = 50;
+		keepdepth = type == typeid(BlitTransLucent50AlphaZRead<unsigned short>);
+		depth = keepdepth || type == typeid(BlitTransLucent50AlphaZReadWrite<unsigned short>);
+	}
+	if (type == typeid(BlitTransLucent75Alpha<unsigned short>) || type == typeid(BlitTransLucent75AlphaZRead<unsigned short>) || type == typeid(BlitTransLucent75AlphaZReadWrite<unsigned short>)) {
+		blend = 75;
+		keepdepth = type == typeid(BlitTransLucent75AlphaZRead<unsigned short>);
+		depth = keepdepth || type == typeid(BlitTransLucent75AlphaZReadWrite<unsigned short>);
+	}
+	return(darken || depth || lit || house || blend != 0);
 }
 
 
-bool ConvertClass::Comparable_Rule(RLEBlitter const * blitter, bool & darken, bool & depth, bool & keepdepth, bool & remaps) const
+bool ConvertClass::Comparable_Rule(RLEBlitter const * blitter, bool & darken, bool & depth, bool & keepdepth, bool & remaps, int & blend) const
 {
 	if (blitter == NULL) {
 		return(false);
@@ -1211,5 +1228,22 @@ bool ConvertClass::Comparable_Rule(RLEBlitter const * blitter, bool & darken, bo
 	remaps = house || houseread || housewrite;
 	keepdepth = darkread || litread || houseread;
 	depth = keepdepth || darkwrite || litwrite || housewrite;
-	return(darken || depth || lit || house);
+
+	blend = 0;
+	if (type == typeid(RLEBlitTransLucent25Alpha<unsigned short>) || type == typeid(RLEBlitTransLucent25AlphaZRead<unsigned short>) || type == typeid(RLEBlitTransLucent25AlphaZReadWrite<unsigned short>)) {
+		blend = 25;
+		keepdepth = type == typeid(RLEBlitTransLucent25AlphaZRead<unsigned short>);
+		depth = keepdepth || type == typeid(RLEBlitTransLucent25AlphaZReadWrite<unsigned short>);
+	}
+	if (type == typeid(RLEBlitTransLucent50Alpha<unsigned short>) || type == typeid(RLEBlitTransLucent50AlphaZRead<unsigned short>) || type == typeid(RLEBlitTransLucent50AlphaZReadWrite<unsigned short>)) {
+		blend = 50;
+		keepdepth = type == typeid(RLEBlitTransLucent50AlphaZRead<unsigned short>);
+		depth = keepdepth || type == typeid(RLEBlitTransLucent50AlphaZReadWrite<unsigned short>);
+	}
+	if (type == typeid(RLEBlitTransLucent75Alpha<unsigned short>) || type == typeid(RLEBlitTransLucent75AlphaZRead<unsigned short>) || type == typeid(RLEBlitTransLucent75AlphaZReadWrite<unsigned short>)) {
+		blend = 75;
+		keepdepth = type == typeid(RLEBlitTransLucent75AlphaZRead<unsigned short>);
+		depth = keepdepth || type == typeid(RLEBlitTransLucent75AlphaZReadWrite<unsigned short>);
+	}
+	return(darken || depth || lit || house || blend != 0);
 }

@@ -10,7 +10,7 @@
 #pragma once
 
 
-// Which static object is drawing.
+// Which object is drawing.
 enum ShapeSourceType
 {
 	SHAPE_SOURCE_NONE,
@@ -19,6 +19,14 @@ enum ShapeSourceType
 	SHAPE_SOURCE_OVERLAY_SHADOW,
 	SHAPE_SOURCE_SMUDGE,
 	SHAPE_SOURCE_BUILDING,
+
+	// Everything from here on is an animated sprite, which has its own setting.
+	SHAPE_SOURCE_ANIM,
+	SHAPE_SOURCE_INFANTRY,
+	SHAPE_SOURCE_UNIT,
+	SHAPE_SOURCE_PARTICLE,
+	SHAPE_SOURCE_BULLET,
+	SHAPE_SOURCE_COUNT,
 };
 
 

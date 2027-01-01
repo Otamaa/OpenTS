@@ -49,6 +49,8 @@
 #include "zbuffer.h"
 
 #include "draw.hh"
+#include "shapecensus.h"
+#include "staticcompare.h"
 
 #include <algorithm>
 
@@ -639,6 +641,8 @@ void ParticleClass::Behavior_AI(void)
 
 void ParticleClass::Draw_It(Point2D const & point, Rect const & cliprect) const
 {
+	ShapeSourceScopeClass const shapesource(SHAPE_SOURCE_PARTICLE);
+
 	if (Options.DetailLevel != 0 || Class->BehavesLike != BEHAVIOR_SMOKE && Class->BehavesLike != BEHAVIOR_SPARK) {
 		if (Debug_Map || MainWindow == 0 || !Scen->Special.IsFogOfWar || !Map.Is_Fogged((Coord const &)PositionCoord)) {
 
@@ -682,6 +686,7 @@ void ParticleClass::Draw_It(Point2D const & point, Rect const & cliprect) const
 								green = (int)(green * alpha) >> 7;
 								blue = (int)(blue * alpha) >> 7;
 							}
+							Static_Compare_Note_Direct_Pixel();
 							LogicalSurface->Put_Pixel(pixel, (unsigned short)DSurface::Build_Hicolor_Pixel(red, green, blue));
 						}
 					}
