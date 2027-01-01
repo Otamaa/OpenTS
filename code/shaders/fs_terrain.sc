@@ -9,7 +9,7 @@ SAMPLER2D(s_alpha, 3);	// The alpha buffer.
 SAMPLER2D(s_under, 4);	// The color before the pass.
 
 uniform vec4 u_terrainSize;		// Target width and height, atlas width and height.
-uniform vec4 u_terrainRows;		// Color table rows, light rows, darken mask.
+uniform vec4 u_terrainRows;		// Color table rows, light rows, darken mask, flip under.
 
 float wsByte(float v)
 {
@@ -30,7 +30,9 @@ void main()
 
 	// Darkening halves the color underneath and masks off the bits that bled across channels.
 	if (params.w > 0.5) {
-		vec2 under = texture2DLod(s_under, (floor(v_texcoord0.zw) + 0.5) / u_terrainSize.xy, 0.0).rg;
+		vec2 at = (floor(v_texcoord0.zw) + 0.5) / u_terrainSize.xy;
+		at.y = mix(at.y, 1.0 - at.y, u_terrainRows.w);
+		vec2 under = texture2DLod(s_under, at, 0.0).rg;
 		float value = floor((wsByte(under.r) + wsByte(under.g) * 256.0) / 2.0);
 		float mask = u_terrainRows.z;
 		float result = 0.0;

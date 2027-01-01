@@ -39,6 +39,7 @@
 #include "ftimer.h"
 #include "houseprod.h"
 #include "houseset.h"
+#include "housestats.h"
 #include "object.h"
 #include "prodqueue.h"
 #include "region.h"
@@ -72,12 +73,16 @@
 template<class T> class DynamicVectorClass;
 class TriggerClass;
 class FootClass;
+class AircraftClass;
+class UnitClass;
+class InfantryClass;
 class FactoryClass;
 class HouseTypeClass;
 class SideClass;
 class ObjectClass;
 class TechnoClass;
 class TagClass;
+class TeamClass;
 class BuildingClass;
 class WaypointPathClass;
 class WaypointClass;
@@ -163,15 +168,24 @@ class HouseClass : public AbstractClass
 		*/
 		HouseTypeClass * Class;
 
-		DynamicVectorClass<TagClass *> HouseTags;
+		std::vector<TagClass *> HouseTags;
 
-		DynamicVectorClass<BuildingClass *> ConYards;
+		std::vector<BuildingClass *> ConYards;
 
 		std::list<BuildingClass *> StorageBuilding;
+
 		std::vector<BuildingClass *> OwnedBuildings;
 		std::vector<BuildingClass *> Firestormwalls;
 
 		std::vector<FactoryClass *> OwnedFactories;
+
+		//Do not put on detach function
+		//case of cloaking bullshit
+		std::vector<InfantryClass *> OwnedInfantry;
+		std::vector<UnitClass *> OwnedUnit;
+		std::vector<AircraftClass *> OwnedAircraft;
+		std::vector<TeamClass *> OwnedTeam;
+
 		/*
 		**	This is the handicap (difficulty level) assigned to this house.
 		*/
@@ -343,6 +357,10 @@ class HouseClass : public AbstractClass
 		*/
 		bool IsGiverUpper;
 
+		bool HasSurrendered;
+		// The AI controls the house now because the player has left.
+		bool IsTakenOver;
+
 		bool IsAllToHunt;
 
 		/*
@@ -376,7 +394,7 @@ class HouseClass : public AbstractClass
 		**	These super weapon control objects are used to control the recharge
 		**	and availability of these special weapons to this house.
 		*/
-		DynamicVectorClass<SuperClass *> SuperWeapon;
+		std::vector<SuperClass *> SuperWeapon;
 
 		/*
 		**	This is a record of the last building that was built. For buildings that
@@ -416,14 +434,6 @@ class HouseClass : public AbstractClass
 		CDTimerClass<FrameTimerClass> BorrowedTime;
 
 		/*
-		**	Record of gains and losses for this house during the course of the
-		**	scenario.
-		*/
-		unsigned CreditsSpent;
-		unsigned HarvestedCredits;
-		int StolenBuildingsCredits;	// Unused.
-
-		/*
 		**	This is the running count of the number of units owned by this house. This
 		**	value is used to keep track of ownership limits.
 		*/
@@ -442,31 +452,7 @@ class HouseClass : public AbstractClass
 		int Capacity;
 		StorageClass Weed;	// Harvested veins.
 
-		/*
-		**	Stuff to keep track of the total number of units built by this house.
-		*/
-		UnitTrackerClass * AircraftTotals;
-		UnitTrackerClass * InfantryTotals;
-		UnitTrackerClass * UnitTotals;
-		UnitTrackerClass * BuildingTotals;
-
-		/*
-		**	Total number of units destroyed by this house
-		*/
-		UnitTrackerClass * DestroyedAircraft;
-		UnitTrackerClass * DestroyedInfantry;
-		UnitTrackerClass * DestroyedUnits;
-		UnitTrackerClass * DestroyedBuildings;
-
-		/*
-		**	Total number of enemy buildings captured by this house
-		*/
-		UnitTrackerClass * CapturedBuildings;
-
-		/*
-		**	Total number of crates found by this house
-		*/
-		UnitTrackerClass * TotalCrates;
+		HouseStatsClass Stats;
 
 		/*
 		**	This is the accumulation of the total power and drain factors. From these
@@ -488,13 +474,8 @@ class HouseClass : public AbstractClass
 		*/
 		Cell FlagHome;
 
-		/*
-		**	For multiplayer games, each house needs to keep track of how many
-		**	objects of each other house they've killed.
-		*/
-		int UnitsKilled[HOUSE_MAX];
+		// These include captured objects. They aren't in Stats, because map triggers check them.
 		int UnitsLost;
-		int BuildingsKilled[HOUSE_MAX];
 		int BuildingsLost;
 
 		/*
@@ -547,11 +528,6 @@ class HouseClass : public AbstractClass
 		HouseSet RadarSpied;
 
 		/*
-		**	Running score, based on units destroyed and units lost.
-		*/
-		int PointTotal;
-
-		/*
 		**	This is the targeting directions for when this house gets a
 		**	special weapon.
 		*/
@@ -598,9 +574,9 @@ class HouseClass : public AbstractClass
 		HousesType Enemy;
 
 		// The enemy house with the highest anger becomes Enemy.
-		DynamicVectorClass<AngerStruct> AngerNodes;
+		std::vector<AngerStruct> AngerNodes;
 
-		DynamicVectorClass<ScoutStruct> ScoutNodes;
+		std::vector<ScoutStruct> ScoutNodes;
 
 		/*
 		**	The house expert system is regulated by this timer. Each computer controlled
@@ -687,7 +663,7 @@ class HouseClass : public AbstractClass
 		BuildingClass * Find_Building(StructType type, ZoneType zone=ZONE_NONE) const;
 		int Expert_AI(void);
 		void Production_Begun(TechnoClass const * rtti);
-		void Sell_Wall(Cell const & cell, bool quiet = true);
+		bool Sell_Wall(Cell const & cell, bool quiet = true);
 		bool Flag_To_Die(void);
 		bool Flag_To_Win(bool silent = false);
 		bool Flag_To_Lose(bool silent = false);
@@ -721,11 +697,12 @@ class HouseClass : public AbstractClass
 		int Acted_Mask(void) const;
 		SideClass const * Acted_Side(void) const;
 		bool Is_Acted_Tower(BuildingTypeClass const * type) const;
-		template<typename T> T const * Get_First_Acted(DynamicVectorClass<T const *> const & list) const;
+		template<typename T>
+		T const * Get_First_Acted(DynamicVectorClass<T const *> const & list) const;
 		template<typename T> T const * Get_Preferred(DynamicVectorClass<T const *> const & list) const;
 		template<typename T> bool Owns_Any(CounterClass const & tally, TypeList<T const *> const & list) const;
 		template<typename T> int Count_Owned(CounterClass const & tally, TypeList<T const *> const & list) const;
-		bool AI_Has_Prerequisites(TechnoTypeClass const * type, DynamicVectorClass<BuildingTypeClass const *> & owned, int ownedcount) const;
+		bool AI_Has_Prerequisites(TechnoTypeClass const * type, std::vector<BuildingTypeClass const *> & owned, int ownedcount) const;
 		void Make_Base_Nodes(void);
 		static int Base_Cell_Weight_By_Distance(HouseClass const & house, Cell const & cell, int tie_breaker, int context);
 		static int Base_Cell_Weight_By_Defense_Coverage(HouseClass const & house, Cell const & cell, int tie_breaker, int context);
@@ -735,9 +712,9 @@ class HouseClass : public AbstractClass
 		bool Is_Naval_Yard_Site(BuildingTypeClass const * type, Cell const & cell);
 		BaseNodeClass * AI_Next_Buildable(void);
 		void Calculate_Defense_Values(BuildingClass const * building, int value, int * values, Rect const & area) const;
-		DynamicVectorClass<BuildingTypeClass *> Get_Anti_Air_Defense_Buildings(DynamicVectorClass<BuildingTypeClass const *> & owned) const;
-		DynamicVectorClass<BuildingTypeClass *> Get_Anti_Armor_Defense_Buildings(DynamicVectorClass<BuildingTypeClass const *> & owned) const;
-		DynamicVectorClass<BuildingTypeClass *> Get_Anti_Ground_Defense_Buildings(DynamicVectorClass<BuildingTypeClass const *> & owned) const;
+		std::vector<BuildingTypeClass *> Get_Anti_Air_Defense_Buildings(std::vector<BuildingTypeClass const *> & owned) const;
+		std::vector<BuildingTypeClass *> Get_Anti_Armor_Defense_Buildings(std::vector<BuildingTypeClass const *> & owned) const;
+		std::vector<BuildingTypeClass *> Get_Anti_Ground_Defense_Buildings(std::vector<BuildingTypeClass const *> & owned) const;
 
 		void Recalc_Power_Drain(void);
 		void Recalc_Radar_Availability(void);
@@ -752,7 +729,7 @@ class HouseClass : public AbstractClass
 			DEFENSE_WAITING,
 			DEFENSE_UNAVAILABLE
 		};
-		DefenseFillType AI_Build_Defense(int nodeid, DynamicVectorClass<Cell> * cells, DynamicVectorClass<BuildingTypeClass const *> * ahead = NULL);
+		DefenseFillType AI_Build_Defense(int nodeid, std::vector<Cell> * cells, std::vector<BuildingTypeClass const *> * ahead = NULL);
 		void AI_Build_Wall(void);
 
 		void Clear_Anger(HouseClass const * house);
@@ -777,6 +754,7 @@ class HouseClass : public AbstractClass
 		void Production_Status_Changed(void) {IsRecalcNeeded = true;}
 
 		int Can_Build(ObjectTypeClass const * type, bool illegal, bool nofactory) const;
+		bool Owns_Building(BuildingTypeClass const * type) const;
 		FactoryClass * Factory_Producing_This(ObjectTypeClass const * object) const;
 
 		void Recalc_Center(void);
@@ -830,6 +808,7 @@ class HouseClass : public AbstractClass
 
 		void Invalidate_Base_Node_Position(BuildingClass * building);
 		bool Is_Build_Limited(TechnoTypeClass const * type) const;
+		int Count_Hijackers(InfantryTypeClass const & type) const;
 
 		bool Is_Player_Control(void) const;
 		bool Is_Human_Player(void) const;
@@ -887,6 +866,8 @@ class HouseClass : public AbstractClass
 		**	and infantry for a house is destroyed.
 		*/
 		void MPlayer_Defeated(void);
+		bool Should_Win(void) const;
+		void Flag_Match_Result(bool won);
 
 		/*
 		**	When the game's over, this routine assigns everyone their score.
@@ -905,7 +886,7 @@ class HouseClass : public AbstractClass
 		bool Has_Factory_For(ProductionQueueType queue) const;
 		bool Needs_Build_Choice(RTTIType kind) const;
 		bool AI_Needs_Power_First(BuildingTypeClass * type) const;
-		bool AI_Can_Start_Ahead(BuildingTypeClass * type, DynamicVectorClass<BuildingTypeClass const *> & owned);
+		bool AI_Can_Start_Ahead(BuildingTypeClass * type, std::vector<BuildingTypeClass const *> & owned);
 		bool Is_Waiting_Naval_Node(BaseNodeClass const & node) const;
 		void AI_Fill_Free_Queues(void);
 		bool AI_Site_Naval_Node(BaseNodeClass * node);
@@ -955,11 +936,12 @@ class HouseClass : public AbstractClass
 			StructType	Structure;  // The type of building to produce.
 
 			BuildChoiceClass(UrgencyType urgency=URGENCY_NONE, StructType structure=STRUCT_NONE) : Urgency(urgency), Structure(structure) {};
+			~BuildChoiceClass() = default;
 			bool operator==(BuildChoiceClass const & ) const {return(false);}
 			bool operator!=(BuildChoiceClass const & ) const {return(true);}
 		};
 
-		static DynamicVectorClass<BuildChoiceClass *> BuildChoice;
+		static std::vector<BuildChoiceClass *> BuildChoice;
 
 	public:
 		/*
@@ -1055,3 +1037,4 @@ HouseClass * House_From_HousesType(HousesType house);
 HouseClass * House_At(int spawn_waypoint);
 HouseClass * House_From_Name(char const * name);
 bool House_Matches(HouseClass const * house, HousesType selector);
+bool Is_Match_Ending(void);

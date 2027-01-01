@@ -101,6 +101,17 @@ void DrawerCacheClass::Release(ConvertClass * drawer)
 }
 
 
+std::optional<DrawerCacheClass::Holding> DrawerCacheClass::Find_Holding(ConvertClass const * drawer) const
+{
+	for (Entry const & entry : Entries) {
+		if (entry.Drawer.get() == drawer) {
+			return(Holding{entry.References, entry.Identity.Art, entry.Identity.Screen});
+		}
+	}
+	return(std::nullopt);
+}
+
+
 DrawerCacheClass & Drawer_Cache(void)
 {
 	static DrawerCacheClass * const cache = new DrawerCacheClass;

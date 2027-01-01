@@ -14,7 +14,7 @@
 	<link type="text/rcss" href="gamectrl.rcss"/>
 </head>
 <body template="dialog" data-model="gamectrl" data-class-frontend="!ingame" data-class-difficulty="hasdifficulty">
-	<div class="row" id="row-speed"><span class="caption">Game Speed<span data-if="ingame">:</span></span><input type="range" id="speed" min="0" max="6" step="1" data-attr-value="6 - speed" data-event-change="queue('speed', 6 - ev.value)"/><span class="value" id="speed-name">{{speedname}}</span></div>
+	<div class="row" id="row-speed"><span class="caption">Game Speed<span data-if="ingame">:</span></span><input type="range" id="speed" min="0" max="6" step="1" data-attr-value="6 - speed" data-attrif-disabled="!speedenabled" data-event-change="queue('speed', 6 - ev.value)"/><span class="value" id="speed-name" data-class-disabled="!speedenabled">{{speedname}}</span></div>
 	<div class="row" id="row-scroll"><span class="caption">Scroll Rate<span data-if="ingame">:</span></span><input type="range" id="scroll" min="0" max="6" step="1" data-attr-value="6 - scroll" data-event-change="queue('scroll', 6 - ev.value)"/><span class="value" id="scroll-name">{{scrollname}}</span></div>
 	<div class="row" id="row-detail"><span class="caption">Visual Details<span data-if="ingame">:</span></span><input type="range" id="detail" min="0" max="2" step="1" data-attr-value="detail" data-event-change="queue('detail', ev.value)"/><span class="value" id="detail-name">{{detailname}}</span></div>
 	<div class="row" id="row-difficulty" data-if="hasdifficulty"><span class="caption">Difficulty</span><input type="range" id="difficulty" min="0" max="2" step="1" data-attr-value="difficulty" data-event-change="queue('difficulty', ev.value)"/><span class="value" id="difficulty-name">{{difficultyname}}</span></div>
@@ -22,12 +22,9 @@
 		<label class="check" id="switch-cameo"><input type="checkbox" id="cameo" data-attrif-checked="cameo" data-event-click="queue('cameo', cameo ? 0 : 1)"/><span data-if="ingame">Sidebar Text</span><span data-if="!ingame">Cameo Text</span></label>
 		<label class="check" id="switch-lines"><input type="checkbox" id="lines" data-attrif-checked="lines" data-event-click="queue('lines', lines ? 0 : 1)"/>Target Lines</label>
 		<label class="check" id="switch-edge"><input type="checkbox" id="edge" data-attrif-checked="edge" data-event-click="queue('edge', edge ? 0 : 1)"/>Edge Scrolling</label>
-		<label class="check" id="switch-preview"><input type="checkbox" id="preview" data-attrif-checked="preview" data-event-click="queue('preview', preview ? 0 : 1)"/>Build Preview</label>
 	</div><div class="column">
 		<label class="check" id="switch-tooltips"><input type="checkbox" id="tooltips" data-attrif-checked="tooltips" data-event-click="queue('tooltips', tooltips ? 0 : 1)"/>Tooltips</label>
 		<label class="check" id="switch-coasting"><input type="checkbox" id="coasting" data-attrif-checked="coasting" data-event-click="queue('coasting', coasting ? 0 : 1)"/>Scroll Coasting</label>
-		<label class="check" id="switch-area"><input type="checkbox" id="area" data-attrif-checked="area" data-event-click="queue('area', area ? 0 : 1)"/>Build Area</label>
-		<label class="check" id="switch-dashed"><input type="checkbox" id="dashed" data-attrif-checked="dashed" data-event-click="queue('dashed', dashed ? 0 : 1)"/>Dashed Area</label>
 	</div></div>
 	<div id="buttons">
 		<button id="sound" data-if="ingame" data-class-disabled="!soundenabled" data-event-click="queue('sound')">Sound</button>

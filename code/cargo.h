@@ -26,38 +26,51 @@
  *                                                                                             *
  *                  Last Update : April 23, 1994   [JLB]                                       *
  *                                                                                             *
- *---------------------------------------------------------------------------------------------*
- * Functions:                                                                                  *
  * - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - */
 
 #pragma once
 
+#include "rtti.hh"
+
 #include <deque>
+
 
 class FootClass;
 class MonoClass;
 
+/****************************************************************************
+**	This class handles the basic cargo logic.
+*/
 class CargoClass
 {
 		friend class TechnoClass;
 
 	public:
-		CargoClass() = default;
-		~CargoClass() = default;
+		/*---------------------------------------------------------------------
+		**	Constructors, Destructors, and overloaded operators.
+		*/
+		CargoClass(void) {};
+		~CargoClass(void) {};
+
+		/*---------------------------------------------------------------------
+		**	Member function prototypes.
+		*/
 
 #ifdef _DEBUG
 		void Debug_Dump(MonoClass * mono) const;
 #endif
-		void AI() {}
+		void AI(void) {};
 
-		int How_Many() const { return static_cast<int>(Hold.size()); }
-		int Total_Size() const;
-		bool Is_Something_Attached() const { return !Hold.empty(); }
+		int How_Many(void) const { return ((int)CargoHold.size()); };
+		int Total_Size(void) const;
+		bool Is_Something_Attached(void) const { return (!CargoHold.empty()); };
+		bool Is_Something_Attached(RTTIType rtti) const { return (Attached_Object(rtti) != 0); };
+		FootClass * Attached_Object(void) const;
+		FootClass * Attached_Object(RTTIType rtti) const;
+		FootClass * Detach_Object(void);
 
-		FootClass * Next_To_Unload() const { return Hold.empty() ? nullptr : Hold.back(); }
-		const auto& Passengers() const { return Hold; }
+		const auto & Passengers() const { return CargoHold; }
 
-		FootClass * Detach_Object();
 		void Detach(FootClass * object);
 		void Attach(FootClass * object);
 		void Attach_Group(FootClass * object);
@@ -65,15 +78,14 @@ class CargoClass
 		template<typename S>
 		void Serialize(S & stream)
 		{
-			// Assumes stream can (de)serialize a size and a pointer/ID.
-			unsigned count = static_cast<unsigned>(Hold.size());
-			stream.Serialize(count);
-			Hold.resize(count, nullptr);
-			for (FootClass *& obj : Hold) {
-				stream.Serialize(obj);
-			}
+			stream.Serialize(CargoHold);
 		}
 
 	private:
-		std::deque<FootClass *> Hold; // back() == old CargoHold (head of list)
+		/*
+		**	The attached objects, with the most recently attached at the front. Other code walks
+		**	the cargo through ObjectClass::Next, so every change here must keep each object's Next
+		**	pointing at the object behind it (NULL for the last one).
+		*/
+		std::deque<FootClass *> CargoHold;
 };

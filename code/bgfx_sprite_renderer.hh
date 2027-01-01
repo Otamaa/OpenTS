@@ -27,7 +27,10 @@ struct TerrainQuadType
 	std::uint16_t BaseDepth;
 	bool DepthTest;		// Test and write depth, or draw over whatever is there.
 	bool StrictDepth;	// Draw only where nearer, not where equal.
-	bool Darken;		// Halve the color underneath. Only valid where quads do not overlap.
+	bool KeepDepth;		// Test depth but leave it as it was.
+	bool Darken;		// Halve the color underneath, as it stood when this quad's layer began.
+	int Layer;			// Layers are drawn in turn, from zero. A darkening quad needs a later one
+						// than every earlier quad it overlaps.
 };
 
 

@@ -79,7 +79,6 @@
 #include "gamewindow.h"
 #include "globals.h"
 #include "goptions.h"
-#include "headless.h"
 #include "house.h"
 #include "houstype.h"
 #include "hover.h"
@@ -91,7 +90,8 @@
 #include "isotype.h"
 #include "jumpjet.h"
 #include "language/language.h"
-#include "launcher.h"
+#include "launch/headless.h"
+#include "launch/launcher.h"
 #include "levitate.h"
 #include "light.h"
 #include "lightcon.h"
@@ -100,7 +100,7 @@
 #include "mixfile.h"
 #include "movie.h"
 #include "msgloop.h"
-#include "netdlg.h" // for Shutdown_Network.
+#include "netdlg.h"
 #include "overlay.h"
 #include "overtype.h"
 #include "ovrlight.h"
@@ -486,14 +486,14 @@ int CALLBACK WinMain ( HINSTANCE instance , HINSTANCE , char * , int )
 	bool const parsed = Parse_Command_Line(argc, argv);
 
 #ifdef _DEBUG
-	if (!Headless::Is_Active()) {
+	if (!Headless::Is_Requested()) {
 		Debug_Enable_Console();
 	}
 #endif
 
-	if (parsed && Headless::Check_Request() && Apply_Game_Directories()) {
+	if (parsed && Apply_Game_Directories()) {
 
-		if (!Debug_MultipleInstances && !Headless::Is_Active() && !Claim_Single_Instance()) {
+		if (!Debug_MultipleInstances && !Headless::Is_Requested() && !Claim_Single_Instance()) {
 			return(EXIT_SUCCESS);
 		}
 
@@ -510,6 +510,12 @@ int CALLBACK WinMain ( HINSTANCE instance , HINSTANCE , char * , int )
 		}
 		uidirectory += "ui\\";
 		CDFileClass::Add_Search_Drive(uidirectory.c_str());
+
+		// There is no window yet, so show the error in a message box.
+		if (Launcher.Is_From_Spawn_INI() && !Launcher.Read_Spawn_INI()) {
+			Main_Window_Error_Box(Fetch_String(TXT_SHORT_TITLE), Launcher.Error_Text());
+			return(EXIT_FAILURE);
+		}
 
 		CDFileClass *cfile = new CDFileClass(DeploymentConfig.SettingsFile.c_str());
 
@@ -532,7 +538,7 @@ int CALLBACK WinMain ( HINSTANCE instance , HINSTANCE , char * , int )
 		}
 
 		// The window is never shown, so it only needs a valid size.
-		if (Headless::Is_Active()) {
+		if (Headless::Is_Requested()) {
 			WindowedMode = true;
 			Options.ScreenWidth = 640;
 			Options.ScreenHeight = 480;
@@ -567,7 +573,7 @@ int CALLBACK WinMain ( HINSTANCE instance , HINSTANCE , char * , int )
 
 		Exception_Run_Post_Window_Test();
 
-		if (!Headless::Is_Active()) {
+		if (!Headless::Is_Requested()) {
 			AudioEngine.Init();
 		}
 
@@ -582,7 +588,7 @@ int CALLBACK WinMain ( HINSTANCE instance , HINSTANCE , char * , int )
 		}
 
 		// Without a graphics API, only a headless run is possible.
-		if (Video_Renderer_Is_Null() && !Headless::Is_Active()) {
+		if (Video_Renderer_Is_Null() && !Headless::Is_Requested()) {
 			Video_Shutdown();
 			Main_Window_Error_Box(Fetch_String(TXT_SHORT_TITLE), Fetch_String(TXT_NO_RENDERER));
 			exit(EXIT_FAILURE);
@@ -598,7 +604,7 @@ int CALLBACK WinMain ( HINSTANCE instance , HINSTANCE , char * , int )
 		UIShell.Init();
 
 		// A hidden window never gets the focus, and the loop below would never end.
-		if (Headless::Is_Active()) {
+		if (Headless::Is_Requested()) {
 			GameInFocus = true;
 		}
 
@@ -630,7 +636,7 @@ int CALLBACK WinMain ( HINSTANCE instance , HINSTANCE , char * , int )
 		**	configuration file says "no", then don't run the intro.
 		*/
 		// IsFromInstall means that the intro is played.
-		if (!Special.IsFromInstall && !Launch::Replaces_Menu()) {
+		if (!Special.IsFromInstall && !Launcher.Replaces_Menu()) {
 			Special.IsFromInstall = ConfigINI.Get_Bool("Intro", "PlayIntro", true);
 		}
 
@@ -638,7 +644,7 @@ int CALLBACK WinMain ( HINSTANCE instance , HINSTANCE , char * , int )
 		**	Regardless of whether we should run it or not, here we're
 		**	gonna change it to say "no" in the future.
 		*/
-		if (Special.IsFromInstall == true && !Launch::Replaces_Menu()) {
+		if (Special.IsFromInstall == true && !Launcher.Replaces_Menu()) {
 			ConfigINI.Put_Bool("Intro", "PlayIntro", false);
 
 			// Save only works if the file is closed.
@@ -665,23 +671,24 @@ int CALLBACK WinMain ( HINSTANCE instance , HINSTANCE , char * , int )
 		// Close the renderer here. In Prog_End, which runs at exit, it would be too late and crash.
 		Reset_Surfaces();
 
-		error_code = Headless::Is_Active() ? Headless::Exit_Code() : EXIT_SUCCESS;
+		error_code = Launcher.Exit_Code();
 
 	} else {
 
 		// There is no window yet, so show the error in a message box.
 		if (*Game_Directory_Error() != '\0') {
 			Main_Window_Error_Box(Fetch_String(TXT_SHORT_TITLE), Game_Directory_Error());
-		} else if (Launch::Refusal() != NULL) {
-			Main_Window_Error_Box(Fetch_String(TXT_SHORT_TITLE), Launch::Refusal());
+		} else if (Launcher.Error_Text() != NULL) {
+			Main_Window_Error_Box(Fetch_String(TXT_SHORT_TITLE), Launcher.Error_Text());
 		}
 
-		if (!Launch::Has_Result_File()) {
+		// Keep the console open, so that the player can read the message.
+		if (!Launcher.Has_Result_File()) {
 			Debug_Console_Hold();
 		}
 	}
 
-	Launch::Write_Result();
+	Launcher.Write_Result();
 
 	return(error_code);
 }

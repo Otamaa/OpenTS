@@ -452,9 +452,18 @@ bool MouseClass::Load(SaveStreamClass & stream)
 			return(false);
 		}
 
-		for (size_t a = 0; a < Array.size(); a++) {
-			delete Array[a];
-			Array[a] = NULL;
+		// Don't build the subzones again. Units choose between equally good paths by the order of
+		// the links, and that depends on all changes to the terrain so far.
+		stream.Serialize_Bytes(CellSubzones, (int)(sizeof(*CellSubzones) * CellZoneCount));
+		stream.Serialize(SubzoneTracking);
+		stream.Serialize(SubzoneTrackingEntryCount);
+		if (stream.Was_Error()) {
+			return(false);
+		}
+
+		for (i = 0; i < (int)Array.size(); i++) {
+			delete Array[i];
+			Array[i] = NULL;
 		}
 		// Load the cells.
 		int count;
@@ -519,6 +528,13 @@ bool MouseClass::Save(SaveStreamClass & stream)
 		}
 
 		stream.Serialize(ZoneConnections);
+		if (stream.Was_Error()) {
+			return(false);
+		}
+
+		stream.Serialize_Bytes(CellSubzones, (int)(sizeof(*CellSubzones) * CellZoneCount));
+		stream.Serialize(SubzoneTracking);
+		stream.Serialize(SubzoneTrackingEntryCount);
 		if (stream.Was_Error()) {
 			return(false);
 		}
@@ -650,7 +666,7 @@ MouseClass::MouseStruct MouseClass::MouseControl[MOUSE_COUNT] = {
 	{357,	20,		3,		-1,		HSCNR,	HSCNR},	// MOUSE_EM_PULSE
 	{377,	1,		0,		-1,		HSCNR,	HSCNR},	// MOUSE_EM_PULSE_RANGE
 
-	{378,	1,		0,		-1,		HSCNR,	HSCNR},	// MOUSE_SCROLL_COASTIN G
+	{378,	1,		0,		-1,		HSCNR,	HSCNR},	// MOUSE_SCROLL_COASTING
 	{379,	1,		0,		-1,		HSCNR,	HSCNR},	// MOUSE_SCROLL_COASTING_N
 	{380,	1,		0,		-1,		HSCNR,	HSCNR},	// MOUSE_SCROLL_COASTING_NE
 	{381,	1,		0,		-1,		HSCNR,	HSCNR},	// MOUSE_SCROLL_COASTING_E

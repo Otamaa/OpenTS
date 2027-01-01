@@ -52,7 +52,8 @@ class TechnoTypeClass : public ObjectTypeClass
 			FIRING_SLOT_COUNT = 2
 		};
 
-		float CollateralDamageCoefficient;
+		// Empty until the section of the type has been read, because the default depends on the RTTI.
+		std::optional<float> CollateralDamageCoefficient;
 
 		// Frames per step of the animation.
 		int WalkRate;
@@ -491,6 +492,9 @@ class TechnoTypeClass : public ObjectTypeClass
 
 		// In minutes. If this isn't above 0, the value from the general rules is used.
 		double ReloadRate;
+
+		// Only for vehicles and aircraft. Buildings use SurvivorRate and SurvivorDivisor.
+		int CrewCount;
 
 		//--------------------------------------------------------------------
 		TechnoTypeClass(char const * ininame, SpeedType speed);

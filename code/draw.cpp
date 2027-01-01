@@ -25,10 +25,6 @@
  *                                                                                             *
  *                    $Revision:: 1                                                           $*
  *                                                                                             *
- *---------------------------------------------------------------------------------------------*
- * Functions:                                                                                  *
- *   Blit_Block -- Blit a block of data to the surface.                                        *
- *   Draw_Shape -- Draw a shape to the surface.                                                *
  * - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - */
 
 #include "always.h"
@@ -175,9 +171,11 @@ void Draw_Shape(Surface & surface, ConvertClass & convert, ShapeSet const * shap
 			}
 			ShapeSourceType const source = Shape_Source_Current();
 			if (Static_Compare_Armed() && source != SHAPE_SOURCE_NONE && source != SHAPE_SOURCE_SMUDGE) {
-				bool darken = false;
-				bool depth = false;
-				bool const supported = convert.Comparable_Rule(blitter, darken, depth);
+				StaticRuleType rule = {};
+				bool remaps = false;
+				bool const supported = convert.Comparable_Rule(blitter, rule.Darken, rule.Depth, rule.KeepDepth, remaps)
+						&& (!remaps || convert.Remap_Table() != NULL);
+				rule.Remap = remaps ? convert.Remap_Table() : NULL;
 				StaticDrawRequestType const request = {
 					&surface, buffer, true,
 					window.X, window.Y, window.Width, window.Height,
@@ -185,7 +183,7 @@ void Draw_Shape(Surface & surface, ConvertClass & convert, ShapeSet const * shap
 					height_offset, (int)zgrad,
 					z_shape, zpoint.X, zpoint.Y,
 				};
-				Static_Compare_Begin_Draw(source, supported, darken, depth, request, convert.Alpha_Color_Table(),
+				Static_Compare_Begin_Draw(source, supported, rule, request, convert.Alpha_Color_Table(),
 										  convert.Alpha_Levels(), intensity, convert.Shade_Mask());
 			}
 			RLE_Blit(surface, window, Rect(x, y, rect.Width, rect.Height), shape, rect, rect, *blitter, height_offset, zgrad, intensity, 0, z_shape, zpoint);
@@ -203,9 +201,11 @@ void Draw_Shape(Surface & surface, ConvertClass & convert, ShapeSet const * shap
 			}
 			ShapeSourceType const source = Shape_Source_Current();
 			if (Static_Compare_Armed() && source != SHAPE_SOURCE_NONE && source != SHAPE_SOURCE_SMUDGE) {
-				bool darken = false;
-				bool depth = false;
-				bool const supported = convert.Comparable_Rule(blitter, darken, depth);
+				StaticRuleType rule = {};
+				bool remaps = false;
+				bool const supported = convert.Comparable_Rule(blitter, rule.Darken, rule.Depth, rule.KeepDepth, remaps)
+						&& (!remaps || convert.Remap_Table() != NULL);
+				rule.Remap = remaps ? convert.Remap_Table() : NULL;
 				StaticDrawRequestType const request = {
 					&surface, buffer, false,
 					window.X, window.Y, window.Width, window.Height,
@@ -213,7 +213,7 @@ void Draw_Shape(Surface & surface, ConvertClass & convert, ShapeSet const * shap
 					height_offset, (int)zgrad,
 					z_shape, zpoint.X, zpoint.Y,
 				};
-				Static_Compare_Begin_Draw(source, supported, darken, depth, request, convert.Alpha_Color_Table(),
+				Static_Compare_Begin_Draw(source, supported, rule, request, convert.Alpha_Color_Table(),
 										  convert.Alpha_Levels(), intensity, convert.Shade_Mask());
 			}
 			Bit_Blit(surface, window, Rect(x, y, rect.Width, rect.Height), shape, shape.Get_Rect(), rect, *blitter, height_offset, zgrad, intensity, 0);

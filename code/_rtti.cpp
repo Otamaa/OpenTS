@@ -88,7 +88,7 @@ struct {
 	{ "VeinholeMonster",	RTTI_VEINHOLEMONSTER },
 	{ "ArmorType",			RTTI_ARMORTYPE },
 	{ "IonBlast",			RTTI_IONBLAST},
-	{ "SWStateMachine", RTTI_SWSTATEMACHINE},
+	{ "SWStateMachine", 	RTTI_SWSTATEMACHINE},
 	{ "WaveType",			RTTI_WAVETYPE },
 	{ "VeinholeType",		RTTI_VEINHOLETYPE },
 

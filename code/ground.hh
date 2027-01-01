@@ -23,7 +23,7 @@
 */
 struct GroundType {
 	float	Cost[SPEED_COUNT];			// Terrain effect cost (normal).
-	bool			Build;			// Can build on this terrain?
+	bool				Build;			// Can build on this terrain?
 
 	template<typename S>
 	void Serialize(S & stream)

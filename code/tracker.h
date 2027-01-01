@@ -16,7 +16,17 @@
 class AbstractClass;
 template<class T> class DynamicVectorClass;
 
+/*
+*  TODO : replace this bullshittery
+*/
+enum class DetachReason {
+	DESTROY,
+	CLOAK,
+	REMOVE
+};
+
 void Detach_This_From_All(AbstractClass const * target, bool all = true);
+
 void Process_Deferred_Deletion(void);
 
 extern DynamicVectorClass<AbstractClass *> ObjectPtrTracker;

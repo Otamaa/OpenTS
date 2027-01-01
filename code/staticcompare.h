@@ -18,8 +18,8 @@ class Surface;
 
 // Debug comparison of the tree and overlay draws. The GPU path works out each draw's
 // clipping, row depths and pixels from the request alone, and they are checked against
-// what the software blitter did. Each draw is still compared on its own, so this does not
-// check the order of draws.
+// what the software blitter did. Draws are compared one at a time, then replayed together
+// in order and compared as one picture.
 
 // One shape draw as Draw_Shape hands it to the blitter. X and Y are relative to the window.
 struct StaticDrawRequestType
@@ -48,8 +48,17 @@ void Static_Compare_Enable(bool enabled);
 void Static_Compare_Arm(void);
 bool Static_Compare_Armed(void);
 
+// The blitter's pixel rule.
+struct StaticRuleType
+{
+	bool Darken;
+	bool Depth;						// Test depth, and write it unless KeepDepth.
+	bool KeepDepth;
+	unsigned char const * Remap;	// The house color table, or null.
+};
+
 // Around one shape blit. Rows are only captured for a supported rule.
-void Static_Compare_Begin_Draw(ShapeSourceType source, bool supported, bool darken, bool depth, StaticDrawRequestType const & request,
+void Static_Compare_Begin_Draw(ShapeSourceType source, bool supported, StaticRuleType const & rule, StaticDrawRequestType const & request,
 							   unsigned short const * colors, int levels, int brightness, unsigned short mask);
 void Static_Compare_End_Draw(void);
 bool Static_Compare_Capturing(void);

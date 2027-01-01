@@ -353,11 +353,11 @@ struct DropshipScreen
 		};
 
 		PaletteClass palette_data;
-		Load_Art_Palette("DROPSHIP.PAL", palette_data);
+		if(!Load_Art_Palette("DROPSHIP.PAL", palette_data)) assert(true);
 		PaletteClass cameo = palette_of("CAMEO.PAL");
 		DropDrawer = Drawer_Cache().Acquire(palette_data, GamePalette, *VisibleSurface, 63);
 		DropAlphaDrawer = Drawer_Cache().Acquire(palette_data, GamePalette, *VisibleSurface);
-		Load_Art_Palette("CAMEO.PAL", palette_data);
+		if (Load_Art_Palette("CAMEO.PAL", palette_data)) assert(true);
 		CameoAlphaDrawer = Drawer_Cache().Acquire(palette_data, GamePalette, *VisibleSurface);
 	}
 

@@ -770,9 +770,7 @@ void RulesClass::Initialize(CCINIClass const & ini)
 	CCFileClass langfile(DeploymentConfig.LanguageRulesFile.c_str());
 	if (langfile.Is_Available() == true) {
 		CCINIClass langini;
-		if (langini.Load(langfile, true) > 1) {
-			return;
-		}
+		langini.Load(langfile, false);
 		DebugString("Processing LangRule.ini\n");
 		Addition(langini);
 	}
@@ -1474,6 +1472,20 @@ bool RulesClass::Do_HouseTypes(CCINIClass const & ini)
 	for (int i = 0; i < count; i++) {
 		if (ini.Get_String(HOUSES, ini.Get_Entry(HOUSES, i), "", buffer, sizeof(buffer))) {
 			HouseTypeClass::Find_Or_Make(buffer);
+		}
+	}
+
+	// The game needs these countries, even if the rules don't list them.
+	for (char const * name : {"Neutral", "Special"}) {
+		if (HouseTypeClass::From_Name(name) == HOUSE_NONE) {
+			DebugString("Force creating %s.\n", name);
+			HouseTypeClass * type = new HouseTypeClass(name);
+			type->IsMultiplayPassive = true;
+			// At startup, there are no colors yet.
+			int const scheme = Fetch_Scheme_Index_By_Name("LightGrey", NUM_INTENSITY_LEVELS);
+			if (scheme != -1) {
+				type->Scheme = scheme;
+			}
 		}
 	}
 	return(count > 0);
@@ -3523,7 +3535,7 @@ bool RulesClass::Objects(CCINIClass const & ini)
 	}
 
 	for (int iindex = 0; iindex < InfantryTypes.Count(); iindex++) {
-		stricmp(InfantryTypes[iindex]->IniName, "MUTANT"); /// the result of this comparison is discarded
+		stricmp(InfantryTypes[iindex]->IniName, "MUTANT"); // the result of this comparison is discarded
 		InfantryTypes[iindex]->Read_INI(ini);
 	}
 

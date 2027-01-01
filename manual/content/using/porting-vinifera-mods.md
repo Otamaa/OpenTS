@@ -14,7 +14,7 @@ source_files:
   - code/tutorial.cpp
   - code/themeini.cpp
   - code/vocini.cpp
-  - code/spawnerconfig.cpp
+  - code/launch/launchini.cpp
   - code/scenario.cpp
   - code/house.cpp
   - code/techno.cpp
@@ -82,6 +82,7 @@ Most settings from [Vinifera](https://github.com/Vinifera-Developers/Vinifera) w
 | `BuildOffAlly` in `[MultiplayerDefaults]`, or no such setting | Players can only [build next to allies](/systems/base-adjacency/#building-next-to-allies) if the client sets `BuildOffAlly` in [`spawn.ini`](/formats/spawn-ini/#game-options) or in the [launch request](/formats/launch-request/). In Vinifera, it is also possible without any setting, except in games that its own spawner has started. |
 | `EligibleForAllyBuilding` | Remove it. If the client allows it, players can by default build next to all buildings of their allies that have [`BaseNormal=yes`](/keys/basenormal/). To allow only Construction Yards, as Vinifera does by default, set [`BuildOffAllyAnyStructure=no`](/keys/buildoffallyanystructure/) in `[MultiplayerDefaults]`. |
 | `AutoDeployMCV=yes` in `[MultiplayerDefaults]` | The client has to set it in [`spawn.ini`](/formats/spawn-ini/#game-options) or in the [launch request](/formats/launch-request/) instead. It then also deploys the starting MCVs of the AI, and works with any number of starting units. |
+| A client that continues matches with `spawnSG.ini` | The client has to keep a copy of [`spawn.ini`](/formats/spawn-ini/#multiplayer-saves) itself when it starts a match. OpenTS doesn't write `spawnSG.ini`. |
 
 ### Units and Tiberium
 
@@ -98,6 +99,8 @@ Most settings from [Vinifera](https://github.com/Vinifera-Developers/Vinifera) w
 | --- | --- |
 | `Torpedo=yes` on a projectile | Use `Level=yes`. See [Torpedoes](#torpedoes). |
 | [`Suicide=yes`](/keys/suicide/#scope-weapontype) on a weapon | OpenTS doesn't fire the weapon, so its `Damage` has no effect. Set `Explodes=yes` on the unit. On the weapon, set `Range` below the explosion radius and remove `DeleteOnSuicide=yes`. The damage then depends on the unit's `Strength`. See [Suicide weapons](/systems/weapons/#suicide-weapons). This also destroys aircraft. In Vinifera, they are only destroyed with `DeleteOnSuicide=yes`. |
+| `Explodes=yes` on a unit or building whose weapon has a warhead with [`CellSpread`](/keys/cellspread/) | Check how much damage it does when it is destroyed. In OpenTS, it explodes once, in Vinifera in several cells, and the damage adds up. The same goes for [`TiberiumExplosive=yes`](/keys/tiberiumexplosive/) if the warhead in [`C4Warhead`](/keys/c4warhead/) has a `CellSpread`. |
+| `CellSpread` on a warhead against aircraft | Raise it if the explosions should reach as far as before. In Vinifera, aircraft in the air are hit at up to twice the distance. |
 | `PassiveAcquire=no` for an armor type, on a unit with two weapons | Set it in the [warheads of both weapons](/keys/passiveacquire/#scope-warheadtype). OpenTS checks the weapon that the unit would use against the target, Vinifera mostly the primary one. |
 | [`InfantryModifier`](/keys/infantrymodifier/), [`VehicleModifier`](/keys/vehiclemodifier/), [`AircraftModifier`](/keys/aircraftmodifier/), [`BuildingModifier`](/keys/buildingmodifier/) | Check which targets your units choose. In OpenTS, these settings also influence that, and how the AI rates its base defenses. With `0%`, units don't fire back at this type of attacker. |
 | A warhead whose damage to `heavy` is changed to or from `0%` in a map or later file | Set [`Organic`](/keys/organic/) on the warhead: `yes` if the first file has `0%`, otherwise `no`. Without it, OpenTS uses the last value to determine what infantry with this warhead attacks by itself, Vinifera the first one. |

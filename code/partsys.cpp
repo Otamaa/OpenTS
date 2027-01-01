@@ -43,16 +43,6 @@
 extern short SineTable[];
 
 
-/// <summary>
-/// Creates a particle system of the specified type.
-/// This routine adds the new system to the global particle system list and places
-/// it on the map. The system aims its particles at the target object, or at the
-/// spawn coordinate when no target was given. A system given a source object rides
-/// along with it and inherits whatever that source is currently shooting at.
-/// </summary>
-/// <param name="target">The object the system should aim at, if any.</param>
-/// <param name="source">The object the system is attached to, if any.</param>
-/// <param name="spawn_coord">The coordinate to aim at when no target object was given.</param>
 ParticleSystemClass::ParticleSystemClass(ParticleSystemTypeClass const * type, Coord const & coord, AbstractClass * target, AbstractClass * source, Coord const & spawn_coord) :
 	BASECLASS(),
 	Class((ParticleSystemTypeClass *)type),
@@ -116,11 +106,6 @@ ParticleSystemClass::ParticleSystemClass(ParticleSystemTypeClass const * type, C
 }
 
 
-/// <summary>
-/// Creates a particle system with no type attached.
-/// The system adds itself to the global particle system list, but it has no type
-/// to take its behavior from until one is assigned to it.
-/// </summary>
 ParticleSystemClass::ParticleSystemClass(void) :
 	BASECLASS(),
 	Class(NULL),
@@ -148,11 +133,6 @@ ParticleSystemClass::ParticleSystemClass(void) :
 }
 
 
-/// <summary>
-/// Destroys this particle system.
-/// Every particle the system is still holding dies along with it, and the system
-/// removes itself from the global tracking lists.
-/// </summary>
 ParticleSystemClass::~ParticleSystemClass(void)
 {
 	Detach_This_From_All(this);
@@ -171,12 +151,6 @@ ParticleSystemClass::~ParticleSystemClass(void)
 }
 
 
-/// <summary>
-/// Draws the momentary light this particle system casts.
-/// The particles themselves are rendered by the layer they belong to; only systems
-/// whose type calls for a one frame light draw anything here. The light waxes and
-/// wanes with how full of particles the system currently is.
-/// </summary>
 void ParticleSystemClass::Draw_It(Point2D const & point, Rect const & cliprect) const
 {
 	if (Class->OneFrameLight) {
@@ -193,14 +167,6 @@ void ParticleSystemClass::Draw_It(Point2D const & point, Rect const & cliprect) 
 }
 
 
-/// <summary>
-/// Creates one of the particles this system is built to hold.
-/// The kind of particle comes from this system's own type, so a system that holds
-/// nothing will quietly create nothing.
-/// </summary>
-/// <param name="coord1">The coordinate to create the particle at.</param>
-/// <param name="coord2">The coordinate the particle should head toward.</param>
-/// <returns>Returns with a pointer to the particle created. Otherwise, NULL is returned.</returns>
 ParticleClass * ParticleSystemClass::Spawn_Held_Particle(Coord const & coord1, Coord const & coord2)
 {
 	// Debris and weather systems make their own particles.
@@ -226,23 +192,8 @@ ParticleClass * ParticleSystemClass::Spawn_Held_Particle(Coord const & coord1, C
 }
 
 
-/// <summary>
-/// Creates a particle of the specified type within this system.
-/// Unlike the held particle routines, the kind of particle is dictated by the
-/// caller rather than by this system's own type.
-/// </summary>
-/// <returns>Returns with a pointer to the particle created. Otherwise, NULL is returned.</returns>
 ParticleClass * ParticleSystemClass::Spawn_Particle(ParticleTypeClass * type, Coord const & coord)
 {
-	// A VisualOnly gas or fire system records the particle. The other VisualOnly systems make
-	// their own and take no more. Either way there is no object to return.
-	//if (IsVisual) {
-	//	if (Takes_Visual_Particles()) {
-	//		Add_Visual_Particle(coord1, COORD_NONE, 1);
-	//	}
-	//	return (NULL);
-	//}
-
 	ParticleClass * particle = new ParticleClass(type, coord, COORD_NONE, this);
 	if (particle != NULL) {
 		SystemParticles.emplace_back(particle);
@@ -253,15 +204,8 @@ ParticleClass * ParticleSystemClass::Spawn_Particle(ParticleTypeClass * type, Co
 
 
 /// <summary>
-/// Creates a held particle and slips it in at a random place in the system.
-/// This routine is used where the draw order of the newest particles should vary,
-/// so that a stream does not always paint its freshest particle on top of the
-/// others.
+/// Puts the new particle at a random place among the last v particles.
 /// </summary>
-/// <param name="coord1">The coordinate to create the particle at.</param>
-/// <param name="coord2">The coordinate the particle should head toward.</param>
-/// <param name="v">How many of the trailing particles the new one may be shuffled among.</param>
-/// <returns>Returns with a pointer to the particle created. Otherwise, NULL is returned.</returns>
 ParticleClass * ParticleSystemClass::Spawn_Held_Particle_Random(Coord const & coord1, Coord const & coord2, int v)
 {
 	// Debris and weather systems make their own particles.
@@ -308,11 +252,6 @@ ParticleClass * ParticleSystemClass::Spawn_Held_Particle_Random(Coord const & co
 }
 
 
-/// <summary>
-/// Removes the specified particle from this system.
-/// </summary>
-/// <param name="index">Index of the particle to be removed.</param>
-/// <returns>bool; Was there a particle at that index to remove?</returns>
 bool ParticleSystemClass::Delete_Particle(int index)
 {
 	if (index < (int)SystemParticles.size()) {
@@ -324,9 +263,6 @@ bool ParticleSystemClass::Delete_Particle(int index)
 }
 
 
-/// <summary>
-/// Removes every particle this system is holding.
-/// </summary>
 void ParticleSystemClass::Clear_System(void)
 {
 	for (int i = (int)SystemParticles.size() - 1; i >= 0; i--) {
@@ -335,12 +271,6 @@ void ParticleSystemClass::Clear_System(void)
 }
 
 
-/// <summary>
-/// Handles the per-frame logic for a gas particle system.
-/// This routine drifts the system's particles along and, as each one expires,
-/// spawns the successor particle its type calls for, so that the cloud can change
-/// character as it ages.
-/// </summary>
 void ParticleSystemClass::Gas_AI(void)
 {
 	int i;
@@ -372,16 +302,9 @@ void ParticleSystemClass::Gas_AI(void)
 }
 
 
-/// <summary>
-/// Handles the per-frame logic for a spark particle system.
-/// While the system has spark frames left it throws out bursts of particles, each flung
-/// along a randomly perturbed direction, either the type's spawn direction or one picked at
-/// random for the burst. A light is cast on the first spark frame, and the spark radius
-/// wanders from frame to frame so the shower appears to flicker. The system retires once the
-/// spark frames run out.
-/// </summary>
 void ParticleSystemClass::Spark_AI(void)
 {
+	// Create new sparks.
 	if (SparkSpawnFrames > 0) {
 
 		if (SparkSpawnFrames == 1 || Random_Double(0.0, 1.0) <= Class->SpawnSparkPercentage) {
@@ -465,17 +388,11 @@ void ParticleSystemClass::Spark_AI(void)
 }
 
 
-/// <summary>
-/// Handles the per-frame logic for a smoke particle system.
-/// The system rides along with whatever it is attached to, unless that is a building, ages
-/// its particles, and replaces each expiring one with a pair of successors thrown out to
-/// either side, so that the column spreads as it rises. Fresh particles are emitted on the
-/// spawn interval, which lengthens as the system tires until it finally retires.
-/// </summary>
 void ParticleSystemClass::Smoke_AI(void)
 {
 	int i;
 
+	// Buildings don't move.
 	if (Source->As_ObjectClass() != NULL && Source->What_Am_I() != RTTI_BUILDING) {
 		Set_Coord(Source->Center_Coord() + CoordOffset);
 	}
@@ -487,6 +404,7 @@ void ParticleSystemClass::Smoke_AI(void)
 	for (i = (int)SystemParticles.size() - 1; i >= 0; i--) {
 		ParticleClass *spart = SystemParticles[i];
 		if (spart->IsToDie) {
+			// Replace each finished particle by two others, on opposite sides of it.
 			if (spart->Class->NextParticle != PARTICLE_NONE) {
 				Coord coord = spart->Get_Coord();
 				int x = coord.X;
@@ -543,6 +461,7 @@ void ParticleSystemClass::Smoke_AI(void)
 		}
 	}
 
+	// Create a new particle, but not in a tunnel.
 	if (!IsMarkedForDeletion && IsActive && (Frame % (int)SpawnFrames) == 0) {
 		FootClass *foot = Source->As_FootClass();
 		if (foot == NULL || foot->CurrentTube < 0) {
@@ -567,6 +486,7 @@ void ParticleSystemClass::Smoke_AI(void)
 		}
 	}
 
+	// Create particles less and less often, until SpawnCutoff is reached.
 	SpawnFrames = Class->Slowdown + SpawnFrames;
 	if (SpawnFrames > Class->SpawnCutoff) {
 		IsMarkedForDeletion = true;
@@ -574,17 +494,11 @@ void ParticleSystemClass::Smoke_AI(void)
 }
 
 
-/// <summary>
-/// Handles the per-frame logic for a railgun particle system.
-/// The first pass lays a spiral of particles along the line from the firer to the
-/// target, jittering each one so that the trail looks ragged, and draws the
-/// accompanying laser beam if the type calls for one. After that the system merely
-/// ages its particles until the last of them has faded.
-/// </summary>
 void ParticleSystemClass::Railgun_AI(void)
 {
 	int i;
 
+	// Create all particles at once, in a spiral around the beam.
 	if (!IsMarkedForDeletion && SystemParticles.empty()) {
 		Coord pos = Get_Coord();
 		int dx = SpawnCoord.X - pos.X;
@@ -675,20 +589,11 @@ void ParticleSystemClass::Railgun_AI(void)
 }
 
 
-/*
- * These are the unit-step tables used to nudge a fire particle's spawn point sideways,
- * indexed by facing in the order N, NE, E, SE, S, SW, W, NW. Only Fire_AI reads them.
- */
+// One step in each direction on the screen.
 static int _FireStepX[FACING_COUNT] = { 1,  1,  0, -1, -1, -1,  0,  1 };
 static int _FireStepY[FACING_COUNT] = { 0,  1,  1,  1,  0, -1, -1, -1 };
 
 
-/// <summary>
-/// Handles the per-frame logic for a fire stream particle system.
-/// The stream follows the firer's aim while its turret is turning, and each fresh
-/// particle is launched toward a point that swings in and out along the line of fire, so
-/// that the jet appears to pulse.
-/// </summary>
 void ParticleSystemClass::Fire_AI(void)
 {
 	int i;
@@ -707,6 +612,7 @@ void ParticleSystemClass::Fire_AI(void)
 		}
 	}
 
+	// Aim again while the turret turns.
 	bool reaimed = false;
 	TechnoClass *source = Dynamic_Cast<TechnoClass *>(Source);
 	if (source != NULL) {
@@ -727,6 +633,7 @@ void ParticleSystemClass::Fire_AI(void)
 		Delete_Me();
 	}
 
+	// Create a new particle. SineTable moves the flames from side to side.
 	if (!IsMarkedForDeletion && (!(Frame % Class->SpawnFrames) || (!(Frame % 3) && reaimed))) {
 		int index = Frame % 500;
 
@@ -754,11 +661,6 @@ void ParticleSystemClass::Fire_AI(void)
 }
 
 
-/// <summary>
-/// Handles the per-frame logic for a web particle system.
-/// This routine drifts the system's particles along and, as each one expires,
-/// spawns the successor particle its type calls for in its place.
-/// </summary>
 void ParticleSystemClass::Web_AI(void)
 {
 	int i;
@@ -790,12 +692,6 @@ void ParticleSystemClass::Web_AI(void)
 }
 
 
-/// <summary>
-/// Handles the per-frame logic for this particle system.
-/// This routine hands the system over to the update handler for whatever behavior
-/// its type calls for, ages the system, and retires it once its lifetime has run
-/// out and the last of its particles is gone.
-/// </summary>
 void ParticleSystemClass::AI(void)
 {
 	ChildrenThisFrame = 0;
@@ -855,36 +751,18 @@ void ParticleSystemClass::AI(void)
 }
 
 
-/// <summary>
-/// Has this particle system finished its work?
-/// A system is spent once it has been marked for deletion and the last of the
-/// particles it was holding has died off.
-/// </summary>
-/// <returns>bool; Is the particle system spent?</returns>
 bool ParticleSystemClass::Is_Inactive(void) const
 {
 	return(IsMarkedForDeletion && Particle_Count() == 0);
 }
 
 
-/// <summary>
-/// Determines which display layer this system is rendered in.
-/// </summary>
-/// <returns>Returns with the layer that this object should be drawn in.</returns>
 LayerType ParticleSystemClass::In_Which_Layer(void) const
 {
 	return(LAYER_GROUND);
 }
 
 
-/// <summary>
-/// Removes any reference this particle system has to the specified object.
-/// This routine is called when an object is about to disappear, so that nothing
-/// is left pointing at it. Losing the source object the system was attached to
-/// also marks the system itself for deletion.
-/// </summary>
-/// <param name="target">The object that is going away.</param>
-/// <param name="all">Is the object going away for good, as opposed to merely cloaking?</param>
 void ParticleSystemClass::Detach(AbstractClass const * target, bool all)
 {
 	BASECLASS::Detach(target, all);
@@ -902,10 +780,6 @@ void ParticleSystemClass::Detach(AbstractClass const * target, bool all)
 }
 
 
-/// <summary>
-/// Lists the members this particle system carries.
-/// </summary>
-/// <param name="stream">The stream carrying the members.</param>
 void ParticleSystemClass::Serialize(SaveStreamClass & stream)
 {
 	BASECLASS::Serialize(stream);
@@ -931,12 +805,6 @@ void ParticleSystemClass::Serialize(SaveStreamClass & stream)
 }
 
 
-/// <summary>
-/// Adds this particle system's state to the running game checksum.
-/// This routine is used by the multiplayer sync check to notice when two machines
-/// have drifted out of step with each other.
-/// </summary>
-/// <param name="crc">The checksum engine to submit this object's data to.</param>
 void ParticleSystemClass::Compute_CRC(CRCEngine & crc) const
 {
 	BASECLASS::Compute_CRC(crc);
@@ -974,20 +842,12 @@ ClassID ParticleSystemClass::Class_ID(void) const
 }
 
 
-/// <summary>
-/// Fetches the RTTI type of this object.
-/// </summary>
-/// <returns>Returns with RTTI_PARTICLESYSTEM.</returns>
 RTTIType ParticleSystemClass::Fetch_RTTI(void) const
 {
 	return(RTTI_PARTICLESYSTEM);
 }
 
 
-/// <summary>
-/// Fetches the type object this particle system was created from.
-/// </summary>
-/// <returns>Returns with a pointer to the particle system type class object.</returns>
 ObjectTypeClass const * ParticleSystemClass::Class_Of(void) const
 {
 	return(Class);
@@ -1006,10 +866,6 @@ static ParticleSystemTypeClass const * Child_Type(char const * name)
 }
 
 
-/// <summary>
-/// Starts a particle system on behalf of one of this system's particles. A system started this
-/// way starts none of its own, and each parent starts only a few per frame.
-/// </summary>
 void ParticleSystemClass::Spawn_Child(ParticleTypeClass const & type, char const * name, Coord const & coord)
 {
 	int const limit = 8;
@@ -1197,9 +1053,7 @@ Coord ParticleSystemClass::Emit_Offset(void) const
 	return(Coord(x, y, Class->EmitHeight));
 }
 
-/// <summary>
-/// Adds one piece of debris or weather, as an object or as a record.
-/// </summary>
+
 void ParticleSystemClass::Throw_Particle(void)
 {
 	ParticleTypeClass * type = ParticleTypes[Class->HoldsWhat];
@@ -1226,9 +1080,6 @@ void ParticleSystemClass::Throw_Particle(void)
 }
 
 
-/// <summary>
-/// Debris is thrown in one burst; weather keeps falling until the system ends.
-/// </summary>
 void ParticleSystemClass::Thrown_AI(void)
 {
 	// A swarm stays with whatever it was started on.
@@ -1318,10 +1169,7 @@ bool ParticleSystemClass::Has_Arrived(ParticleTypeClass const & type, Coord cons
 }
 
 
-/// <summary>
-/// An arc has no particles. If it holds a particle that does damage, that damage lands once on
-/// the aim point; the arc itself lasts for the system's lifetime.
-/// </summary>
+
 void ParticleSystemClass::Arc_AI(void)
 {
 	if (HasStruck) {

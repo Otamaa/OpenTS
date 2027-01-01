@@ -323,7 +323,8 @@ bool AnimTypeClass::Read_INI(CCINIClass const & ini)
 		Loops = ini.Get_Int(Name(), "LoopCount", Loops);
 		ChainTo = TGet_Class(ini, Name(), "Next", ChainTo);
 
-		DetailLevel = ini.Get_Int(Name(), "DetailLevel", DetailLevel);
+		// The setting of the player is 0 to 2, so with a higher value the animation would never be shown.
+		DetailLevel = std::clamp(ini.Get_Int(Name(), "DetailLevel", DetailLevel), 0, 2);
 		TranslucencyDetailLevel = ini.Get_Int(Name(), "TranslucencyDetailLevel", TranslucencyDetailLevel);
 
 		Point2D loop_random_delay = ini.Get_Point(Name(), "RandomLoopDelay", Point2D(RandomLoopDelayMin, RandomLoopDelayMax));
@@ -380,8 +381,9 @@ bool AnimTypeClass::Read_INI(CCINIClass const & ini)
 		if (RandomRateMax < 0) {
 			RandomRateMax = 0;
 		}
+		// The higher rate gives the shorter delay.
 		if (RandomRateMin > RandomRateMax) {
-			RandomRateMin = RandomRateMax;
+			std::swap(RandomRateMin, RandomRateMax);
 		}
 
 		return(true);

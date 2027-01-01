@@ -32,14 +32,17 @@
 #include "unit.h"
 #include "vector.h"
 #include "vector3.h"
+#include "warhead.h"
 #include "zbuffer.h"
 
 #include <algorithm>
 
+// Where the pixels of the wave come from, for each index in BlastSurfaces.
 int SpiralIndexToSurfaceLUT[289];
 Point2D SpiralIndexToScreenLUT[289];
 int BlastSurfaceStride = 0;
 
+// One image per frame. A pixel is -1 outside the wave and an index into the tables above inside.
 BSurface * BlastSurfaces[80];
 
 // Distances are in pixels.
@@ -134,24 +137,36 @@ void IonBlastClass::IonAI(void)
 		Coord coord;
 
 		if (Map[Position].Land_Type() == LAND_WATER) {
-			new AnimClass(Rule->SplashList[Rule->SplashList.Count() - 1], Position + Coord(0,0,5), 0, 1, (ShapeFlags_Type)(SHAPE_CENTER|SHAPE_WIN_REL), 0);
+			if (Rule->SplashList.Count() > 0) {
+				new AnimClass(Rule->SplashList[Rule->SplashList.Count() - 1], Position + Coord(0,0,5), 0, 1, (ShapeFlags_Type)(SHAPE_CENTER|SHAPE_WIN_REL), 0);
+			}
 		} else {
-			new AnimClass(Rule->IonBlast, Position + Coord(0,0,5), 0, 1, (ShapeFlags_Type)(SHAPE_CENTER|SHAPE_WIN_REL), 0);
-		}
+			if (Rule->IonBlast != NULL) {
+				new AnimClass(Rule->IonBlast, Position + Coord(0, 0, 5), 0, 1, (ShapeFlags_Type)(SHAPE_CENTER | SHAPE_WIN_REL), 0);
+			}
 
-		if (!DisableIonBeam) {
-			new AnimClass(Rule->IonBeam, Position + Coord(0, 0, 5), 0, 1, (ShapeFlags_Type)(SHAPE_CENTER | SHAPE_WIN_REL), 0);
-		}
-		
-		if (Map[Position].IsUnderBridge) {
-			coord.X = Position.X;
-			coord.Z = BRIDGE_LEPTON_HEIGHT + Position.Z;
-			coord.Y = Position.Y;
-			Explosion_Damage(coord, Rule->IonCannonDamage, NULL, Rule->IonCannonWarhead, true);
-		}
+			if (!DisableIonBeam && Rule->IonBeam != NULL) {
+				new AnimClass(Rule->IonBeam, Position + Coord(0, 0, 5), 0, 1, (ShapeFlags_Type)(SHAPE_CENTER | SHAPE_WIN_REL), 0);
+			}
 
-		Explosion_Damage(Position, Rule->IonCannonDamage, NULL, Rule->IonCannonWarhead, true);
-		Combat_Lighting(Position, Rule->IonCannonDamage, Rule->IonCannonWarhead, false);
+			if (Rule->IonCannonWarhead) {
+			
+				bool isbridge = Map[Position].IsUnderBridge;
+				bool cell_spread = Rule->IonCannonWarhead != NULL && Rule->IonCannonWarhead->CellSpread >= 0;
+				coord = Position + Coord(0, 0, BRIDGE_LEPTON_HEIGHT);
+
+				if (isbridge && cell_spread) {
+					Explosion_Damage(Position, Rule->IonCannonDamage, NULL, Rule->IonCannonWarhead, true, &coord);
+					Explosion_Damage(coord, Rule->IonCannonDamage, NULL, Rule->IonCannonWarhead, true, &Position);
+				} else {
+					if (isbridge) {
+						Explosion_Damage(coord, Rule->IonCannonDamage, NULL, Rule->IonCannonWarhead, true);
+					}
+					Explosion_Damage(Position, Rule->IonCannonDamage, NULL, Rule->IonCannonWarhead, true);
+				}
+				Combat_Lighting(Position, Rule->IonCannonDamage, Rule->IonCannonWarhead, false);
+			}
+		}
 	}
 
 	Cell center(Position);

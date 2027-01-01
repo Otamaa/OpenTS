@@ -4753,7 +4753,7 @@ CellAnim:
       kind: identifier
       source: object-type
     value_type: class
-    status: generated
+    status: needs_review
     _provenance:
       default_candidate: none
       declared_in: OverlayTypeClass
@@ -4761,6 +4761,71 @@ CellAnim:
       source: code/overtype.cpp
       guard: null
     level: OverlayTypeClass
+  - applies_to: *id005
+    file: rules.ini
+    section:
+      kind: identifier
+      source: object-type
+    value_type: list of AnimTypes
+    status: needs_review
+    _provenance:
+      default_candidate: ''
+      declared_in: WarheadTypeClass
+      member: CellAnim
+      source: code/warhead.cpp
+      guard: null
+    level: WarheadTypeClass
+CellAnimChance:
+  key: CellAnimChance
+  scopes:
+  - applies_to: *id005
+    file: rules.ini
+    section:
+      kind: identifier
+      source: object-type
+    value_type: floating point
+    status: generated
+    _provenance:
+      default_candidate: '0.0'
+      declared_in: WarheadTypeClass
+      member: CellAnimChance
+      source: code/warhead.cpp
+      guard: null
+    level: WarheadTypeClass
+CellAnimPercentAtMax:
+  key: CellAnimPercentAtMax
+  scopes:
+  - applies_to: *id005
+    file: rules.ini
+    section:
+      kind: identifier
+      source: object-type
+    value_type: floating point
+    status: generated
+    _provenance:
+      default_candidate: '1.0'
+      declared_in: WarheadTypeClass
+      member: CellAnimPercentAtMax
+      source: code/warhead.cpp
+      guard: null
+    level: WarheadTypeClass
+CellSpread:
+  key: CellSpread
+  scopes:
+  - applies_to: *id005
+    file: rules.ini
+    section:
+      kind: identifier
+      source: object-type
+    value_type: floating point
+    status: generated
+    _provenance:
+      default_candidate: '-1.0'
+      declared_in: WarheadTypeClass
+      member: CellSpread
+      source: code/warhead.cpp
+      guard: null
+    level: WarheadTypeClass
 CellTagsIgnoreStealth:
   key: CellTagsIgnoreStealth
   scopes:
@@ -5404,7 +5469,7 @@ CollateralDamageCoefficient:
     value_type: floating point
     status: generated
     _provenance:
-      default_candidate: '.33'
+      default_candidate: ''
       declared_in: TechnoTypeClass
       member: CollateralDamageCoefficient
       source: code/techtype.cpp
@@ -6003,6 +6068,23 @@ Crater:
       source: code/smudtype.cpp
       guard: null
     level: SmudgeTypeClass
+CraterChance:
+  key: CraterChance
+  scopes:
+  - applies_to: *id005
+    file: rules.ini
+    section:
+      kind: identifier
+      source: object-type
+    value_type: floating point
+    status: generated
+    _provenance:
+      default_candidate: '0.0'
+      declared_in: WarheadTypeClass
+      member: CraterChance
+      source: code/warhead.cpp
+      guard: null
+    level: WarheadTypeClass
 CraterLevel:
   key: CraterLevel
   scopes:
@@ -6021,6 +6103,23 @@ CraterLevel:
       source: code/rules.cpp
       guard: null
     level: RulesClass
+CraterPercentAtMax:
+  key: CraterPercentAtMax
+  scopes:
+  - applies_to: *id005
+    file: rules.ini
+    section:
+      kind: identifier
+      source: object-type
+    value_type: floating point
+    status: generated
+    _provenance:
+      default_candidate: '1.0'
+      declared_in: WarheadTypeClass
+      member: CraterPercentAtMax
+      source: code/warhead.cpp
+      guard: null
+    level: WarheadTypeClass
 Craters:
   key: Craters
   scopes:
@@ -6160,6 +6259,23 @@ Crew:
       source: code/rules.cpp
       guard: null
     level: RulesClass
+CrewCount:
+  key: CrewCount
+  scopes:
+  - applies_to: *id004
+    file: rules.ini
+    section:
+      kind: identifier
+      source: object-type
+    value_type: integer
+    status: generated
+    _provenance:
+      default_candidate: '1'
+      declared_in: TechnoTypeClass
+      member: CrewCount
+      source: code/techtype.cpp
+      guard: null
+    level: TechnoTypeClass
 CrewEscape:
   key: CrewEscape
   scopes:
@@ -16925,6 +17041,23 @@ Percent:
       source: code/scenario.cpp
       guard: null
     level: ScenarioClass
+PercentAtMax:
+  key: PercentAtMax
+  scopes:
+  - applies_to: *id005
+    file: rules.ini
+    section:
+      kind: identifier
+      source: object-type
+    value_type: floating point
+    status: generated
+    _provenance:
+      default_candidate: '1.0'
+      declared_in: WarheadTypeClass
+      member: PercentAtMax
+      source: code/warhead.cpp
+      guard: null
+    level: WarheadTypeClass
 PercentBuilt:
   key: PercentBuilt
   scopes:
@@ -19681,23 +19814,6 @@ RunningFrames:
       source: code/animtype.cpp
       guard: null
     level: AnimTypeClass
-SAM:
-  key: SAM
-  scopes:
-  - applies_to: *id003
-    file: rules.ini
-    section:
-      kind: identifier
-      source: object-type
-    value_type: boolean
-    status: generated
-    _provenance:
-      default_candidate: 'no'
-      declared_in: BuildingTypeClass
-      member: IsSAM
-      source: code/builtype.cpp
-      guard: null
-    level: BuildingTypeClass
 SBarrelLength:
   key: SBarrelLength
   scopes:
@@ -19921,6 +20037,40 @@ Scorch:
       source: code/animtype.cpp
       guard: null
     level: AnimTypeClass
+ScorchChance:
+  key: ScorchChance
+  scopes:
+  - applies_to: *id005
+    file: rules.ini
+    section:
+      kind: identifier
+      source: object-type
+    value_type: floating point
+    status: generated
+    _provenance:
+      default_candidate: '0.0'
+      declared_in: WarheadTypeClass
+      member: ScorchChance
+      source: code/warhead.cpp
+      guard: null
+    level: WarheadTypeClass
+ScorchPercentAtMax:
+  key: ScorchPercentAtMax
+  scopes:
+  - applies_to: *id005
+    file: rules.ini
+    section:
+      kind: identifier
+      source: object-type
+    value_type: floating point
+    status: generated
+    _provenance:
+      default_candidate: '1.0'
+      declared_in: WarheadTypeClass
+      member: ScorchPercentAtMax
+      source: code/warhead.cpp
+      guard: null
+    level: WarheadTypeClass
 Scorches:
   key: Scorches
   scopes:
@@ -21326,6 +21476,23 @@ Smoke:
       source: code/rules.cpp
       guard: null
     level: RulesClass
+SnapToCellCenter:
+  key: SnapToCellCenter
+  scopes:
+  - applies_to: *id005
+    file: rules.ini
+    section:
+      kind: identifier
+      source: object-type
+    value_type: boolean
+    status: generated
+    _provenance:
+      default_candidate: 'no'
+      declared_in: WarheadTypeClass
+      member: IsSnapToCellCenter
+      source: code/warhead.cpp
+      guard: null
+    level: WarheadTypeClass
 SnowOccupationBits:
   key: SnowOccupationBits
   scopes:
@@ -26800,6 +26967,23 @@ Volume:
       source: code/themeini.cpp
       guard: null
     level: ThemeControl
+Volumetric:
+  key: Volumetric
+  scopes:
+  - applies_to: *id005
+    file: rules.ini
+    section:
+      kind: identifier
+      source: object-type
+    value_type: boolean
+    status: generated
+    _provenance:
+      default_candidate: 'no'
+      declared_in: WarheadTypeClass
+      member: IsVolumetric
+      source: code/warhead.cpp
+      guard: null
+    level: WarheadTypeClass
 VoxUnitPromoted:
   key: VoxUnitPromoted
   scopes:

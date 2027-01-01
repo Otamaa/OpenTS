@@ -38,7 +38,6 @@
 #include "_tactica.h"
 #include "_weapon.h"
 #include "anim.h"
-#include "savemgr.h"
 #include "blight.h"
 #include "building.h"
 #include "builtype.h"
@@ -61,6 +60,7 @@
 #include "reinf.h"
 #include "revent.h"
 #include "rules.h"
+#include "savemgr.h"
 #include "savestream.h"
 #include "scenario.h"
 #include "scheme.h"
@@ -665,7 +665,7 @@ bool TActionClass::TAction_DEACTIVATE_FIRESTORM(HouseClass * house, ObjectClass 
 {
 	if (house->FirestormDefenseActivated) {
 		int index = -1;
-		for (int i = 0; i < house->SuperWeapon.Count(); i++) {
+		for (int i = 0; i < (int)house->SuperWeapon.size(); i++) {
 			SuperClass * super = house->SuperWeapon[i];
 			if (super->Class->Type == SUPER_FIRESTORM) {
 				index = i;
@@ -686,7 +686,7 @@ bool TActionClass::TAction_ACTIVATE_FIRESTORM(HouseClass * house, ObjectClass *,
 {
 	if (!house->FirestormDefenseActivated) {
 		int index = -1;
-		for (int i = 0; i < house->SuperWeapon.Count(); i++) {
+		for (int i = 0; i < (int)house->SuperWeapon.size(); i++) {
 			SuperClass * super = house->SuperWeapon[i];
 			if (super->Class->Type == SUPER_FIRESTORM) {
 				index = i;
@@ -1069,7 +1069,7 @@ bool TActionClass::TAction_BASE_BUILDING(HouseClass * house, ObjectClass * , Tri
 {
 	if (Data.Bool) {
 		house->IsBaseBuilding = true;
-		if (house->ConYards.Count() > 0) {
+		if (!house->ConYards.empty()) {
 			BuildingClass *building = house->ConYards[0];
 			Cell base_cell = building->Get_Coord().As_Cell();
 			// The AI starts its base at the first construction yard.
@@ -1271,20 +1271,12 @@ bool TActionClass::TAction_PLAY_SOUND(HouseClass * , ObjectClass * , TriggerClas
 
 bool TActionClass::TAction_PLAY_SOUND_RANDOM(HouseClass * , ObjectClass * , TriggerClass * , Cell const & )
 {
-	// Only the first 100 waypoints of the map can be chosen.
-	Cell list[100];
-	int count = 0;
+	Cell cell = Scen->Get_Random_Waypoint_Cell();
 
-	for (int index = 0; index < WAYPT_COUNT; index++) {
-		if (Scen->Is_Valid_Waypoint(index)) {
-			list[count++] = Scen->Get_Waypoint_Cell(index);
-			if (count == ARRAY_SIZE(list)) break;
-		}
+	if (cell != CELL_NONE) {
+		Sound_Effect(Data.Sound, Coord(cell));
 	}
 
-	if (count > 0) {
-		Sound_Effect(Data.Sound, Coord(list[Random_Pick(0, count-1)]));
-	}
 	return(true);
 }
 
@@ -1345,15 +1337,37 @@ bool TActionClass::TAction_DZ(HouseClass * , ObjectClass * , TriggerClass * , Ce
 		coord.Z += BRIDGE_LEPTON_HEIGHT;
 	}
 
-	AnimClass * anim = new AnimClass(Rule->FlareAnim, coord);
-	anim->IsInert = true;
+	if (Rule->FlareAnim != NULL) {
+		AnimClass * anim = new AnimClass(Rule->FlareAnim, coord);
+		anim->IsInert = true;
+	}
 	return(true);
+}
+
+
+// The houses that match the selector win if matching_wins is true, or else all others.
+static void End_Match(HousesType selector, bool matching_wins)
+{
+	if (Is_Match_Ending()) {
+		return;
+	}
+	for (int index = 0; index < Houses.Count(); index++) {
+		HouseClass * house = Houses[index];
+		bool const won = House_Matches(house, selector) == matching_wins;
+		// The score screen counts a win for every house that isn't defeated.
+		if (!won && !house->IsObserver && !house->Class->IsMultiplayPassive) {
+			house->IsDefeated = true;
+		}
+		house->Flag_Match_Result(won);
+	}
 }
 
 
 bool TActionClass::TAction_WIN(HouseClass * , ObjectClass * , TriggerClass * , Cell const & )
 {
-	if (House_Matches(PlayerPtr, Data.House)) {
+	if (Session.Type != GAME_NORMAL) {
+		End_Match(Data.House, true);
+	} else if (House_Matches(PlayerPtr, Data.House)) {
 		PlayerPtr->Flag_To_Win();
 	} else {
 		PlayerPtr->Flag_To_Lose();
@@ -1364,7 +1378,9 @@ bool TActionClass::TAction_WIN(HouseClass * , ObjectClass * , TriggerClass * , C
 
 bool TActionClass::TAction_LOSE(HouseClass * , ObjectClass * , TriggerClass * , Cell const & )
 {
-	if (!House_Matches(PlayerPtr, Data.House)) {
+	if (Session.Type != GAME_NORMAL) {
+		End_Match(Data.House, false);
+	} else if (!House_Matches(PlayerPtr, Data.House)) {
 		PlayerPtr->Flag_To_Win();
 	} else {
 		PlayerPtr->Flag_To_Lose();
@@ -1563,8 +1579,10 @@ bool TActionClass::TAction_PLAY_ANIM(HouseClass * , ObjectClass * , TriggerClass
 	if ( Map[waypoint].IsUnderBridge || Map[waypoint].WasUnderBridge ) {
 		coord.Z += BRIDGE_LEPTON_HEIGHT;
 	}
-	AnimClass * anim = new AnimClass(AnimTypes[Data.Anim], coord);
-	anim->IsInert = true;
+	if ((unsigned)Data.Anim < (unsigned)AnimTypes.Count()) {
+		AnimClass * anim = new AnimClass(AnimTypes[Data.Anim], coord);
+		anim->IsInert = true;
+	}
 	return(true);
 }
 
@@ -1839,8 +1857,8 @@ bool TActionClass::TAction_METEOR_SHOWER(HouseClass * , ObjectClass * , TriggerC
 		coord.Z += BRIDGE_LEPTON_HEIGHT;
 	}
 	int count = _counts[Data.MeteorShower] + abs(Scen->RandomNumber) % 3;
-	AnimType met_large = Anim_From_Name("METLARGE");
-	AnimType met_small = Anim_From_Name("METSMALL");
+	AnimType met_large = AnimTypeClass::From_Name("METLARGE");
+	AnimType met_small = AnimTypeClass::From_Name("METSMALL");
 
 	// In leptons.
 	int distance = count * _scale;
@@ -1848,7 +1866,10 @@ bool TActionClass::TAction_METEOR_SHOWER(HouseClass * , ObjectClass * , TriggerC
 		Coord meteor_coord = coord + Coord(Scen->RandomNumber % distance, Scen->RandomNumber % distance);
 		meteor_coord.Z = Map.Get_Height_GL(meteor_coord);
 
-		new AnimClass(AnimTypes[abs(Scen->RandomNumber) % 2 ? met_large : met_small], meteor_coord);
+		AnimType type = abs(Scen->RandomNumber) % 2 ? met_large : met_small;
+		if (type != ANIM_NONE) {
+			new AnimClass(AnimTypes[type], meteor_coord);
+		}
 	}
 
 	Speak(VOX_METEOR_STORM);

@@ -59,17 +59,6 @@ LEPTON ParticleClass::GasWindX[FACING_COUNT] = { 0, 2, 2, 2, 0, -2, -2, -2 };
 LEPTON ParticleClass::GasWindY[FACING_COUNT] = { -2, -2, 0, 2, 2, 2, 0, -2 };
 
 
-/// <summary>
-/// Creates a particle traveling from one location toward another.
-/// This routine is used by the particle systems to spawn their particles. The
-/// particle is aimed at the target, given a lifetime and a starting color drawn from
-/// its type, lifted clear of the ground if it was spawned below it, and placed on
-/// the map ready for its first logic frame.
-/// </summary>
-/// <param name="type">The particle type to create.</param>
-/// <param name="origin">The location the particle is fired from.</param>
-/// <param name="target">The location the particle is aimed at.</param>
-/// <param name="partsys">The particle system that owns this particle.</param>
 ParticleClass::ParticleClass(ParticleTypeClass const * type, Coord const & origin, Coord const & target, ParticleSystemClass * partsys) :
 	Class(type),
 	Color(0,0,0),
@@ -156,11 +145,6 @@ ParticleClass::ParticleClass(ParticleTypeClass const * type, Coord const & origi
 }
 
 
-/// <summary>
-/// Creates a blank particle.
-/// This is the constructor the save game loader uses. The particle is added to the
-/// master list but is otherwise empty until it is read back in.
-/// </summary>
 ParticleClass::ParticleClass(void) :
 	Class(NULL),
 	Color(0,0,0),
@@ -317,6 +301,7 @@ void ParticleClass::Gas_Behavior_AI(void)
 		}
 	}
 
+	// Damage everything in the cell.
 	RemainingDC--;
 
 	if (Class->BehavesLike != BEHAVIOR_WEAKGAS && RemainingDC == 0) {
@@ -327,6 +312,8 @@ void ParticleClass::Gas_Behavior_AI(void)
 				Coord delta = Get_Coord() - occupier->Get_Coord();
 				ObjectClass * next = occupier->Next;
 				Coord ocoord = occupier->Get_Coord();
+				// The damage can delete the object, so check this first.
+				bool const has_crew = occupier->RTTI == RTTI_INFANTRY || (occupier->Is_Techno() && occupier->TClass->IsCrew);
 				ResultType result = RESULT_NONE;
 				if (occupier->IsActive) {
 					if (occupier->Strength > 0) {
@@ -336,22 +323,22 @@ void ParticleClass::Gas_Behavior_AI(void)
 				}
 				occupier = next;
 
-				if (result == RESULT_DESTROYED) {
-					if (Scen->IsTiberiumDeathToVisceroid) {
+				if (result == RESULT_DESTROYED && has_crew && Scen->IsTiberiumDeathToVisceroid) {
+					Coord coord = Map[ocoord].Cell_Coord();
+					if (!Map[coord].Flag.Occupy.Vehicle) {
 						UnitClass * visc = new UnitClass(Rule->SmallVisceroid, House_From_HousesType(HouseTypeClass::From_Name("Neutral")));
-						if (visc) {
-							Coord coord = Map[ocoord].Cell_Coord();
-							if (!Map[coord].Flag.Occupy.Vehicle) {
-								ScenarioInit++;
-								visc->Unlimbo(coord, DIR_N);
-								ScenarioInit--;
-							}
+						ScenarioInit++;
+						bool const placed = visc->Unlimbo(coord, DIR_N);
+						ScenarioInit--;
+						if (!placed) {
+							delete visc;
 						}
 					}
 				}
 			}
 		}
 	}
+	// The ID makes the particles change frames at different times.
 	if (((Class->MaxEC - RemainingEC + Fetch_ID()) % (Class->StateAIAdvance + (Fetch_ID() & 1))) == 0) {
 		StateAI++;
 	}
@@ -365,12 +352,6 @@ void ParticleClass::Gas_Behavior_AI(void)
 }
 
 
-/// <summary>
-/// Handles the per frame logic for a railgun particle.
-/// The particle rides its firing direction at a jittering speed, which is what gives
-/// the railgun trail its coiled look, and blends its color a step further along the
-/// type's color list.
-/// </summary>
 void ParticleClass::Railgun_Behavior_AI(void)
 {
 	Vector3 direction(MovementDirection.X, MovementDirection.Y, MovementDirection.Z);
@@ -401,12 +382,6 @@ void ParticleClass::Railgun_Behavior_AI(void)
 }
 
 
-/// <summary>
-/// Handles the per frame logic for a smoke particle.
-/// The puff wanders a little to either side so that a plume does not rise in a
-/// straight column, slows as it climbs, and advances its animation state until it
-/// reaches the end of the smoke sequence.
-/// </summary>
 void ParticleClass::Smoke_Behavior_AI(void)
 {
 	if (Frame & 1) {
@@ -447,12 +422,6 @@ void ParticleClass::Smoke_Behavior_AI(void)
 }
 
 
-/// <summary>
-/// Handles the per frame logic for a spark particle.
-/// The spark falls under gravity until it meets the ground, a bridge deck, or a
-/// wall, at which point it glances off along the slope and is flagged for death.
-/// Its color is blended a step further along the type's color list each frame.
-/// </summary>
 void ParticleClass::Spark_Behavior_AI(void)
 {
 	Coord coord = PositionCoord;
@@ -550,13 +519,6 @@ void ParticleClass::Spark_Behavior_AI(void)
 }
 
 
-/// <summary>
-/// Handles the per frame logic for a flame particle.
-/// The flame works out how far it will travel this frame, fades toward translucency
-/// as its animation advances, and scorches whatever shares its cell -- everything
-/// except the object that spawned it. A flame that has slowed to a halt is flagged
-/// for death.
-/// </summary>
 void ParticleClass::Fire_Behavior_AI(void)
 {
 	if (Speed > 0.0) {
@@ -608,11 +570,6 @@ void ParticleClass::Fire_Behavior_AI(void)
 }
 
 
-/// <summary>
-/// Handles the per frame logic for a web particle.
-/// The web applies its warhead to everything sharing its cell, which is how the
-/// tangling effect is delivered, and then advances its animation state.
-/// </summary>
 void ParticleClass::Web_Behavior_AI(void)
 {
 	CellClass * cptr = &Map[Get_Coord()];
@@ -641,11 +598,6 @@ void ParticleClass::Web_Behavior_AI(void)
 }
 
 
-/// <summary>
-/// Handles the per frame logic for this particle.
-/// This routine dispatches to the handler that suits the particle's behavior and
-/// then ages the particle, flagging it for death once its lifetime runs out.
-/// </summary>
 void ParticleClass::Behavior_AI(void)
 {
 	switch (Class->BehavesLike) {
@@ -685,16 +637,6 @@ void ParticleClass::Behavior_AI(void)
 }
 
 
-/// <summary>
-/// Draws this particle to the logical surface.
-/// Most particles are drawn as a translucent shape from their artwork. Sparks and
-/// railgun traces have no artwork -- they are plotted as a single lit pixel whose
-/// color is blended along the particle's color list and tested against the alpha
-/// and depth buffers. Particles hidden by the fog of war are skipped, and the low
-/// detail setting drops smoke and sparks entirely.
-/// </summary>
-/// <param name="point">The screen position to draw the particle at.</param>
-/// <param name="cliprect">The clipping rectangle to draw within.</param>
 void ParticleClass::Draw_It(Point2D const & point, Rect const & cliprect) const
 {
 	if (Options.DetailLevel != 0 || Class->BehavesLike != BEHAVIOR_SMOKE && Class->BehavesLike != BEHAVIOR_SPARK) {
@@ -716,7 +658,7 @@ void ParticleClass::Draw_It(Point2D const & point, Rect const & cliprect) const
 							flags = ShapeFlags_Type(SHAPE_TRANSLUCENT75|SHAPE_ALPHA|SHAPE_ZGRAD);
 						}
 					}
-					Draw_Shape(*LogicalSurface, Class->Drawer(), shape, shapenum, point, cliprect, (ShapeFlags_Type)(flags|SHAPE_CENTER|SHAPE_WIN_REL|SHAPE_ALPHA), 0, height_offset, ZGRAD_90DEG);
+					Draw_Shape(*LogicalSurface, Class->Drawer(StateAI), shape, shapenum, point, cliprect, (ShapeFlags_Type)(flags|SHAPE_CENTER|SHAPE_WIN_REL|SHAPE_ALPHA), 0, height_offset, ZGRAD_90DEG);
 				}
 			} else {
 				Point2D pixel;
@@ -752,11 +694,6 @@ void ParticleClass::Draw_It(Point2D const & point, Rect const & cliprect) const
 }
 
 
-/// <summary>
-/// Handles drifting a smoke particle for this game frame.
-/// The prevailing wind carries the smoke sideways while it settles toward the
-/// ground, and it is never allowed to sink into the terrain.
-/// </summary>
 void ParticleClass::Smoke_Motion_AI(void)
 {
 	Coord coord = Get_Coord();
@@ -794,12 +731,6 @@ void ParticleClass::Smoke_Motion_AI(void)
 }
 
 
-/// <summary>
-/// Handles drifting a gas particle for this game frame.
-/// The cloud rises at its own speed while the prevailing wind and its accumulated
-/// drift push it sideways. A cloud that would rise up through a bridge deck is
-/// flagged for death instead of passing through it.
-/// </summary>
 void ParticleClass::Gas_Motion_AI(void)
 {
 	static const double _level_scale = 2.5;
@@ -837,12 +768,6 @@ void ParticleClass::Gas_Motion_AI(void)
 }
 
 
-/// <summary>
-/// Handles moving a flame particle along its firing path.
-/// The flame coasts along the travel delta its behavior logic worked out. Should it
-/// run into rising ground it is flagged for death, since a flame cannot burn its way
-/// into a hillside.
-/// </summary>
 void ParticleClass::Fire_Motion_AI(void)
 {
 	Coord coord = PositionCoord;
@@ -874,12 +799,6 @@ void ParticleClass::Fire_Motion_AI(void)
 }
 
 
-/// <summary>
-/// Handles moving the particle for this game frame.
-/// This routine dispatches to the movement handler that suits the particle's
-/// behavior. Behaviors with no movement of their own, such as sparks and railgun
-/// traces, are left where their behavior logic put them.
-/// </summary>
 void ParticleClass::Motion_AI(void)
 {
 	switch (Class->BehavesLike)
@@ -902,11 +821,6 @@ void ParticleClass::Motion_AI(void)
 }
 
 
-/// <summary>
-/// Handles adding or removing this particle from the map.
-/// </summary>
-/// <param name="mark">The marking operation to perform.</param>
-/// <returns>bool; Was the particle's presence on the map changed?</returns>
 bool ParticleClass::Mark(MarkType mark)
 {
 	if (BASECLASS::Mark(mark)) {
@@ -916,11 +830,6 @@ bool ParticleClass::Mark(MarkType mark)
 }
 
 
-/// <summary>
-/// Fetches the list of cells this particle occupies.
-/// A particle never claims any ground, so the list it hands back is empty.
-/// </summary>
-/// <returns>Returns with a pointer to an empty occupation list.</returns>
 Cell const * ParticleClass::Occupy_List(bool placement) const
 {
 	static Cell const _list[] = {REFRESH_EOL};
@@ -928,35 +837,18 @@ Cell const * ParticleClass::Occupy_List(bool placement) const
 }
 
 
-/// <summary>
-/// Determines which render layer this particle belongs to.
-/// Particles always float above the ground clutter, so they are drawn with the
-/// airborne objects.
-/// </summary>
-/// <returns>Returns with LAYER_AIR.</returns>
 LayerType ParticleClass::In_Which_Layer(void) const
 {
 	return(LAYER_AIR);
 }
 
 
-/// <summary>
-/// Determines the approximate length of a two dimensional offset.
-/// Use this routine where a rough magnitude will do and the cost of a square root
-/// is not worth paying.
-/// </summary>
-/// <param name="pt">The offset to measure.</param>
-/// <returns>Returns with the approximate length of the offset.</returns>
 int Approximate_Distance(Point2D & pt)
 {
 	return((int)(abs(pt.X) + abs(pt.Y)) >> 1);
 }
 
 
-/// <summary>
-/// Lists the members this particle carries.
-/// </summary>
-/// <param name="stream">The stream carrying the members.</param>
 void ParticleClass::Serialize(SaveStreamClass & stream)
 {
 	BASECLASS::Serialize(stream);
@@ -986,13 +878,6 @@ void ParticleClass::Serialize(SaveStreamClass & stream)
 }
 
 
-/// <summary>
-/// Fetches the shape frame to draw this particle with.
-/// The frame follows the particle's animation state. Fire particles also pick an
-/// artwork bank according to the direction they were fired in, so that the flame
-/// leans the right way on screen.
-/// </summary>
-/// <returns>Returns with the shape frame number, or zero if the particle has no artwork.</returns>
 int ParticleClass::Shape_Number(void) const
 {
 	Point2D fire_start;
@@ -1051,28 +936,18 @@ ClassID ParticleClass::Class_ID(void) const
 }
 
 
-/// <summary>
-/// Fetches the run time type identifier for this object.
-/// </summary>
-/// <returns>Returns with RTTI_PARTICLE.</returns>
 RTTIType ParticleClass::Fetch_RTTI(void) const
 {
 	return(RTTI_PARTICLE);
 }
 
 
-/// <summary>
-/// Fetches the type class object for this particle.
-/// </summary>
-/// <returns>Returns with a pointer to the particle type this particle was created from.</returns>
 ObjectTypeClass const * ParticleClass::Class_Of(void) const
 {
 	return(Class);
 }
 
-/// <summary>
-/// The velocity a piece of debris is thrown with, or weather falls with.
-/// </summary>
+
 Vector3 ParticleClass::Launch_Velocity(ParticleTypeClass const & type)
 {
 	if (type.BehavesLike == BEHAVIOR_WEATHER) {
@@ -1090,10 +965,6 @@ Vector3 ParticleClass::Launch_Velocity(ParticleTypeClass const & type)
 }
 
 
-/// <summary>
-/// Moves debris, weather, orbs or swarm members by a frame.
-/// </summary>
-/// <returns>bool; Did it come to rest on the ground or a bridge?</returns>
 bool ParticleClass::Fly(ParticleTypeClass const & type, Vector3 & position, Vector3 & velocity, int & bounces)
 {
 	float const old_height = position.Z;
@@ -1128,9 +999,7 @@ bool ParticleClass::Fly(ParticleTypeClass const & type, Vector3 & position, Vect
 }
 
 
-/// <summary>
-/// Steps a debris or weather animation, which loops for as long as the particle lasts.
-/// </summary>
+
 int ParticleClass::Next_State(ParticleTypeClass const & type, int state, int tick)
 {
 	if (type.EndStateAI <= 0 || tick % std::max<int>(type.StateAIAdvance, 1) != 0) {

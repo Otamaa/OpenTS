@@ -17,13 +17,16 @@
 #include "audio/audiodevice.h"
 #include "audio/audioengine.h"
 #include "dbgprint.h"
+#include "drawerreport.h"
 #include "globals.h"
 #include "mixfile.h"
 #include "artcatalog.h"
 #include "ccfile.h"
 #include "pakfile.h"
 #include "scenario.h"
+#include "stringtable.h"
 #include "theater.h"
+#include "_theater.h"
 
 #include <algorithm>
 #include <atomic>
@@ -80,6 +83,51 @@ struct AssetPlayer
 static AssetPreview _View;
 static AssetPlayer _Player;
 static ImGuiTextFilter _Filter;
+
+
+// The selected string table, read when it is selected.
+struct AssetStrings
+{
+	StringTableClass Table;
+	std::vector<StringTableClass::LabelType> Labels;
+	std::vector<int> Shown;			// Indices into Labels that pass the filter.
+	ImGuiTextFilter Filter;
+	bool Readable = false;
+};
+
+static AssetStrings _Strings;
+
+
+static bool Is_String_Table(std::string const & name)
+{
+	return(name.ends_with(".CSF"));
+}
+
+
+static void Filter_Strings(void)
+{
+	_Strings.Shown.clear();
+	std::string searched;
+	for (int index = 0; index < (int)_Strings.Labels.size(); index++) {
+		StringTableClass::LabelType const & label = _Strings.Labels[index];
+
+		// Searched as one string, so that an excluding filter covers all three.
+		searched.assign(label.Name).append("\n").append(label.Text).append("\n").append(label.Speech);
+		if (_Strings.Filter.PassFilter(searched.c_str())) {
+			_Strings.Shown.push_back(index);
+		}
+	}
+}
+
+
+// The filter text is kept, so that the same search carries over to the next table.
+static void Read_Strings(AssetManager::Blob const & bytes)
+{
+	_Strings.Table.Clear();
+	_Strings.Readable = bytes != nullptr && _Strings.Table.Load(std::as_bytes(std::span(*bytes)), CSFRole::BASE);
+	_Strings.Labels = _Strings.Table.Labels();
+	Filter_Strings();
+}
 
 
 //----------------------------------------------------------------------------
@@ -214,6 +262,7 @@ static void Select(std::string const & name, AssetManager::Blob bytes)
 	if (_View.Bytes != nullptr && name.ends_with(".VXL")) {
 		_View.Voxels = AssetDecode::Vxl_Points(*_View.Bytes);
 	}
+	Read_Strings(Is_String_Table(name) ? _View.Bytes : nullptr);
 }
 
 
@@ -371,6 +420,92 @@ static void Draw_Text(void)
 }
 
 
+static char const * Language_Name(CSFLanguage language)
+{
+	static char const * const names[] = { "English (US)", "English (UK)", "German", "French", "Spanish",
+		"Italian", "Japanese", "Jabberwockie", "Korean", "Chinese" };
+	int const index = static_cast<int>(language);
+	return(index >= 0 && index < (int)std::size(names) ? names[index] : "unknown");
+}
+
+
+// Text on one row, with its line breaks written out so that every row is the same height.
+static void Draw_String_Cell(char const * text)
+{
+	std::string line;
+	for (char const * letter = text; *letter != '\0'; letter++) {
+		if (*letter == '\n') {
+			line += "\\n";
+		} else if (*letter == '\t') {
+			line += "\\t";
+		} else if (*letter != '\r') {
+			line += *letter;
+		}
+	}
+	ImGui::TextUnformatted(line.c_str());
+
+	if (*text != '\0' && ImGui::BeginItemTooltip()) {
+		ImGui::PushTextWrapPos(ImGui::GetFontSize() * 30.0f);
+		ImGui::TextUnformatted(text);
+		ImGui::PopTextWrapPos();
+		ImGui::EndTooltip();
+	}
+}
+
+
+static void Draw_String_Table(void)
+{
+	if (!_Strings.Readable) {
+		ImGui::TextUnformatted("The game cannot read this string table. Tick Hex to see the bytes.");
+		return;
+	}
+
+	std::optional<CSFLanguage> const language = _Strings.Table.Get_Language();
+	ImGui::TextDisabled("%d of %d labels, %s", (int)_Strings.Shown.size(), (int)_Strings.Labels.size(),
+		language ? Language_Name(*language) : "every language");
+	if (_Strings.Filter.Draw("Search", 220.0f)) {
+		Filter_Strings();
+	}
+
+	bool const spoken = std::ranges::any_of(_Strings.Labels, [](StringTableClass::LabelType const & label) {
+		return(*label.Speech != '\0');
+	});
+
+	ImGuiTableFlags const flags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_Resizable
+		| ImGuiTableFlags_ScrollX | ImGuiTableFlags_ScrollY;
+	if (!ImGui::BeginTable("strings", spoken ? 3 : 2, flags)) {
+		return;
+	}
+
+	float const em = ImGui::GetFontSize();
+	ImGui::TableSetupScrollFreeze(1, 1);
+	ImGui::TableSetupColumn("Label", ImGuiTableColumnFlags_WidthFixed, em * 14.0f);
+	ImGui::TableSetupColumn("Text", ImGuiTableColumnFlags_WidthFixed, em * 30.0f);
+	if (spoken) {
+		ImGui::TableSetupColumn("Speech", ImGuiTableColumnFlags_WidthFixed, em * 8.0f);
+	}
+	ImGui::TableHeadersRow();
+
+	ImGuiListClipper clipper;
+	clipper.Begin((int)_Strings.Shown.size());
+	while (clipper.Step()) {
+		for (int row = clipper.DisplayStart; row < clipper.DisplayEnd; row++) {
+			StringTableClass::LabelType const & label = _Strings.Labels[_Strings.Shown[row]];
+			ImGui::TableNextRow();
+			ImGui::TableNextColumn();
+			ImGui::TextUnformatted(label.Name);
+			ImGui::TableNextColumn();
+			Draw_String_Cell(label.Text);
+			if (spoken) {
+				ImGui::TableNextColumn();
+				ImGui::TextUnformatted(label.Speech);
+			}
+		}
+	}
+	ImGui::EndTable();
+}
+
+
 static void Draw_Palette(void)
 {
 	AssetDecode::Palette palette = AssetDecode::Make_Palette(*_View.Bytes);
@@ -478,6 +613,8 @@ static void Draw_Preview(void)
 		Draw_Palette();
 	} else if (Is_Audio(_View.Name, *_View.Bytes)) {
 		Draw_Audio();
+	} else if (Is_String_Table(_View.Name)) {
+		Draw_String_Table();
 	} else if (Is_Text(_View.Name)) {
 		Draw_Text();
 	} else {
@@ -502,6 +639,8 @@ static std::string Sniffed_Name(std::int32_t crc, AssetManager::Blob const & byt
 		extension = "PAL";
 	} else if (bytes != nullptr && bytes->size() > 15 && std::memcmp(bytes->data(), "Voxel Animation", 15) == 0) {
 		extension = "VXL";
+	} else if (bytes != nullptr && bytes->size() >= 24 && std::memcmp(bytes->data(), " FSC", 4) == 0) {
+		extension = "CSF";
 	}
 	std::snprintf(name, sizeof(name), "#%08X.%s", (unsigned)crc, extension);
 	return(name);
@@ -865,18 +1004,25 @@ static void Draw_Art(void)
 
 static char const * Category(std::string const & name)
 {
-	static std::pair<char const *, char const *> const table[] = {
+	static constexpr std::pair<char const *, char const *> const table[] = {
 		{".SHP", "Shapes"}, {".VXL", "Voxels"}, {".HVA", "Voxel animations"}, {".PAL", "Palettes"},
 		{".AUD", "Audio"}, {".WAV", "Audio"}, {".OGG", "Audio"}, {".BAG", "Audio"}, {".IDX", "Audio"}, {".VQA", "Movies"},
 		{".PCX", "Images"}, {".PNG", "Images"}, {".TGA", "Images"}, {".INI", "Rules and settings"},
 		{".MAP", "Maps"}, {".MPR", "Maps"}, {".MIX", "Mix archives"}, {".FNT", "Fonts"},
-		{".TEM", "Theater art"}, {".SNO", "Theater art"}, {".RML", "UI"}, {".RCSS", "UI"}
+		{".RML", "UI"}, {".RCSS", "UI"}, {".CSF", "String tables"}
 	};
+
 	for (auto const & [extension, category] : table) {
 		if (name.ends_with(extension)) {
 			return(category);
 		}
 	}
+
+	for (auto & theater : Theaters) {
+		const std::string _the = std::string(".") + theater->Suffix.c_str();
+		if (name.ends_with(_the)) return "Theater art";		
+	}
+
 	return("Other");
 }
 
@@ -1066,6 +1212,95 @@ static void Draw_Banks(void)
 	}
 }
 
+//----------------------------------------------------------------------------
+// Convert
+//----------------------------------------------------------------------------
+static std::string Drawer_Title(DrawerRecord const & record)
+{
+	if (!record.Users.empty()) {
+		return(record.Users);
+	}
+	if (record.Owner == "tile drawers") {
+		return("tile " + std::to_string(record.Red) + "/" + std::to_string(record.Green) + "/" + std::to_string(record.Blue));
+	}
+	return("(no named user)");
+}
+
+
+static std::string Drawer_Details(DrawerRecord const & record)
+{
+	std::string text = "owner: " + record.Owner + ", holders: " + std::to_string(record.Holders);
+	text += "\nart palette: ";
+	text += record.ArtID == PaletteID::NONE ? std::string("theater or unmanaged") : "stored #" + std::to_string(static_cast<unsigned>(record.ArtID));
+	text += "\nbytes per pixel: " + std::to_string(record.BytesPerPixel) + ", intensity levels: " + std::to_string(record.Levels);
+	text += "\ntranslation table: " + Kilobytes(record.TableBytes) + ", blitters: " + (record.Blitters ? "built" : "not built yet");
+	if (record.Lit) {
+		text += "\ntint R/G/B: " + std::to_string(record.Red) + "/" + std::to_string(record.Green) + "/" + std::to_string(record.Blue);
+		text += std::string(", ion lighting: ") + (record.IonLighting ? "on" : "off");
+		text += "\ntinted colors: " + std::to_string(record.TintedColors) + ", cell references: " + std::to_string(record.CellReferences);
+	}
+	return(text);
+}
+
+
+static void Draw_Swatch(PaletteClass const & palette)
+{
+	ImVec2 const origin = ImGui::GetCursorScreenPos();
+	float const cell = ImGui::GetFontSize() * 0.6f;
+	for (int index = 0; index < PaletteClass::COLOR_COUNT; index++) {
+		RGBClass const & color = palette[index];
+		ImVec2 const at(origin.x + (index % 16) * cell, origin.y + (index / 16) * cell);
+		ImGui::GetWindowDrawList()->AddRectFilled(at, ImVec2(at.x + cell - 1, at.y + cell - 1),
+				IM_COL32(color.Get_Red(), color.Get_Green(), color.Get_Blue(), 255));
+	}
+	ImGui::Dummy(ImVec2(cell * 16, cell * 16));
+}
+
+
+static void Draw_Converters(void)
+{
+	std::vector<DrawerRecord> const records = Collect_Drawer_Records();
+
+	if (ImGui::Button("Copy list")) {
+		std::string report;
+		for (DrawerRecord const & record : records) {
+			report += std::string(record.Lit ? "LightConvert " : "Convert ") + Drawer_Title(record) + "\n" + Drawer_Details(record) + "\n\n";
+		}
+		ImGui::SetClipboardText(report.c_str());
+	}
+
+	for (bool const lit : {false, true}) {
+		int count = 0;
+		std::size_t bytes = 0;
+		for (DrawerRecord const & record : records) {
+			if (record.Lit == lit) {
+				count++;
+				bytes += record.TableBytes;
+			}
+		}
+
+		std::string const heading = std::string(lit ? "Light converters" : "Converters") + " (" + std::to_string(count) + ", " +
+				Kilobytes(bytes) + " of tables)###" + (lit ? "light" : "plain");
+		if (!ImGui::CollapsingHeader(heading.c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
+			continue;
+		}
+
+		for (DrawerRecord const & record : records) {
+			std::string const title = Drawer_Title(record);
+			if (record.Lit != lit || !_Filter.PassFilter(title.c_str())) {
+				continue;
+			}
+			if (ImGui::TreeNode(record.Address, "%s", title.c_str())) {
+				ImGui::TextUnformatted(Drawer_Details(record).c_str());
+				if (record.Art != nullptr) {
+					Draw_Swatch(*record.Art);
+				}
+				ImGui::TreePop();
+			}
+		}
+	}
+}
+
 
 static void Draw_Tabs(void)
 {
@@ -1088,6 +1323,7 @@ static void Draw_Tabs(void)
 	tab("Art", Draw_Art);
 	tab("In use", Draw_In_Use);
 	tab("Kept", Draw_Retained);
+	tab("Converters", Draw_Converters);
 	ImGui::EndTabBar();
 }
 

@@ -941,7 +941,7 @@ void ParticleSystemClass::Draw_Visual_Particles(Rect const & cliprect) const
 			frame += set * item.Type->EndStateAI;
 		}
 
-		Draw_Shape(*LogicalSurface, item.Type->Drawer(), shape, frame, pixel, cliprect, (ShapeFlags_Type)(flags|SHAPE_CENTER|SHAPE_WIN_REL), 0, height_offset, ZGRAD_90DEG);
+		Draw_Shape(*LogicalSurface, item.Type->Drawer(item.Frame), shape, frame, pixel, cliprect, (ShapeFlags_Type)(flags|SHAPE_CENTER|SHAPE_WIN_REL), 0, height_offset, ZGRAD_90DEG);
 	}
 }
 

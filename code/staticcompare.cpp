@@ -32,6 +32,7 @@
 
 static int const CANVAS_WIDTH = 2048;
 static int const CANVAS_HEIGHT = 8192;
+static int const LAYER_LIMIT = 128;
 
 
 struct DrawType
@@ -39,6 +40,7 @@ struct DrawType
 	ShapeSourceType Source;
 	bool Darken;
 	bool Depth;
+	bool KeepDepth;
 	int ColorRow;
 	int LightRow;
 	int Width;
@@ -46,6 +48,8 @@ struct DrawType
 	std::size_t First;		// Into the pixel arrays.
 	int X;					// Slot on the canvas.
 	int Y;
+	int ScreenX;			// Where the GPU path puts it on the surface.
+	int ScreenY;
 };
 
 
@@ -67,6 +71,7 @@ enum SkipType
 static SkipType _Bad = SKIP_NONE;
 static DrawType _Draw;
 static unsigned short _Mask = 0;
+static std::uint8_t _Remap[256];			// Identity unless the draw recolors.
 
 static std::vector<DrawType> _Draws;
 static std::vector<std::uint8_t> _Texels;		// Four bytes a pixel, as the atlas holds them.
@@ -161,7 +166,7 @@ bool Static_Compare_Capturing(void)
 }
 
 
-void Static_Compare_Begin_Draw(ShapeSourceType source, bool supported, bool darken, bool depth, StaticDrawRequestType const & request,
+void Static_Compare_Begin_Draw(ShapeSourceType source, bool supported, StaticRuleType const & rule, StaticDrawRequestType const & request,
 							   unsigned short const * colors, int levels, int brightness, unsigned short mask)
 {
 	if (!_Armed) {
@@ -213,7 +218,11 @@ void Static_Compare_Begin_Draw(ShapeSourceType source, bool supported, bool dark
 		AlphaLightingRemapInit.Deinit(remap);
 	}
 
-	_Draw = {source, darken, depth, colorrow->second, lightrow->second, 0, 0, _ColorBefore.size(), 0, 0};
+	for (int i = 0; i < 256; i++) {
+		_Remap[i] = rule.Remap != NULL ? rule.Remap[i] : (std::uint8_t)i;
+	}
+
+	_Draw = {source, rule.Darken, rule.Depth, rule.KeepDepth, colorrow->second, lightrow->second, 0, 0, _ColorBefore.size(), 0, 0, 0, 0};
 	_Mask = mask;
 	_Bad = SKIP_NONE;
 	_InDraw = true;
@@ -334,7 +343,7 @@ static void Build_Draw(void)
 			if (covered && z < 0) {
 				_Bad = SKIP_DEPTH;		// The software stores a wrapped value, which is not reproduced.
 			}
-			_Texels.push_back(indices[x]);
+			_Texels.push_back(_Remap[indices[x]]);
 			_Texels.push_back((std::uint8_t)z);
 			_Texels.push_back(covered ? 255 : 0);
 			_Texels.push_back((std::uint8_t)(z >> 8));
@@ -394,11 +403,139 @@ void Static_Compare_End_Draw(void)
 		return;
 	}
 
+	_Draw.ScreenX = _Geometry.X;
+	_Draw.ScreenY = _Geometry.Y;
 	_Draw.X = _CursorX;
 	_Draw.Y = _CursorY;
 	_CursorX += _Draw.Width;
 	_ShelfHeight = std::max(_ShelfHeight, _Draw.Height);
 	_Draws.push_back(_Draw);
+}
+
+
+// Replays every draw in order where it lands on the surface, and compares one picture. The
+// expected picture is chained from the captures: where a draw did not find what the one
+// before it left, something else drew there, and the pixel is left out.
+static void Compare_In_Order(std::vector<std::uint8_t> const & atlas, int atlasheight)
+{
+	int width = 1;
+	int height = 1;
+	for (DrawType const & draw : _Draws) {
+		width = std::max(width, draw.ScreenX + draw.Width);
+		height = std::max(height, draw.ScreenY + draw.Height);
+	}
+
+	std::size_t const area = (std::size_t)width * height;
+	std::vector<std::uint16_t> color(area, 0);
+	std::vector<std::uint16_t> depth(area, 0xFFFF);
+	std::vector<std::uint8_t> alpha(area, 0);
+	std::vector<std::uint16_t> wantcolor(area, 0);
+	std::vector<std::uint16_t> wantdepth(area, 0xFFFF);
+	std::vector<std::uint8_t> seen(area, 0);
+	std::vector<std::uint8_t> foreign(area, 0);
+	std::vector<int> written(area, -1);		// The last layer to cover each pixel.
+	std::vector<TerrainQuadType> quads;
+	int layers = 1;
+
+	for (DrawType const & draw : _Draws) {
+		int layer = 0;
+		for (int y = 0; y < draw.Height; y++) {
+			for (int x = 0; x < draw.Width; x++) {
+				std::size_t const from = draw.First + (std::size_t)y * draw.Width + x;
+				std::size_t const at = (std::size_t)(draw.ScreenY + y) * width + draw.ScreenX + x;
+				if (!seen[at]) {
+					seen[at] = 1;
+					color[at] = _ColorBefore[from];
+					depth[at] = _DepthBefore[from];
+					alpha[at] = _Alpha[from];
+				} else if (wantcolor[at] != _ColorBefore[from] || wantdepth[at] != _DepthBefore[from] || alpha[at] != _Alpha[from]) {
+					foreign[at] = 1;
+				}
+				wantcolor[at] = _ColorAfter[from];
+				wantdepth[at] = _DepthAfter[from];
+				if (_Texels[from * 4 + 2] != 0 && written[at] >= 0) {
+					layer = std::max(layer, written[at] + (draw.Darken ? 1 : 0));
+				}
+			}
+		}
+		for (int y = 0; y < draw.Height; y++) {
+			for (int x = 0; x < draw.Width; x++) {
+				if (_Texels[(draw.First + (std::size_t)y * draw.Width + x) * 4 + 2] != 0) {
+					written[(std::size_t)(draw.ScreenY + y) * width + draw.ScreenX + x] = layer;
+				}
+			}
+		}
+		layers = std::max(layers, layer + 1);
+
+		TerrainQuadType quad = {};
+		quad.X = draw.ScreenX;
+		quad.Y = draw.ScreenY;
+		quad.Width = draw.Width;
+		quad.Height = draw.Height;
+		quad.AtlasX = draw.X;
+		quad.AtlasY = draw.Y;
+		quad.ColorRow = draw.ColorRow;
+		quad.LightRow = draw.LightRow;
+		quad.DepthTest = draw.Depth;
+		quad.StrictDepth = true;
+		quad.KeepDepth = draw.KeepDepth;
+		quad.Darken = draw.Darken;
+		quad.Layer = layer;
+		quads.push_back(quad);
+	}
+
+	if (layers > LAYER_LIMIT) {
+		GPU_Debug_Log("Ordered compare: not run, the shadows stack %d layers deep", layers);
+		return;
+	}
+
+	TerrainPassType const pass = {
+		width, height,
+		color.data(), depth.data(), alpha.data(),
+		atlas.data(), CANVAS_WIDTH, atlasheight,
+		_ColorTables.data(), (int)(_ColorTables.size() / 256),
+		_LightTables.data(), (int)(_LightTables.size() / 256),
+		quads.data(), quads.size(),
+		_Mask,
+	};
+
+	std::vector<std::uint16_t> gpucolor(area);
+	std::vector<std::uint16_t> gpudepth(area);
+	if (!Sprite_Renderer_Run_Terrain_Pass(pass, gpucolor.data(), gpudepth.data())) {
+		GPU_Debug_Log("Ordered compare: the GPU pass could not run on this renderer");
+		return;
+	}
+
+	int badcolor = 0;
+	int baddepth = 0;
+	int compared = 0;
+	int excluded = 0;
+	int first = -1;
+	for (std::size_t i = 0; i < area; i++) {
+		if (!seen[i]) {
+			continue;
+		}
+		if (foreign[i]) {
+			excluded++;
+			continue;
+		}
+		compared++;
+		bool const wrongcolor = gpucolor[i] != wantcolor[i];
+		bool const wrongdepth = gpudepth[i] != wantdepth[i];
+		badcolor += wrongcolor;
+		baddepth += wrongdepth;
+		if (first < 0 && (wrongcolor || wrongdepth)) {
+			first = (int)i;
+		}
+	}
+
+	GPU_Debug_Log("Ordered compare: %d draws in %d layers, %d color and %d depth mismatches of %d pixels, %d left out",
+				  (int)quads.size(), layers, badcolor, baddepth, compared, excluded);
+	if (first >= 0) {
+		GPU_Debug_Log("  first at (%d, %d): color %04X GPU %04X before %04X, depth %04X GPU %04X before %04X",
+					  first % width, first / width, wantcolor[first], gpucolor[first], color[first],
+					  wantdepth[first], gpudepth[first], depth[first]);
+	}
 }
 
 
@@ -448,6 +585,7 @@ void Static_Compare_End_Frame(void)
 		quad.LightRow = draw.LightRow;
 		quad.DepthTest = draw.Depth;
 		quad.StrictDepth = true;
+		quad.KeepDepth = draw.KeepDepth;
 		quad.Darken = draw.Darken;
 		quads.push_back(quad);
 	}
@@ -469,7 +607,7 @@ void Static_Compare_End_Frame(void)
 		return;
 	}
 
-	int counts[SHAPE_SOURCE_SMUDGE + 1] = {};
+	int counts[SHAPE_SOURCE_BUILDING + 1] = {};
 	int shadows = 0;
 	int badcolor = 0;
 	int baddepth = 0;
@@ -500,7 +638,8 @@ void Static_Compare_End_Frame(void)
 		}
 	}
 
-	GPU_Debug_Log("Static compare: %d terrain object, %d overlay, %d overlay shadow draws (%d darkening)",
+	GPU_Debug_Log("Static compare: %d building, %d terrain object, %d overlay, %d overlay shadow draws (%d darkening)",
+				  counts[SHAPE_SOURCE_BUILDING],
 				  counts[SHAPE_SOURCE_TERRAIN_OBJECT], counts[SHAPE_SOURCE_OVERLAY], counts[SHAPE_SOURCE_OVERLAY_SHADOW], shadows);
 	GPU_Debug_Log("  %d color and %d depth mismatches of %d pixels, %d draws not supported",
 				  badcolor, baddepth, (int)pixels, _Unsupported);
@@ -513,4 +652,6 @@ void Static_Compare_End_Frame(void)
 	if (described) {
 		GPU_Debug_Log("%s", first);
 	}
+
+	Compare_In_Order(atlas, height);
 }

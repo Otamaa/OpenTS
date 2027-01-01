@@ -12,6 +12,7 @@
 #include "palettestore.h"
 
 #include <memory>
+#include <optional>
 #include <vector>
 
 class ConvertClass;
@@ -38,6 +39,16 @@ class DrawerCacheClass
 
 		// Destroys the converter when its last holder releases it. Null is ignored.
 		void Release(ConvertClass * drawer);
+
+		struct Holding
+		{
+			int Holders;
+			PaletteID Art;
+			PaletteID Screen;
+		};
+
+		// Empty if the cache does not own the converter.
+		std::optional<Holding> Find_Holding(ConvertClass const * drawer) const;
 
 		// Stored palettes live as long as the cache, so an ID never goes stale.
 		PaletteID Intern_Palette(PaletteClass const & palette) { return(Palettes.Intern(palette)); }

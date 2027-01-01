@@ -53,6 +53,9 @@
 #include "shastraw.h"
 #include "xstraw.h"
 
+#include <map>
+#include <memory>
+#include <string>
 
 //template<class T> int Compare(T const *obj1, T const *obj2) {
 //	if (*obj1 < *obj2) return(-1);
@@ -602,6 +605,9 @@ bool MixFileClass::Offset(char const * filename, void ** realptr, MixFileClass *
 
 	/// Can't call strupr on a const string.
 	char filename_upper[_MAX_PATH];
+	if (strlen(filename) >= sizeof(filename_upper)) {
+		return(false);
+	}
 	strcpy(filename_upper, filename);
 	strupr(filename_upper);
 	int crc = (CRCEngine()(filename_upper, strlen(filename_upper))); //Calculate_CRC(strupr((char *)filename), strlen(filename));

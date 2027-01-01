@@ -41,7 +41,6 @@ class TiberiumClass : public AbstractTypeClass
 		virtual ~TiberiumClass() override;
 
 		virtual ClassID Class_ID(void) const override;
-		virtual bool Load(SaveStreamClass & stream) override;
 
 		virtual void Serialize(SaveStreamClass & stream) override;
 
@@ -116,7 +115,7 @@ class TiberiumClass : public AbstractTypeClass
 		PriorityQueueClass<CellNode> SpreadQueue;
 
 		// One entry per cell, see Map_Cell_Index. True if the cell is in the queue.
-		bool * SpreadState;
+		std::vector<bool> SpreadState;
 
 		CDTimerClass<FrameTimerClass> SpreadTimer;
 
@@ -124,7 +123,7 @@ class TiberiumClass : public AbstractTypeClass
 
 		PriorityQueueClass<CellNode> GrowthQueue;
 
-		bool * GrowthState;
+		std::vector<bool> GrowthState;
 
 		CDTimerClass<FrameTimerClass> GrowthTimer;
 

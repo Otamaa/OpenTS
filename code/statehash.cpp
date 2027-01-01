@@ -232,10 +232,14 @@ namespace StateHash
 	}
 
 
-	void Take_Start(void)
+	/// <summary>
+	/// Call this before the logic of the first frame. Only the call that calculates the checksum
+	/// returns true.
+	/// </summary>
+	bool Take_Start(void)
 	{
 		if (!IsDue) {
-			return;
+			return(false);
 		}
 		IsDue = false;
 
@@ -246,6 +250,19 @@ namespace StateHash
 		// FRAMESYNC packets contain this, and the other players compare it with theirs.
 		ScenarioCRC = StartHash;
 		Log_Start();
+		return(true);
+	}
+
+
+	/// <summary>
+	/// Empty until Take_Start has run.
+	/// </summary>
+	std::optional<unsigned int> Start_Hash(void)
+	{
+		if (!IsTaken) {
+			return(std::nullopt);
+		}
+		return(StartHash);
 	}
 
 

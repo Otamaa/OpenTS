@@ -14,7 +14,7 @@
 #include "typelist.h"
 
 #include "particle.hh"
-
+#include <map>
 
 class WarheadTypeClass;
 class ParticleTypeClass;
@@ -51,7 +51,11 @@ class ParticleTypeClass : public ObjectTypeClass
 
 	public:
 		mutable ConvertClass * FetchedDrawer;
-
+		struct Convertrecord{
+			ConvertClass * Convert;
+			bool isSearched;
+		};
+		mutable std::map<int, Convertrecord > FadeConvert;
 		/*
 		 * This is the offset from the dying particle's position at which its NextParticle
 		 * successor is created, so the follow-on can be nudged clear of the original.
@@ -241,7 +245,13 @@ class ParticleTypeClass : public ObjectTypeClass
 		float Extra_Speed(void) const;
 		int Extra_State(void) const;
 		int Shown_Translucency(int state, int translucency) const;
-		ConvertClass & Drawer(void) const;
+		// Shape colors blend toward FadeColor between two animation states.
+		bool IsColorFading;
+		RGBClass FadeColor;
+		int FadeStartState;
+		int FadeEndState;
+		int FadeStrength;
+		ConvertClass & Drawer(int state) const;
 
 		/*
 		 * If this flag is true, then the particle's animation rate is scaled at creation so

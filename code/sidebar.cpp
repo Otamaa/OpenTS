@@ -153,7 +153,7 @@ enum CameoGroupType {
 	CAMEO_GROUP_DEFENSE
 };
 
-// The fields are compared in this order.
+// The fields are compared in this order
 struct CameoOrderType {
 	int Category;
 	int SortOrder;
@@ -451,7 +451,8 @@ void SidebarClass::Init_For_House(void)
 
 	PaletteClass pal;
 
-	Load_Art_Palette("SIDEBAR.PAL", pal);
+
+	assert(!Load_Art_Palette("SIDEBAR.PAL", pal));
 
 	if (SidebarDrawer != NULL) {
 		Drawer_Cache().Release(SidebarDrawer);
@@ -2001,9 +2002,9 @@ bool SidebarClass::StripClass::Recalc(void)
 		TechnoTypeClass const * tech = Fetch_Techno_Type(Buildables[index].BuildableType, Buildables[index].BuildableID);
 		if (tech != NULL) {
 			BuildingClass const * who = tech->Who_Can_Build_Me(true, false, false, PlayerPtr);
-			ok = who != NULL && who->House->Can_Build(tech, !Rule->IsRecheckPrerequisites, true);
+			ok = ((who != NULL) && who->House->Can_Build(tech, !Rule->IsRecheckPrerequisites, true));
 		} else {
-			if ((unsigned)Buildables[index].BuildableID < (unsigned)PlayerPtr->SuperWeapon.Count()) {
+			if ((unsigned)Buildables[index].BuildableID < (unsigned)PlayerPtr->SuperWeapon.size()) {
 				ok = PlayerPtr->SuperWeapon[Buildables[index].BuildableID]->Is_Present();
 			} else {
 				ok = false;
@@ -2244,7 +2245,7 @@ int SidebarClass::StripClass::SelectClass::Action(unsigned flags, KeyNumType & k
 		*/
 		if (flags & LEFTPRESS) {
 
-			if ((unsigned)spc < (unsigned)PlayerPtr->SuperWeapon.Count()) {
+			if ((unsigned)spc < (unsigned)PlayerPtr->SuperWeapon.size()) {
 				if (PlayerPtr->SuperWeapon[spc]->Can_Place()) {
 					if (PlayerPtr->SuperWeapon[spc]->Class->Action == ACTION_NONE) {
 						OutList.push_back(EventClass(PlayerPtr->HeapID, EventClass::SPECIAL_PLACE, PlayerPtr->SuperWeapon[spc]->Class->HeapID, Cell(0, 0)));

@@ -72,5 +72,5 @@ class SideClass : public AbstractTypeClass
 		InfantryTypeClass const * Engineer;
 		InfantryTypeClass const * Technician;
 		InfantryTypeClass const * Disguise;
-		int SurvivorDivisor;
+		int SurvivorDivisor;	// -1 uses the value from [General].
 };

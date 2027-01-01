@@ -283,7 +283,7 @@ Charges=no              ; boolean
 IsLaser=no              ; boolean, yes: charges again for each shot, or after the last round of ammo
 
 [SOMEBUILDING]          ; BuildingType
-TurretAnim=             ; AnimType, listed in [Animations], required
+TurretAnim=             ; AnimType, listed in [Animations]
 TurretChargeAnimRate=3  ; integer, game frames per animation frame, at least 1
 
 [AudioVisual]
@@ -296,7 +296,7 @@ The building starts to charge when it has a target in range, has reloaded and is
 game frames = (LoopEnd − Start) × TurretChargeAnimRate
 ```
 
-[`Start`](/keys/start/) and [`LoopEnd`](/keys/loopend/) are settings of the `TurretAnim`. If `LoopEnd` isn't set, use [`End`](/keys/end/). If neither is set, use the number of frames.
+[`Start`](/keys/start/) and [`LoopEnd`](/keys/loopend/) are settings of the `TurretAnim`. If `LoopEnd` isn't set, use [`End`](/keys/end/). If neither is set, use the number of frames. A building without a `TurretAnim` charges as if there were 12 frames.
 
 A weapon with [`IsLaser=yes`](/keys/islaser/) normally uses up the charge when it fires. Any other weapon charges once and then fires at its `ROF` for as long as the building has a target.
 
@@ -336,6 +336,6 @@ Explodes=no             ; boolean, damages everything around it
 
 The weapon itself does no damage. For an explosion, set [`Explodes=yes`](/keys/explodes/#scope-aircrafttype) on the unit. The damage of the explosion is based on the unit's full `Strength`, multiplied by its [`CollateralDamageCoefficient`](/keys/collateraldamagecoefficient/), and it uses the warhead of the unit's primary weapon.
 
-This explosion always reaches the cells next to the unit. For the unit to explode when its target is in the next cell, set `Range` to at least `1.34`, because the actual range of a weapon is normally a third of a cell shorter than `Range`.
+This explosion reaches the cells next to the unit, unless the warhead has a [`CellSpread`](/systems/warheads/#explosion-radius) below `1.5`. For the unit to explode when its target is in the next cell, set `Range` to at least `1.34`, because the actual range of a weapon is normally a third of a cell shorter than `Range`.
 
 The weapon still needs a `Projectile`, which determines what the unit can attack, and a `Warhead`.

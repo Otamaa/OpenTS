@@ -36,90 +36,38 @@
 #include "building.h"
 #include "builtype.h"
 #include "cell.h"
+#include "dbgprint.h"
 #include "overtype.h"
 #include "savestream.h"
-#include "vector.h"
 
-#include <cstdio>
+#include <algorithm>
+#include <charconv>
+#include <format>
+#include <ranges>
+#include <string>
+#include <string_view>
+#include <utility>
 
 
 char const * const BaseClass::INI_NAME = "Base";
 
-/***********************************************************************************************
- * BaseNodeClass::operator == -- equality operator                                             *
- *                                                                                             *
- * INPUT:                                                                                      *
- *      node      node to test against                                                         *
- *                                                                                             *
- * OUTPUT:                                                                                     *
- *      true = equal, false = not equal                                                        *
- *                                                                                             *
- * WARNINGS:                                                                                   *
- *      none.                                                                                  *
- *                                                                                             *
- * HISTORY:                                                                                    *
- *   03/24/1995 BRR : Created.                                                                 *
- *=============================================================================================*/
-bool BaseNodeClass::operator == (BaseNodeClass const & node)
-{
-	return(Type == node.Type && CellID == node.CellID);
-}
-
-
-/***********************************************************************************************
- * BaseNodeClass::operator != -- inequality operator                                           *
- *                                                                                             *
- * INPUT:                                                                                      *
- *      node      node to test against                                                         *
- *                                                                                             *
- * OUTPUT:                                                                                     *
- *      comparison result                                                                      *
- *                                                                                             *
- * WARNINGS:                                                                                   *
- *      none.                                                                                  *
- *                                                                                             *
- * HISTORY:                                                                                    *
- *   03/24/1995 BRR : Created.                                                                 *
- *=============================================================================================*/
-bool BaseNodeClass::operator !=(BaseNodeClass const & node)
-{
-	return(!(*this == node));
-}
-
-
-/***********************************************************************************************
- * BaseNodeClass::operator > -- greater-than operator                                          *
- *                                                                                             *
- * INPUT:                                                                                      *
- *      node      node to test against                                                         *
- *                                                                                             *
- * OUTPUT:                                                                                     *
- *      comparison result                                                                      *
- *                                                                                             *
- * WARNINGS:                                                                                   *
- *      none.                                                                                  *
- *                                                                                             *
- * HISTORY:                                                                                    *
- *   03/24/1995 BRR : Created.                                                                 *
- *=============================================================================================*/
-bool BaseNodeClass::operator > (BaseNodeClass const & )
-{
-	return(true);
-}
-
-
-BaseClass::BaseClass(void) :
-	Nodes(),
-	PercentBuilt(0),
-	InnerCells(),
-	OuterCells(),
-	PlacementCenter(0,0),
-	BaseAreaRect(0,0,0,0),
-	LastBaseAreaRect(0,0,0,0),
-	House(NULL)
+namespace
 {
 
+// Like atoi: skips leading blanks, stops at the first other character and returns 0 if there is no number.
+int To_Int(std::string_view text)
+{
+	text.remove_prefix(std::min(text.find_first_not_of(" \t"), text.size()));
+	if (text.starts_with('+')) {
+		text.remove_prefix(1);
+	}
+
+	int value = 0;
+	std::from_chars(text.data(), text.data() + text.size(), value);
+	return (value);
 }
+
+} // namespace
 
 
 /***********************************************************************************************
@@ -139,8 +87,8 @@ BaseClass::BaseClass(void) :
  *=============================================================================================*/
 bool BaseClass::Is_Built(int index) const
 {
-	if (Get_Building(index) != NULL) {
-		return(true);
+	if (Get_Building(index) != nullptr) {
+		return (true);
 	}
 
 	StructType build = Nodes[index].Type;
@@ -151,16 +99,16 @@ bool BaseClass::Is_Built(int index) const
 
 			CellClass & cellptr = Map[Nodes[index].CellID];
 			if (cellptr.Overlay == btype->ToOverlay->HeapID) {
-				return(true);
+				return (true);
 			}
 
 			if (cellptr.Cell_Building() != NULL) {
-				return(true);
+				return (true);
 			}
 		}
 	}
 
-	return(false);
+	return (false);
 }
 
 
@@ -182,219 +130,83 @@ bool BaseClass::Is_Built(int index) const
  *=============================================================================================*/
 BuildingClass * BaseClass::Get_Building(int index) const
 {
-	int i;
+	BaseNodeClass const & node = Nodes[index];
+	if (!node.Has_Cell() || node.Type < STRUCT_FIRST) return (nullptr);
 
 	/*
 	**	Check the location on the map where this building should be; if it's
 	**	there, return a pointer to it.
 	*/
-	Cell cell = Nodes[index].CellID;
+	BuildingTypeClass const * btype = BuildingTypes[node.Type];
+	BuildingClass * bldg = Map[node.CellID].Cell_Building();
 
-	if (cell != Cell(0, 0)) {
+	if (bldg == nullptr || bldg->PositionCell != node.CellID || bldg->House != House) return (nullptr);
+	if (bldg->Class == btype) return (bldg);
+	if (btype->PowersUpBuilding.empty()) return (nullptr);
 
-		StructType build = Nodes[index].Type;
-		if (build >= STRUCT_FIRST) {
+	/*
+	**	An upgrade is built if the building carries more upgrades of this type than the
+	**	nodes before this one account for.
+	*/
+	auto const claims_one = [&](BaseNodeClass const & earlier) {
+		return (earlier.Type >= STRUCT_FIRST && BuildingTypes[earlier.Type] == btype && earlier.CellID == bldg->PositionCoord.As_Cell());
+	};
 
-			BuildingTypeClass const * btype = BuildingTypes[build];
-			BuildingClass * bldg = Map[cell].Cell_Building();
+	auto const carried = std::ranges::count(bldg->Upgrades, btype);
+	auto const claimed = std::ranges::count_if(Nodes | std::views::take(index), claims_one);
 
-			if (bldg != NULL && bldg->PositionCell == Nodes[index].CellID && bldg->House == House) {
+	return (carried > claimed ? bldg : nullptr);
+}
 
-				if (bldg->Class == btype) {
-					return(bldg);
-				}
 
-				if (!btype->PowersUpBuilding.empty()) {
-
-					int upgrades = 0;
-					for (i = 0; i < ARRAY_SIZE(bldg->Upgrades); i++) {
-						if (bldg->Upgrades[i] == btype) {
-							upgrades++;
-						}
-					}
-
-					for (i = 0; i < index; i++) {
-						build = Nodes[i].Type;
-						if (build >= STRUCT_FIRST && BuildingTypes[build] == btype) {
-							if (Nodes[i].CellID == bldg->PositionCoord.As_Cell()) {
-								upgrades--;
-							}
-						}
-					}
-
-					if (upgrades > 0) {
-						return(bldg);
-					}
-					return(NULL);
-				}
-			}
+std::optional<int> BaseClass::Next_Buildable_Index(StructType type) const
+{
+	for (int index = 0; index < Node_Count(); index++) {
+		if ((type == STRUCT_NONE || Nodes[index].Type == type) && !Is_Built(index)) {
+			return (index);
 		}
 	}
-
-	return(NULL);
+	return (std::nullopt);
 }
 
 
-/***********************************************************************************************
- * BaseClass::Is_Node -- Tells if the given building is part of our base list                  *
- *                                                                                             *
- * INPUT:                                                                                      *
- *      obj      pointer to building to test                                                   *
- *                                                                                             *
- * OUTPUT:                                                                                     *
- *      true = building is a node in the list, false = isn't                                   *
- *                                                                                             *
- * WARNINGS:                                                                                   *
- *      none.                                                                                  *
- *                                                                                             *
- * HISTORY:                                                                                    *
- *   03/24/1995 BRR : Created.                                                                 *
- *=============================================================================================*/
-bool BaseClass::Is_Node(BuildingClass const * obj)
-{
-	if (Get_Node(obj) != NULL) {
-		return(true);
-	} else {
-		return(false);
-	}
-}
-
-
-/***********************************************************************************************
- * BaseClass::Get_Node -- Returns ptr to the node corresponding to given object                *
- *                                                                                             *
- * INPUT:                                                                                      *
- *      obj      pointer to building to test                                                   *
- *                                                                                             *
- * OUTPUT:                                                                                     *
- *      ptr to node                                                                            *
- *                                                                                             *
- * WARNINGS:                                                                                   *
- *      none.                                                                                  *
- *                                                                                             *
- * HISTORY:                                                                                    *
- *   03/24/1995 BRR : Created.                                                                 *
- *=============================================================================================*/
-BaseNodeClass * BaseClass::Get_Node(BuildingClass const * obj)
-{
-	if (obj->House == House) {
-		for (int i = 0; i < Nodes.Count(); i++) {
-			if (obj->Class->HeapID == Nodes[i].Type && obj->Get_Cell() == Nodes[i].CellID) {
-				return(&Nodes[i]);
-			}
-		}
-	}
-
-	return(NULL);
-}
-
-
-/***********************************************************************************************
- * BaseClass::Get_Node -- Finds the node that matches the cell specified.                      *
- *                                                                                             *
- *    This routine is used to find a matching node the corresponds to the cell specified.      *
- *                                                                                             *
- * INPUT:   cell  -- The cell to use in finding a match.                                       *
- *                                                                                             *
- * OUTPUT:  Returns a pointer to the matching node if found. If not found, then NULL is        *
- *          returned.                                                                          *
- *                                                                                             *
- * WARNINGS:   none                                                                            *
- *                                                                                             *
- * HISTORY:                                                                                    *
- *   03/12/1996 JLB : Created.                                                                 *
- *=============================================================================================*/
-BaseNodeClass * BaseClass::Get_Node(Cell const & cell)
-{
-	for (int index = 0; index < Nodes.Count(); index++) {
-		if (cell == Nodes[index].CellID) {
-			return(&Nodes[index]);
-		}
-	}
-	return(NULL);
-}
-
-
-/***********************************************************************************************
- * BaseClass::Next_Buildable -- returns ptr to the next node that needs to be built            *
- *                                                                                             *
- * If 'type' is not NONE, returns ptr to the next "hole" in the list of the given type.        *
- * Otherwise, returns ptr to the next hole in the list of any type.                            *
- *                                                                                             *
- * INPUT:                                                                                      *
- *      type      type of building to check for                                                *
- *                                                                                             *
- * OUTPUT:                                                                                     *
- *      ptr to a BaseNodeClass, NULL if none                                                   *
- *                                                                                             *
- * WARNINGS:                                                                                   *
- *      none.                                                                                  *
- *                                                                                             *
- * HISTORY:                                                                                    *
- *   03/24/1995 BRR : Created.                                                                 *
- *=============================================================================================*/
 BaseNodeClass * BaseClass::Next_Buildable(StructType type)
 {
-	int index = Next_Buildable_Index(type);
-	if (index != -1) {
-		return(&Nodes[index]);
-	}
-	return(NULL);
+	std::optional<int> const index = Next_Buildable_Index(type);
+	return (index ? &Nodes[*index] : nullptr);
 }
 
 
-/***********************************************************************************************
- * BaseClass::Next_Buildable -- returns ptr to the next node that needs to be built            *
- *                                                                                             *
- * If 'type' is not NONE, returns ptr to the next "hole" in the list of the given type.        *
- * Otherwise, returns ptr to the next hole in the list of any type.                            *
- *                                                                                             *
- * INPUT:                                                                                      *
- *      type      type of building to check for                                                *
- *                                                                                             *
- * OUTPUT:                                                                                     *
- *      ptr to a BaseNodeClass, NULL if none                                                   *
- *                                                                                             *
- * WARNINGS:                                                                                   *
- *      none.                                                                                  *
- *                                                                                             *
- * HISTORY:                                                                                    *
- *   03/24/1995 BRR : Created.                                                                 *
- *=============================================================================================*/
-int BaseClass::Next_Buildable_Index(StructType type)
-{
-	/*
-	**	Loop through all node entries, returning a pointer to the first
-	**	un-built one that matches the requested type.
-	*/
-	for (int i = 0; i < Nodes.Count(); i++) {
-
-		/*
-		**	For STRUCT_NONE, return the first hole found
-		*/
-		if (type == STRUCT_NONE) {
-			if (!Is_Built(i)) {
-				return(i);
-			}
-
-		} else {
-
-			/*
-			**	For a "real" building type, return the first hold for that type
-			*/
-			if (Nodes[i].Type==type && !Is_Built(i)) {
-				return(i);
-			}
-		}
-	}
-
-
-// If no entry could be found, then create a fake one that will allow
-// placement of the building. Make it static and reuse the next time this
-// routine is called.
-
-	return(-1);
-}
+//void BaseClass::Insert_Node(int index, BaseNodeClass const & node)
+//{
+//	if (index >= 0 && index <= Node_Count()) {
+//		Nodes.insert(Nodes.begin() + index, node);
+//	}
+//}
+//
+//
+//void BaseClass::Remove_Node(int index)
+//{
+//	if (index >= 0 && index < Node_Count()) {
+//		Nodes.erase(Nodes.begin() + index);
+//	}
+//}
+//
+//
+//void BaseClass::Add_Inner_Cell(Cell const & cell)
+//{
+//	if (!std::ranges::contains(InnerCells, cell)) {
+//		InnerCells.push_back(cell);
+//	}
+//}
+//
+//
+//void BaseClass::Remove_Inner_Cell(Cell const & cell)
+//{
+//	if (auto const found = std::ranges::find(InnerCells, cell); found != InnerCells.end()) {
+//		InnerCells.erase(found);
+//	}
+//}
 
 
 /***********************************************************************************************
@@ -420,49 +232,40 @@ int BaseClass::Next_Buildable_Index(StructType type)
  *=============================================================================================*/
 void BaseClass::Read_INI(CCINIClass const & ini, char const * hname)
 {
-	char buf[128];
-	char uname[12];
-	BaseNodeClass node;						// node to add to list
-
 	PercentBuilt = ini.Get_Int(hname, "PercentBuilt", PercentBuilt);
 
 	/*
 	**	Read the number of buildings that will go into the base node list
 	*/
-	int count = ini.Get_Int(hname, "NodeCount", 0);
+	int const count = ini.Get_Int(hname, "NodeCount", 0);
 
 	/*
-	**	Read each entry in turn, in the same order they were written out.
+	**	Read each entry in turn, in the same order they were written out. An entry is the
+	**	building type (a name, or a negative number), then the cell's X and Y.
 	*/
 	for (int i = 0; i < count; i++) {
+		std::string const key = std::format("{:03}", i);
+		char buf[128] = {};
+		ini.Get_String(hname, key.c_str(), "", buf, sizeof(buf));
 
-		/*
-		**	Get an INI entry
-		*/
-		sprintf(uname,"%03d",i);
-		ini.Get_String(hname, uname, NULL, buf, sizeof(buf));
+		std::string_view fields[3];
+		int found = 0;
+		for (auto && part : std::string_view(buf) | std::views::split(',')) {
+			std::string_view const field(part.begin(), part.end());
+			if (field.empty()) continue;
 
-		/*
-		**	Set the node's building type
-		*/
-		if (buf[0] == '-') {
-			node.Type = (StructType)atoi(strtok(buf, ","));
-		} else {
-			node.Type = BuildingTypeClass::From_Name(strtok(buf,","));
+			fields[found++] = field;
+			if (found == 3) break;
 		}
 
-		/*
-		**	Read & set the node's coordinate
-		*/
-		Cell cell;
-		cell.X = atoi(strtok(NULL,","));
-		cell.Y = atoi(strtok(NULL,","));
-		node.CellID = cell;
+		if (found < 3) {
+			DebugString("Base plan [%s]: skipping bad entry %s\n", hname, key.c_str());
+			continue;
+		}
 
-		/*
-		**	Add this node to the Base's list
-		*/
-		Nodes.Add(node);
+		StructType const type = fields[0].starts_with('-') ? static_cast<StructType>(To_Int(fields[0])) : BuildingTypeClass::From_Name(std::string(fields[0]).c_str());
+
+		Nodes.emplace_back(type, Cell(To_Int(fields[1]), To_Int(fields[2])));
 	}
 }
 
@@ -482,7 +285,7 @@ void BaseClass::Read_INI(CCINIClass const & ini, char const * hname)
  * HISTORY:                                                                                    *
  *   07/30/1996 JLB : Created.                                                                 *
  *=============================================================================================*/
-void BaseClass::Write_INI(CCINIClass & ini, char const * hname)
+void BaseClass::Write_INI(CCINIClass & ini, char const * hname) const
 {
 	ini.Put_Int(hname, "PercentBuilt", PercentBuilt);
 
@@ -491,30 +294,15 @@ void BaseClass::Write_INI(CCINIClass & ini, char const * hname)
 	**	they must be read in the same order they were created, so "000" must be
 	**	read first, etc.
 	*/
-	ini.Put_Int(hname, "NodeCount", Nodes.Count());
+	ini.Put_Int(hname, "NodeCount", Node_Count());
 
-	/*
-	**	Write each entry into the INI
-	*/
-	for (int i = 0; i < Nodes.Count(); i++) {
-		char buf[128];
-		char uname[12];
+	for (auto const [index, node] : std::views::enumerate(Nodes)) {
+		std::string const type = node.Type >= STRUCT_FIRST ? std::string(static_cast<char const *>(BuildingTypes[node.Type]->IniName)) : std::to_string(std::to_underlying(node.Type));
 
-		sprintf(uname,"%03d",i);
-		StructType type = Nodes[i].Type;
-		if (Nodes[i].Type >= STRUCT_FIRST) {
-			sprintf(buf,"%s,%d,%d",
-			(char const *)BuildingTypes[Nodes[i].Type]->IniName,
-			Nodes[i].CellID.X,
-			Nodes[i].CellID.Y);
-		} else {
-			sprintf(buf,"%d,%d,%d",
-			Nodes[i].Type,
-			Nodes[i].CellID.X,
-			Nodes[i].CellID.Y);
-		}
+		std::string const key = std::format("{:03}", index);
+		std::string const value = std::format("{},{},{}", type, node.CellID.X, node.CellID.Y);
 
-		ini.Put_String(hname, uname, buf);
+		ini.Put_String(hname, key.c_str(), value.c_str());
 	}
 }
 
@@ -533,22 +321,19 @@ void BaseClass::Serialize(SaveStreamClass & stream)
 
 void BaseClass::Compute_CRC(CRCEngine & crc) const
 {
-	crc(Nodes.Count());
-	for (int i = 0; i < Nodes.Count(); i++) {
-		crc(Nodes[i].Type);
-		crc(Nodes[i].CellID.X);
-		crc(Nodes[i].CellID.Y);
+	crc(Node_Count());
+	for (BaseNodeClass const & node : Nodes) {
+		crc(node.Type);
+		crc(node.CellID.X);
+		crc(node.CellID.Y);
 	}
 
-	crc(InnerCells.Count());
-	for (int i = 0; i < InnerCells.Count(); i++) {
-		crc(InnerCells[i].X);
-		crc(InnerCells[i].Y);
-	}
-	crc(OuterCells.Count());
-	for (int i = 0; i < OuterCells.Count(); i++) {
-		crc(OuterCells[i].X);
-		crc(OuterCells[i].Y);
+	for (std::vector<Cell> const * cells : {&InnerCells, &OuterCells}) {
+		crc(static_cast<int>(cells->size()));
+		for (Cell const & cell : *cells) {
+			crc(cell.X);
+			crc(cell.Y);
+		}
 	}
 	crc(PlacementCenter.X);
 	crc(PlacementCenter.Y);

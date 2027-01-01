@@ -46,6 +46,7 @@
 #include "keyboard.h"
 #include "gpudebuglog.h"
 #include "savestream.h"
+#include "scenario.h"
 #include "session.h"
 #include "staticcompare.h"
 #include "surface.h"
@@ -270,7 +271,17 @@ void GScreenClass::Input(KeyNumType & key, int & x, int & y)
 		Surface * oldpage = LogicalSurface;
 		LogicalSurface = HiddenSurface;
 
-		key = Buttons->Input();
+		// While a trigger has locked the input, clicks on the sidebar and the radar do nothing. A
+		// button that the player already holds still has to get the release.
+		if (Scen->IsInputLocked && !GadgetClass::Is_Button_Held()) {
+			Buttons->Draw_All(false);
+			key = Keyboard->Check();
+			if (key != 0) {
+				key = Keyboard->Get();
+			}
+		} else {
+			key = Buttons->Input();
+		}
 
 		LogicalSurface = oldpage;
 

@@ -121,7 +121,7 @@ TechnoTypeClass::TechnoTypeClass(char const * ininame, SpeedType speed) :
 	Rotation(0),
 	ROT(0),
 	Points(0),
-	CollateralDamageCoefficient(.33f),
+	CollateralDamageCoefficient(),
 	WalkRate(1),
 	SpecialThreatValue(0),
 	MyEffectivenessCoefficient(0),
@@ -212,7 +212,8 @@ TechnoTypeClass::TechnoTypeClass(char const * ininame, SpeedType speed) :
 	UncloakSound(VOC_NONE),
 	VeteranSightRange(-1),
 	EliteSightRange(-1),
-	ReloadRate(-1)
+	ReloadRate(-1),
+	CrewCount(1)
 {
 	IsSentient = true;
 
@@ -539,16 +540,8 @@ bool TechnoTypeClass::Read_INI(CCINIClass const & ini)
 		ThreatRange = ini.Get_Lepton(Name(), "GuardRange", ThreatRange);
 		LeadershipRating = ini.Get_Int(Name(), "LeadershipRating", LeadershipRating);
 
-		if (RTTI == RTTI_INFANTRYTYPE) {
-			if (((InfantryTypeClass *)this)->IsCyborg) {
-				CollateralDamageCoefficient = 0.33f;
-			} else {
-				CollateralDamageCoefficient = 0.66f;
-			}
-		} else {
-			CollateralDamageCoefficient = 1.0;
-		}
-		CollateralDamageCoefficient = ini.Get_Float(Name(), "CollateralDamageCoefficient", CollateralDamageCoefficient);
+		float collateral = CollateralDamageCoefficient.value_or(RTTI == RTTI_INFANTRYTYPE ? 0.66f : 1.0f);
+		CollateralDamageCoefficient = (float)ini.Get_Float(Name(), "CollateralDamageCoefficient", collateral);
 
 		IsExploding = ini.Get_Bool(Name(), "Explodes", IsExploding);
 
@@ -690,6 +683,7 @@ bool TechnoTypeClass::Read_INI(CCINIClass const & ini)
 		VeteranSightRange = ini.Get_Int(Name(), "VeteranSight", VeteranSightRange);
 		EliteSightRange = ini.Get_Int(Name(), "EliteSight", EliteSightRange);
 		ReloadRate = ini.Get_Float(Name(), "ReloadRate", ReloadRate);
+		CrewCount = ini.Get_Int(Name(), "CrewCount", CrewCount);
 
 		IsLeader = false;
 		if (Weapons[0].Weapon != NULL && Weapons[0].Weapon->Attack > 0) {
@@ -718,6 +712,7 @@ bool TechnoTypeClass::Read_INI(CCINIClass const & ini)
 		Weapons[1].FireFLH = ArtINI.Get_Point(Graphic_Name(), "SecondaryFireFLH", Weapons[1].FireFLH);
 		Weapons[1].BarrelLength = ArtINI.Get_Int(Graphic_Name(), "SBarrelLength", Weapons[1].BarrelLength);
 		Weapons[1].BarrelThickness = ArtINI.Get_Int(Graphic_Name(), "SBarrelThickness", Weapons[1].BarrelThickness);
+		// The elite weapon uses the settings of the primary weapon.
 		Weapons[2].FireFLH = ArtINI.Get_Point(Graphic_Name(), "PrimaryFireFLH", Weapons[2].FireFLH);
 		Weapons[2].BarrelLength = ArtINI.Get_Int(Graphic_Name(), "PBarrelLength", Weapons[2].BarrelLength);
 		Weapons[2].BarrelThickness = ArtINI.Get_Int(Graphic_Name(), "PBarrelThickness", Weapons[2].BarrelThickness);
@@ -908,13 +903,6 @@ bool TechnoTypeClass::In_Range(Coord const & coord, AbstractClass * target, Weap
 }
 
 
-void TechnoTypeClass::Load_Body_Shape(void)
-{
-	char filename[_MAX_PATH];
-	_makepath(filename, NULL, NULL, Graphic_Name(), ".SHP");
-	ImageData = MFCD::Retrieve(filename);
-}
-
 
 void TechnoTypeClass::Load_Cameo(void)
 {
@@ -937,6 +925,13 @@ void TechnoTypeClass::Post_Load(void)
 	Load_Cameo();
 }
 
+
+void TechnoTypeClass::Load_Body_Shape(void)
+{
+	char filename[_MAX_PATH];
+	_makepath(filename, NULL, NULL, Graphic_Name(), ".SHP");
+	ImageData = MFCD::Retrieve(filename);
+}
 
 void TechnoTypeClass::Serialize(SaveStreamClass & stream)
 {
@@ -1085,13 +1080,15 @@ void TechnoTypeClass::Serialize(SaveStreamClass & stream)
 	stream.Serialize(VeteranSightRange);
 	stream.Serialize(EliteSightRange);
 	stream.Serialize(ReloadRate);
+	stream.Serialize(CrewCount);
 }
 
 
 void TechnoTypeClass::Compute_CRC(class CRCEngine & crc) const
 {
 	BASECLASS::Compute_CRC(crc);
-	crc(CollateralDamageCoefficient);
+	crc(CollateralDamageCoefficient.has_value());
+	crc(CollateralDamageCoefficient.value_or(0.0f));
 	for (int i = ABILITY_FIRST; i < ABILITY_COUNT; i++) {
 		crc(VeteranAbilities[(AbilityType)i]);
 		crc(EliteAbilities[(AbilityType)i]);
@@ -1226,16 +1223,13 @@ void TechnoTypeClass::Compute_CRC(class CRCEngine & crc) const
 	crc(VeteranSightRange);
 	crc(EliteSightRange);
 	crc(ReloadRate);
+	crc(CrewCount);
 }
 
 
 /// <summary>
-/// Fetches the weapon data for one of this object type's weapon slots.
-/// An object type that was never given an elite weapon quietly serves up its primary
-/// instead, so a veteran object may ask for its elite armament without checking first.
+/// If which is 2, this returns the elite weapon, or the primary weapon if there is none.
 /// </summary>
-/// <param name="which">The weapon slot desired.</param>
-/// <returns>Returns with a pointer to the weapon data for that slot.</returns>
 WeaponDataStruct const * TechnoTypeClass::Get_Weapon(int which) const
 {
 	if (which == 2 && Weapons[which].Weapon == NULL) {
@@ -1245,22 +1239,12 @@ WeaponDataStruct const * TechnoTypeClass::Get_Weapon(int which) const
 }
 
 
-/// <summary>
-/// Sets one of this object type's weapon slots.
-/// </summary>
-/// <param name="which">The weapon slot to fill in.</param>
 void TechnoTypeClass::Set_Weapon(WeaponDataStruct const & weapon, int which)
 {
 	Weapons[which] = weapon;
 }
 
 
-/// <summary>
-/// Fetches the altitude that this object type travels at.
-/// An object type that does not name a flight level of its own falls back on the global
-/// rule, so most flying objects share one cruising height.
-/// </summary>
-/// <returns>Returns with the height above ground that this object type should fly at.</returns>
 int TechnoTypeClass::Flight_Level(void) const
 {
 	if (FlightLevel == -1) {

@@ -37,6 +37,7 @@
 #include "_rules.h"
 #include "_tactica.h"
 #include "aircraft.h"
+#include "airctype.h"
 #include "aitrig.h"
 #include "anim.h"
 #include "building.h"
@@ -75,6 +76,7 @@
 #include "voc.h"
 #include "vox.h"
 
+#include "waypoint.hh"
 #include "target.hh"
 #include "tube.hh"
 
@@ -301,10 +303,14 @@ TeamClass::TeamClass(TeamTypeClass const * type, HouseClass * owner) :
 
 	memset(Quantity, 0, sizeof(Quantity));
 	if (Class != NULL) {
-		if (House != NULL && Class->IsBaseDefense) {
-			House->BaseDefenseTeamCount++;
+		if (House != NULL) {
+			if (Class->IsBaseDefense) {
+				House->BaseDefenseTeamCount++;
+			}
 
+			House->OwnedTeam.push_back(this);
 		}
+
 		if (Class->Get_Origin() != CELL_NONE) {
 			Zone = &Map[Class->Get_Origin()];
 		}
@@ -354,9 +360,14 @@ TeamClass::~TeamClass(void)
 		}
 	}
 
-	if (House != NULL && Class != NULL && Class->IsBaseDefense) {
-		House->BaseDefenseTeamCount--;
+	if (House != NULL) {
+		if (Class != NULL && Class->IsBaseDefense) {
+			House->BaseDefenseTeamCount--;
+		}
+
+		std::erase(House->OwnedTeam, this);
 	}
+
 
 	if (GameActive && Class != NULL) {
 		while (Member != NULL) {
@@ -1196,8 +1207,8 @@ int TeamClass::Recruit(int typeindex)
 					InfantryClass * best = 0;
 					int bestdist = -1;
 
-					for (int index = 0; index < Infantry.Count(); index++) {
-						InfantryClass * infantry = Infantry[index];
+					for (int index = 0; index < (int)House->OwnedInfantry.size(); index++) {
+						InfantryClass * infantry = (InfantryClass *)House->OwnedInfantry[index];
 						if (group == -2 || infantry->Group == group || Class->IsRecruiter) {
 							int d = infantry->Relative_Distance(center);
 
@@ -1227,8 +1238,8 @@ int TeamClass::Recruit(int typeindex)
 					AircraftClass * best = 0;
 					int bestdist = -1;
 
-					for (int index = 0; index < Aircraft.Count(); index++) {
-						AircraftClass * aircraft = Aircraft[index];
+					for (int index = 0; index < (int)House->OwnedAircraft.size(); index++) {
+						AircraftClass * aircraft = (AircraftClass *)House->OwnedAircraft[index];
 						if (group == -2 || aircraft->Group == group || Class->IsRecruiter) {
 							int d = aircraft->Relative_Distance(center);
 
@@ -1257,8 +1268,8 @@ int TeamClass::Recruit(int typeindex)
 					UnitClass * best = 0;
 					int bestdist = -1;
 
-					for (int index = 0; index < Units.Count(); index++) {
-						UnitClass * unit = Units[index];
+					for (int index = 0; index < (int)House->OwnedAircraft.size(); index++) {
+						UnitClass * unit = (UnitClass *)House->OwnedAircraft[index];
 						if (group == -2 || unit->Group == group || Class->IsRecruiter) {
 							int d = unit->Relative_Distance(center);
 
@@ -1266,7 +1277,7 @@ int TeamClass::Recruit(int typeindex)
 								d += 12800;
 							}
 
-							if (unit->House == House && unit->Class == Class->TaskForce->Members[typeindex].Class) {
+							if (unit->Class == Class->TaskForce->Members[typeindex].Class) {
 
 								if ((d < bestdist || bestdist == -1) && Can_Add(unit, typeindex)) {
 									best = unit;
@@ -1286,7 +1297,7 @@ int TeamClass::Recruit(int typeindex)
 						**	If a transport is added to the team, the occupants
 						**	are added by default.
 						*/
-						FootClass * f = best->Cargo.Next_To_Unload();
+						FootClass * f = best->Cargo.Attached_Object();
 						while (f) {
 							Add(f);
 							f = (FootClass *)(ObjectClass *)f->Next;
@@ -2640,7 +2651,7 @@ void TeamClass::TMission_LOAD(TeamMissionClass * mission, bool)
 	*/
 	while (unit != NULL) {
 		if (unit->Techno_Type_Class()->Max_Passengers() > 0 && unit->Cargo.Total_Size() < unit->Techno_Type_Class()->Max_Passengers()) {
-			if ((!transportisaircraft && unit->Fetch_RTTI() == RTTI_UNIT) || (transportisaircraft && unit->Fetch_RTTI() == RTTI_AIRCRAFT)) {
+			if ((!transportisaircraft && unit->Fetch_RTTI() == RTTI_UNIT) || (transportisaircraft && unit->Fetch_RTTI() == RTTI_AIRCRAFT && !(((AircraftClass *)unit)->Class->IsCarryall && unit->Cargo.Is_Something_Attached(RTTI_UNIT)))) {
 				trans = unit;
 				break;
 			}

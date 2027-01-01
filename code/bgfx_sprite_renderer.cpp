@@ -331,7 +331,11 @@ bool Sprite_Renderer_Run_Terrain_Pass(TerrainPassType const & pass, std::uint16_
 	bgfx::FrameBufferHandle target = bgfx::createFrameBuffer(2, attachments, true);
 	bgfx::TextureHandle readback = bgfx::createTexture2D(width, height, false, 1, bgfx::TextureFormat::RGBA8, BGFX_TEXTURE_BLIT_DST | BGFX_TEXTURE_READ_BACK);
 
-	bool ready = bgfx::isValid(buffer) && bgfx::isValid(target) && bgfx::isValid(readback);
+	// A copy of the color so far, for darkening quads in later layers to read.
+	bgfx::TextureHandle under = bgfx::createTexture2D(width, height, false, 1, bgfx::TextureFormat::RGBA8,
+			BGFX_TEXTURE_BLIT_DST | BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP | BGFX_SAMPLER_POINT);
+
+	bool ready = bgfx::isValid(buffer) && bgfx::isValid(target) && bgfx::isValid(readback) && bgfx::isValid(under);
 	for (bgfx::TextureHandle texture : textures) {
 		ready = ready && bgfx::isValid(texture);
 	}
@@ -357,27 +361,54 @@ bool Sprite_Renderer_Run_Terrain_Pass(TerrainPassType const & pass, std::uint16_
 		bgfx::setState(writeall | BGFX_STATE_DEPTH_TEST_ALWAYS);
 		bgfx::submit(VIEW_TERRAIN_COMPARE, _TerrainInitProgram);
 
-		// Neighbouring quads with the same depth rule share a submission, which keeps order.
-		std::size_t first = 0;
-		while (first < pass.QuadCount) {
-			bool const depthtest = pass.Quads[first].DepthTest;
-			std::size_t last = first + 1;
-			bool const strict = pass.Quads[first].StrictDepth;
-			while (last < pass.QuadCount && pass.Quads[last].DepthTest == depthtest && pass.Quads[last].StrictDepth == strict) {
-				last++;
+		int layers = 1;
+		for (std::size_t i = 0; i < pass.QuadCount; i++) {
+			layers = pass.Quads[i].Layer >= layers ? pass.Quads[i].Layer + 1 : layers;
+		}
+
+		for (int layer = 0; layer < layers; layer++) {
+			// Each layer is a frame of its own. Its copy is made before its draws.
+			if (layer != 0) {
+				bgfx::frame();
+				bgfx::TextureRegion copy;
+				copy.handle = under;
+				bgfx::TextureRegion current;
+				current.handle = attachments[0];
+				bgfx::blit(VIEW_TERRAIN_COMPARE, copy, current);
 			}
 
-			bgfx::setUniform(_TerrainSize, size);
-			bgfx::setUniform(_TerrainRows, rows);
-			for (int i = 0; i < 4; i++) {
-				bgfx::setTexture((std::uint8_t)i, _TerrainSamplers[i], textures[2 + i]);
+			// Neighbouring quads with the same depth rule share a submission, which keeps order.
+			std::size_t first = 0;
+			while (first < pass.QuadCount) {
+				if (pass.Quads[first].Layer != layer) {
+					first++;
+					continue;
+				}
+				bool const depthtest = pass.Quads[first].DepthTest;
+				bool const strict = pass.Quads[first].StrictDepth;
+				bool const keep = pass.Quads[first].KeepDepth;
+				std::size_t last = first + 1;
+				while (last < pass.QuadCount && pass.Quads[last].Layer == layer
+						&& pass.Quads[last].DepthTest == depthtest && pass.Quads[last].StrictDepth == strict
+						&& pass.Quads[last].KeepDepth == keep) {
+					last++;
+				}
+
+				// A copied render target is upside down where the origin is at the bottom.
+				float const flip = layer != 0 && caps->originBottomLeft ? 1.0f : 0.0f;
+				float const layerrows[4] = { rows[0], rows[1], rows[2], flip };
+				bgfx::setUniform(_TerrainSize, size);
+				bgfx::setUniform(_TerrainRows, layerrows);
+				for (int i = 0; i < 4; i++) {
+					bgfx::setTexture((std::uint8_t)i, _TerrainSamplers[i], textures[2 + i]);
+				}
+				bgfx::setTexture(4, _UnderSampler, layer == 0 ? textures[0] : under);
+				bgfx::setVertexBuffer(0, buffer, (std::uint32_t)((first + 1) * 6), (std::uint32_t)((last - first) * 6));
+				std::uint64_t const compare = strict ? BGFX_STATE_DEPTH_TEST_LESS : BGFX_STATE_DEPTH_TEST_LEQUAL;
+				bgfx::setState(depthtest ? ((keep ? writecolor : writeall) | compare) : writecolor);
+				bgfx::submit(VIEW_TERRAIN_COMPARE, _TerrainProgram);
+				first = last;
 			}
-			bgfx::setTexture(4, _UnderSampler, textures[0]);
-			bgfx::setVertexBuffer(0, buffer, (std::uint32_t)((first + 1) * 6), (std::uint32_t)((last - first) * 6));
-			std::uint64_t const compare = strict ? BGFX_STATE_DEPTH_TEST_LESS : BGFX_STATE_DEPTH_TEST_LEQUAL;
-			bgfx::setState(depthtest ? (writeall | compare) : writecolor);
-			bgfx::submit(VIEW_TERRAIN_COMPARE, _TerrainProgram);
-			first = last;
 		}
 
 		bgfx::TextureRegion destination;
@@ -406,6 +437,7 @@ bool Sprite_Renderer_Run_Terrain_Pass(TerrainPassType const & pass, std::uint16_
 		Release(texture);
 	}
 	Release(readback);
+	Release(under);
 	if (bgfx::isValid(target)) {
 		bgfx::destroy(target);		// Destroys its attachments.
 	}

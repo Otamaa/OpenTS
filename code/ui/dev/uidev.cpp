@@ -431,7 +431,7 @@ bool UIDev_Active(void)
 }
 
 
-static void Create_Context(UIRmlRenderClass const & render)
+void Create_Context(UIRmlRenderClass const & render)
 {
 	if (_Context == NULL) {
 		IMGUI_CHECKVERSION();
@@ -516,9 +516,8 @@ void UIDev_Tick(void)
 	ImGui::GetStyle().FontScaleDpi = ratio;
 
 	ImGui::NewFrame();
-	if (_Shown) {
-		Draw_Benchmark_Window();
-	}
+	if (_Shown)
+	Draw_Benchmark_Window();
 	if (_ShowGPUReport) {
 		Draw_GPU_Report_Window();
 	}

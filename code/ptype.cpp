@@ -10,32 +10,30 @@
 #include "always.h"
 
 #include "ptype.h"
-#include "scenario.h"
-#include "palette.h"
-#include "coord.h"
-#include "rules.h"
-#include "dsurface.h"
-#include "globals.h"
-#include "dbgprint.h"
-#include "convert.h"
-#include "ccrand.h"
-#include "asset/assetref.h"
-#include "_surface.h"
+
+#include "_convert.h"
 #include "_palette.h"
 #include "_rules.h"
-#include "_convert.h"
-
+#include "_surface.h"
+#include "asset/assetref.h"
 #include "ccini.h"
+#include "ccrand.h"
+#include "convert.h"
+#include "coord.h"
+#include "dbgprint.h"
+#include "drawercache.h"
+#include "dsurface.h"
 #include "findmake.h"
 #include "globals.h"
 #include "incdec.h"
+#include "palette.h"
+#include "rules.h"
 #include "savestream.h"
+#include "scenario.h"
 #include "sun.h"
 #include "swizzle.h"
 #include "tracker.h"
 #include "warhead.h"
-
-#include "drawercache.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -43,12 +41,6 @@
 #include <memory>
 #include <string>
 
-/// <summary>
-/// Constructs a particle type of the specified name.
-/// The new type is added to the particle type heap so that the rules parser and the
-/// particle system can find it by name later on.
-/// </summary>
-/// <param name="ininame">The INI name that identifies this particle type.</param>
 ParticleTypeClass::ParticleTypeClass(char const * ininame) :
 	BASECLASS(ininame),
 	FetchedDrawer(NULL),
@@ -78,6 +70,11 @@ ParticleTypeClass::ParticleTypeClass(char const * ininame) :
 	DeathSystem(),
 	SpawnChance(1),
 	PaletteName(),
+	IsColorFading(false),
+	FadeColor(0, 0, 0),
+	FadeStartState(-1),
+	FadeEndState(-1),
+	FadeStrength(100),
 	LifetimeRange(0),
 	VelocityRange(0),
 	StartStateRange(0),
@@ -110,11 +107,6 @@ ParticleTypeClass::ParticleTypeClass(char const * ininame) :
 }
 
 
-/// <summary>
-/// Destroys the particle type object.
-/// Every reference to this type is severed and the type is removed from the particle
-/// type heap before it goes away.
-/// </summary>
 ParticleTypeClass::~ParticleTypeClass(void)
 {
 	Detach_This_From_All(this);
@@ -122,17 +114,12 @@ ParticleTypeClass::~ParticleTypeClass(void)
 	ParticleTypes.Delete(this);
 	if (FetchedDrawer) Drawer_Cache().Release(FetchedDrawer);
 
+	for (auto & [_fade, conv] : FadeConvert) {
+			if (conv.Convert) Drawer_Cache().Release(conv.Convert);
+	}
 }
 
 
-/// <summary>
-/// Fetches this particle type's settings from the rules database.
-/// This routine reads the appearance, motion, damage and state machine values that
-/// decide how particles of this type look and behave once the particle system starts
-/// spawning them.
-/// </summary>
-/// <param name="ini">The INI database to read the particle's section from.</param>
-/// <returns>bool; Was the particle type data read?</returns>
 bool ParticleTypeClass::Read_INI(CCINIClass const & ini)
 {
 	if (BASECLASS::Read_INI(ini)) {
@@ -180,6 +167,13 @@ bool ParticleTypeClass::Read_INI(CCINIClass const & ini)
 		std::snprintf(ImpactSystem, sizeof(ImpactSystem), "%s", ini.Get_String(IniName, "ImpactSystem", ImpactSystem).c_str());
 		std::snprintf(WaterImpactSystem, sizeof(WaterImpactSystem), "%s", ini.Get_String(IniName, "WaterImpactSystem", WaterImpactSystem).c_str());
 		std::snprintf(DeathSystem, sizeof(DeathSystem), "%s", ini.Get_String(IniName, "DeathSystem", DeathSystem).c_str());
+		if (ini.Is_Present(IniName, "FadeColor")) {
+			IsColorFading = true;
+			FadeColor = ini.Get_RGBClass(IniName, "FadeColor", FadeColor);
+		}
+		FadeStartState = ini.Get_Int(IniName, "FadeStartState", FadeStartState);
+		FadeEndState = ini.Get_Int(IniName, "FadeEndState", FadeEndState);
+		FadeStrength = std::clamp(ini.Get_Int(IniName, "FadeStrength", FadeStrength), 0, 100);
 		LifetimeRange = std::max(ini.Get_Int(IniName, "LifetimeRange", LifetimeRange), 0);
 		VelocityRange = std::max(ini.Get_Float(IniName, "VelocityRange", VelocityRange), 0.0);
 		StartStateRange = std::max(ini.Get_Int(IniName, "StartStateRange", StartStateRange), 0);
@@ -238,56 +232,36 @@ bool ParticleTypeClass::Read_INI(CCINIClass const & ini)
 		}
 		MaxEC = std::max<int>(MaxEC, 1);
 
-		return(true);
+		return (true);
 	}
-	return(false);
+	return (false);
 }
 
 
-/// <summary>
-/// Converts a particle name into a particle type number.
-/// This routine is used while the rules are being parsed. A name that has not been
-/// declared yet gets a particle type created for it, so that the reference can be
-/// satisfied whichever order the declarations happen to appear in.
-/// </summary>
-/// <returns>Returns with the particle type of that name, or PARTICLE_NONE if no particle
-/// was named.</returns>
 ParticleType ParticleTypeClass::From_Name(char const * name)
 {
 	if (name != NULL && stricmp(name, "<none>")) {
 		for (int index = PARTICLE_FIRST; index < ParticleTypes.Count(); index++) {
 			if (stricmp(name, ParticleTypes[index]->Name()) == 0) {
-				return(ParticleType(index));
+				return (ParticleType(index));
 			}
 		}
-		ParticleTypeClass *ptr = new ParticleTypeClass(name);
-		return(ParticleType(ParticleTypes.ID(ptr)));
-
+		ParticleTypeClass * ptr = new ParticleTypeClass(name);
+		return (ParticleType(ParticleTypes.ID(ptr)));
 	}
-	return(PARTICLE_NONE);
+	return (PARTICLE_NONE);
 }
 
 
-/// <summary>
-/// Fetches the name of the specified particle type.
-/// </summary>
-/// <returns>Returns with a pointer to the particle's name, or NULL if the particle type is
-/// not a legal one.</returns>
 const char * ParticleTypeClass::Name_From(ParticleType particle)
 {
 	if ((unsigned)particle < (unsigned)ParticleTypes.Count()) {
-		return(ParticleTypes[particle]->Name());
+		return (ParticleTypes[particle]->Name());
 	}
-	return(NULL);
+	return (NULL);
 }
 
 
-/// <summary>
-/// Adds this particle type's data to a running checksum.
-/// This routine is used by the multiplayer synchronization check so that a rules
-/// mismatch between the machines in a game can be spotted.
-/// </summary>
-/// <param name="crc">The checksum engine to submit the data to.</param>
 void ParticleTypeClass::Compute_CRC(CRCEngine & crc) const
 {
 	BASECLASS::Compute_CRC(crc);
@@ -347,6 +321,13 @@ void ParticleTypeClass::Compute_CRC(CRCEngine & crc) const
 	for (char letter : DeathSystem) {
 		crc((int)letter);
 	}
+	crc(IsColorFading);
+	crc(FadeColor.Get_Red());
+	crc(FadeColor.Get_Green());
+	crc(FadeColor.Get_Blue());
+	crc(FadeStartState);
+	crc(FadeEndState);
+	crc(FadeStrength);
 	crc(LifetimeRange);
 	crc(VelocityRange);
 	crc(StartStateRange);
@@ -361,14 +342,10 @@ void ParticleTypeClass::Compute_CRC(CRCEngine & crc) const
 
 ClassID ParticleTypeClass::Class_ID(void) const
 {
-	return(ClassID_ParticleTypeClass);
+	return (ClassID_ParticleTypeClass);
 }
 
 
-/// <summary>
-/// Re-attaches the artwork this particle type names.
-/// The normal image is fetched again once the members have been read.
-/// </summary>
 void ParticleTypeClass::Post_Load(void)
 {
 	BASECLASS::Post_Load();
@@ -377,10 +354,6 @@ void ParticleTypeClass::Post_Load(void)
 }
 
 
-/// <summary>
-/// Lists the members this particle type carries.
-/// </summary>
-/// <param name="stream">The stream carrying the members.</param>
 void ParticleTypeClass::Serialize(SaveStreamClass & stream)
 {
 	BASECLASS::Serialize(stream);
@@ -427,6 +400,11 @@ void ParticleTypeClass::Serialize(SaveStreamClass & stream)
 	stream.Serialize(ImpactSystem);
 	stream.Serialize(WaterImpactSystem);
 	stream.Serialize(DeathSystem);
+	stream.Serialize(IsColorFading);
+	stream.Serialize(FadeColor);
+	stream.Serialize(FadeStartState);
+	stream.Serialize(FadeEndState);
+	stream.Serialize(FadeStrength);
 	stream.Serialize(LifetimeRange);
 	stream.Serialize(VelocityRange);
 	stream.Serialize(StartStateRange);
@@ -439,26 +417,12 @@ void ParticleTypeClass::Serialize(SaveStreamClass & stream)
 }
 
 
-/// <summary>
-/// Fetches the particle type of the specified name, creating it if necessary.
-/// This routine is used by the rules parser so that a particle type can be referred to
-/// before its own declaration has been read.
-/// </summary>
-/// <returns>Returns with a pointer to the particle type that goes by that name.</returns>
 ParticleTypeClass * ParticleTypeClass::Find_Or_Make(char const * name)
 {
-	return(TFind_Or_Make<ParticleTypeClass>(name, ParticleTypes));
+	return (TFind_Or_Make<ParticleTypeClass>(name, ParticleTypes));
 }
 
 
-/// <summary>
-/// Removes any reference this particle type has to the specified object.
-/// This routine is called when an object is about to disappear so that nothing is left
-/// pointing at it. For a particle type, the only such reference is the warhead it
-/// inflicts its damage with.
-/// </summary>
-/// <param name="target">Pointer to the object that is about to be destroyed.</param>
-/// <param name="all">Should the detachment be forced?</param>
 void ParticleTypeClass::Detach(AbstractClass const * target, bool all)
 {
 	BASECLASS::Detach(target, all);
@@ -469,17 +433,9 @@ void ParticleTypeClass::Detach(AbstractClass const * target, bool all)
 }
 
 
-/// <summary>
-/// Converts a particle behavior name into a behavior type.
-/// This routine is used when reading the "BehavesLike" entry of a particle declaration.
-/// The behavior chosen decides which of the specialized particle logic routines will
-/// drive particles of that type.
-/// </summary>
-/// <returns>Returns with the behavior that matches the name, or BEHAVIOR_NONE if the name
-/// is not recognized.</returns>
 ParticleBehaviorType Particle_Behavior_From_Name(char const * name)
 {
-	static char const * _BehaviorNames[BEHAVIOR_COUNT] = {
+	static constexpr char const * _BehaviorNames[BEHAVIOR_COUNT] = {
 		"Gas",
 		"Smoke",
 		"Fire",
@@ -495,101 +451,103 @@ ParticleBehaviorType Particle_Behavior_From_Name(char const * name)
 
 	for (ParticleBehaviorType behavior = BEHAVIOR_FIRST; behavior < BEHAVIOR_COUNT; behavior++) {
 		if (!strcmpi(name, _BehaviorNames[behavior])) {
-			return(behavior);
+			return (behavior);
 		}
 	}
-	return(BEHAVIOR_NONE);
+	return (BEHAVIOR_NONE);
 }
 
 
-/// <summary>
-/// Fetches the run time type identifier of this object.
-/// </summary>
-/// <returns>Returns with RTTI_PARTICLETYPE.</returns>
 RTTIType ParticleTypeClass::Fetch_RTTI(void) const
 {
-	return(RTTI_PARTICLETYPE);
+	return (RTTI_PARTICLETYPE);
 }
 
 
-/// <summary>
-/// Places an object of this particle type onto the map.
-/// This routine is the scenario placement hook. A particle is not a map object, so it
-/// cannot be placed this way and the request is always refused.
-/// </summary>
-/// <returns>bool; Was the particle placed?</returns>
 bool ParticleTypeClass::Create_And_Place(Cell const & , HouseClass * house) const
 {
-	return(false);
+	return (false);
 }
 
 
-/// <summary>
-/// Creates an object of this particle type.
-/// This routine is the generic object type creation hook. Particles are never
-/// manufactured through it -- the particle system spawns them directly -- so the
-/// request is always refused.
-/// </summary>
-/// <returns>Returns with a pointer to the object created. This is always NULL.</returns>
 ObjectClass * ParticleTypeClass::Create_One_Of(HouseClass *) const
 {
-	return(NULL);
+	return (NULL);
 }
 
 
 int ParticleTypeClass::Extra_Lifetime(void) const
 {
-	return(LifetimeRange > 0 ? Scen->RandomNumber(0, LifetimeRange) : 0);
+	return (LifetimeRange > 0 ? Scen->RandomNumber(0, LifetimeRange) : 0);
 }
 
 
 float ParticleTypeClass::Extra_Speed(void) const
 {
-	return(VelocityRange > 0 ? (float)Random_Double(0.0, VelocityRange) : 0.0f);
+	return (VelocityRange > 0 ? (float)Random_Double(0.0, VelocityRange) : 0.0f);
 }
 
 
-/// <summary>
-/// How many states past StartStateAI a new particle begins, short of the end state.
-/// </summary>
 int ParticleTypeClass::Extra_State(void) const
 {
 	int const range = std::min(StartStateRange, EndStateAI - StartStateAI - 1);
-	return(range > 0 ? Scen->RandomNumber(0, range) : 0);
+	return (range > 0 ? Scen->RandomNumber(0, range) : 0);
 }
 
 
 int ParticleTypeClass::Shown_Translucency(int state, int translucency) const
 {
 	if (EndTranslucencyState >= 0 && state >= EndTranslucencyState) {
-		return(std::max(translucency, EndTranslucency));
+		return (std::max(translucency, EndTranslucency));
 	}
-	return(translucency);
+	return (translucency);
 }
 
 
-/// <summary>
-/// Fetches the drawer for this particle's shape. Each palette is loaded once, when first drawn;
-/// a file that is missing leaves the animation palette in use.
-/// </summary>
-ConvertClass & ParticleTypeClass::Drawer(void) const
+ConvertClass & ParticleTypeClass::Drawer(int state) const
 {
-
-	if (PaletteName[0] == '\0') {
-		return(*AnimDrawer);
+	int const steps = 8;
+	int level = 0;
+	if (IsColorFading) {
+		int const first = FadeStartState >= 0 ? FadeStartState : StartStateAI;
+		int const last = std::max(FadeEndState >= 0 ? FadeEndState : EndStateAI - 1, first + 1);
+		level = std::clamp((state - first) * steps / (last - first), 0, steps);
 	}
+	auto PalFallback = [this]() {
+		if (PaletteName[0] == '\0') {
+			return (AnimDrawer);
+		}
 
-	if (!FetchedDrawer) {
 		PaletteClass palette_data;
-		Load_Art_Palette(PaletteName, palette_data);
-		FetchedDrawer = Drawer_Cache().Acquire(palette_data, GamePalette, *VisibleSurface, NUM_INTENSITY_LEVELS);
-	}else {
-		DebugString("%s not found; [%s] uses the animation palette.\n", PaletteName, Name());
-		return(*AnimDrawer);
+		if (!Load_Art_Palette(PaletteName, palette_data)) return (AnimDrawer);
+
+		if (!FetchedDrawer) {
+			FetchedDrawer = Drawer_Cache().Acquire(palette_data, GamePalette, *VisibleSurface, NUM_INTENSITY_LEVELS);
+		}
+
+		return (FetchedDrawer);
+	};
+
+	if (level <= 0) {
+		return (*PalFallback());
 	}
 
-	return (*FetchedDrawer);
-	
+	char const * const file = PaletteName[0] != '\0' ? PaletteName : "ANIM.PAL";
+	std::string key = file;
+	auto find = FadeConvert[level];
+
+	if (!find.isSearched) {
+		key += '/' + std::to_string(level) + '/' + std::to_string(FadeStrength) + '/' + std::to_string(FadeColor.Get_Red()) + '/' + std::to_string(FadeColor.Get_Green()) + '/' + std::to_string(FadeColor.Get_Blue());
+
+		PaletteClass palette_data;
+		if (Load_Art_Palette(key.c_str(), palette_data)) {
+			find.Convert = Drawer_Cache().Acquire(palette_data, GamePalette, *VisibleSurface, NUM_INTENSITY_LEVELS);
+		}
+
+		find.isSearched = true;
+	}
+
+	return (*(find.Convert ? find.Convert : PalFallback()));
 }
 
 
@@ -601,23 +559,18 @@ Coord ParticleTypeClass::Flutter_Offset(void) const
 		x = Scen->RandomNumber(-Flutter, Flutter);
 		y = Scen->RandomNumber(-Flutter, Flutter);
 	}
-	return(Coord(x, y, RiseSpeed));
+	return (Coord(x, y, RiseSpeed));
 }
 
 
-/// <summary>
-/// Turns a falling velocity around, if this type has a bounce left and fell fast enough that the
-/// bounce would show.
-/// </summary>
 bool ParticleTypeClass::Try_Bounce(int & bounces, float & x, float & y, float & z) const
 {
 	if (bounces >= BounceCount || z >= 0 || -z * BounceDamping <= Rule->Gravity * 2) {
-		return(false);
+		return (false);
 	}
 	bounces++;
 	x *= BounceDamping;
 	y *= BounceDamping;
 	z *= -BounceDamping;
-	return(true);
+	return (true);
 }
-

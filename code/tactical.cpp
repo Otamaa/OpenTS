@@ -333,6 +333,9 @@ Coord Tactical::Pixel_To_Coord_Absolute(Point2D const & pixel)
 }
 
 
+/// <summary>
+/// With a negative speed, the view is there at once. A speed that doesn't exist does nothing.
+/// </summary>
 void Tactical::Setup_Trigger_Scroll(Coord const & coord, int speed)
 {
 	static float _speeds[SCROLL_SPEED_COUNT] = {
@@ -343,13 +346,23 @@ void Tactical::Setup_Trigger_Scroll(Coord const & coord, int speed)
 		0.0600f
 	};
 
-	MoveFactor = 0;
-	MoveSpeed = _speeds[speed];
+	if (speed >= SCROLL_SPEED_COUNT) return;
+
+	Map.Break_Follow_Mode();
 
 	Point2D to;
 	Coord_To_Pixel(coord, to);
 	to.X += TacPixelX;
 	to.Y += TacPixelY;
+
+	MoveFactor = 0;
+	if (speed < 0) {
+		MoveSpeed = 0;
+		Set_Tactical_Position(to);
+		return;
+	}
+
+	MoveSpeed = _speeds[speed];
 	MoveTo = to;
 	MoveFrom = TacticalCoord;
 }
@@ -985,6 +998,7 @@ void Tactical::Render(Surface & surface, bool fullredraw, int drawpass)
 			// Draw the ground with the buildings, and all terrain objects that aren't animated.
 			Wipe_Depth(fullredraw, xoffset, yoffset, bounds);
 			Render_Shroud(xpanrect, ypanrect, bounds, fullredraw);
+			Tile_Recorder_Begin_Pass();
 			if (fullredraw) {
 				Terrain_Compare_Begin(*LogicalSurface);
 			}

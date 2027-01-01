@@ -28,6 +28,9 @@ class LightConvertClass : public ConvertClass
 
 		virtual void Apply_Tint(int red_tint, int green_tint, int blue_tint, bool ion_light);
 
+		// Read only views for the asset manager.
+		PaletteClass const & Art_Palette(void) const { return(ArtPalette); }
+		bool const * Tint_Mask(void) const { return(TintMask); }
 		void Add_Reference(void) {ReferenceCount++;}
 		void Remove_Reference(void) {ReferenceCount--;}
 

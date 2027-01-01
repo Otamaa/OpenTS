@@ -268,12 +268,12 @@ IonCannonDamage=700     ; integer, set it above 0
 IonCannonWarhead=       ; WarheadType, required
 
 [AudioVisual]
-IonBeam=                ; AnimType, required, the beam
-IonBlast=               ; AnimType, required, the explosion on land
-SplashList=             ; list of AnimTypes, required, the last one is for water
+IonBeam=                ; AnimType, the beam
+IonBlast=               ; AnimType, the explosion on land
+SplashList=             ; list of AnimTypes, the last one is for water
 ```
 
-The strike does damage in the target cell and the eight cells around it, like any other [explosion](/systems/warheads/#explosion-damage). It also damages the player's own and allied units and buildings. Nobody gets experience for what it destroys.
+The strike normally does damage in the target cell and the eight cells around it, like any other [explosion](/systems/warheads/#explosion-damage). It also damages the player's own and allied units and buildings. Nobody gets experience for what it destroys.
 
 Infantry and vehicles near the target usually stop for a moment while the shock wave passes.
 

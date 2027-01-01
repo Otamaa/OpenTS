@@ -67,6 +67,9 @@ These are for sounds from `soundmd.ini` of Yuri's Revenge.
 | `0%` in `Verses` | Keep it, and add [`ForceFire.<armor>=no`](/keys/forcefire/#scope-warheadtype), or players can still order an attack. |
 | `1%` in `Verses` | Keep it, and add [`PassiveAcquire.<armor>=no`](/keys/passiveacquire/#scope-warheadtype), or units attack such targets automatically. For a mod of Yuri's Revenge, also add [`Retaliate.<armor>=no`](/keys/retaliate/#scope-warheadtype). |
 | `2%` in `Verses`, only Yuri's Revenge | Keep it, and add `PassiveAcquire.<armor>=no`. |
+| A warhead without [`CellSpread`](/keys/cellspread/) | Add `CellSpread=0`. Without it, OpenTS uses [`Spread`](/keys/spread/#scope-warheadtype), and the explosion can damage everything within 1.5 cells. |
+| `CellSpread` on a weapon against large buildings | Check the damage, and raise [`BuildingModifier`](/keys/buildingmodifier/) if it is too low. In Red Alert 2, an explosion damages a building once for each of its cells in the radius, in OpenTS only once. |
+| [`MinDamage`](/keys/mindamage/#scope-global-rules) in `[CombatDamage]` | Set it to `0`. It has no effect in Red Alert 2. In OpenTS, armor types with `0%` in `Verses` would still take this damage. |
 | `ElitePrimary` | Rename it to [`Elite`](/keys/elite/). |
 | `EliteSecondary` | There is no second elite weapon. The unit still uses its `Secondary`. |
 | [`NeverUse=yes`](/keys/neveruse/) on a `Primary` or `ElitePrimary` weapon | Remove it, or the weapon is never fired. In Red Alert 2, it only works on the second weapon. |
@@ -91,7 +94,7 @@ These are for sounds from `soundmd.ini` of Yuri's Revenge.
 | --- | --- |
 | [`Agent=yes`](/keys/agent/) on a spy | Also set [`Infiltrate=yes`](/keys/infiltrate/), and don't set `Engineer=yes`. The enemy buildings need [`Capturable=yes`](/keys/capturable/). [Spies](/systems/capture/#spies) only show what a building does. They don't steal credits, turn off the power or reset superweapons. |
 | `Thief=yes` | Use [`VehicleThief=yes`](/keys/vehiclethief/) for infantry that steals vehicles. |
-| `CanDisguise`, `PermaDisguise` | Use [`Disguised=yes`](/keys/disguised/). It is only for infantry, which then always looks like the infantry type in [`Disguise`](/systems/capture/#disguise) to other players. |
+| `CanDisguise`, `PermaDisguise` | Use [`Disguised=yes`](/keys/disguised/). It is only for infantry, which then always looks like the infantry type in [`Disguise`](/systems/capture/#disguise) to enemy players. |
 
 ### Buildings and power
 
@@ -99,6 +102,7 @@ These are for sounds from `soundmd.ini` of Yuri's Revenge.
 | --- | --- |
 | [`SensorsSight`](/keys/sensorssight/) on a building without `SensorArray=yes` | Remove it if the building shouldn't detect anything. In Red Alert 2, only a building with `SensorArray=yes` does. On units, `SensorsSight` works the same in both games. |
 | [`SensorArray=yes`](/keys/sensorarray/) without `SensorsSight` | Set [`CloakRadiusInCells=0`](/keys/cloakradiusincells/) if the building shouldn't detect anything. Otherwise OpenTS uses this radius, which is `20` by default. It is also the radius of a cloak generator. |
+| `SAM=yes` on a building | Set [`AG=no`](/keys/ag/) on the projectile of its weapon if it should only attack targets in the air. OpenTS ignores `SAM`, so the building also attacks jumpjets, and it no longer fires both weapons at the same time. |
 | `PrerequisiteProc` in `[General]`, or `PROC` in [`Prerequisite`](/keys/prerequisite/) | Replace `PROC` with the ID of a refinery. OpenTS can't check for any refinery, and ignores `PROC` if there is no building with this ID. |
 | `MinLowPowerProductionSpeed` | Rename it to [`MinProductionSpeed`](/keys/minproductionspeed/), and set [`WorstLowPowerBuildRateCoefficient`](/keys/worstlowpowerbuildratecoefficient/) to the same value or lower. The higher one of the two counts. |
 | `MaxLowPowerProductionSpeed` | Rename it to [`BestLowPowerBuildRateCoefficient`](/keys/bestlowpowerbuildratecoefficient/), and don't set it lower than [the other two settings](/systems/power/#build-speed) for the build speed. If the mod doesn't have this setting, add `BestLowPowerBuildRateCoefficient=0.9`, the default of Yuri's Revenge. |

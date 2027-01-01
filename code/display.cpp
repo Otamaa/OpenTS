@@ -46,6 +46,7 @@
 #include "_tactica.h"
 #include "_tooltip.h"
 #include "_zbuffer.h"
+#include "aircrafttracker.h"
 #include "airctype.h"
 #include "animtype.h"
 #include "astar.h"
@@ -77,8 +78,8 @@
 #include "rules.h"
 #include "savestream.h"
 #include "session.h"
-#include "smudtype.h"
 #include "sidebar.h"
+#include "smudtype.h"
 #include "suprtype.h"
 #include "surface.h"
 #include "tactical.h"
@@ -87,8 +88,8 @@
 #include "terrtype.h"
 #include "uitooltip.h"
 #include "unittype.h"
-#include "vein.h"
 #include "vector3.h"
+#include "vein.h"
 #include "vox.h"
 #include "waypoint.h"
 #include "xpipe.h"
@@ -244,6 +245,7 @@ void DisplayClass::Init_Clear(void)
 	for (LayerType layer = LAYER_FIRST; layer < LAYER_COUNT; layer++) {
 		Layer[layer].Init();
 	}
+	AircraftTracker.Clear();
 }
 
 
@@ -867,6 +869,10 @@ void DisplayClass::Submit(ObjectClass * object)
 		if (layer != LAYER_NONE) {
 			if (Layer[layer].Submit(object, (layer == LAYER_GROUND))) {
 				((ObjectClass *)object)->Layer = layer;
+				FootClass * foot = ((ObjectClass *)object)->As_FootClass();
+				if (foot != NULL && (layer == LAYER_AIR || layer == LAYER_TOP)) {
+					AircraftTracker.Track(foot);
+				}
 			}
 		}
 	}
@@ -897,6 +903,10 @@ void DisplayClass::Remove(ObjectClass const * object)
 	assert(object->IsActive);
 
 	if (object) {
+		FootClass * foot = ((ObjectClass *)object)->As_FootClass();
+		if (foot != NULL) {
+			AircraftTracker.Untrack(foot);
+		}
 		if (object->Layer != LAYER_NONE) {
 			if (std::erase(Layer[object->Layer], (ObjectClass *)object) > 0) {
 				((ObjectClass *)object)->Layer = LAYER_NONE;
@@ -1181,7 +1191,12 @@ ObjectClass * DisplayClass::Cell_Object(Cell const & cell, Point2D const & point
 ObjectClass * DisplayClass::Next_Object(ObjectClass * object) const
 {
 	// Original's layer-search order, now a constexpr std::array.
-	constexpr std::array<LayerType, 4> LAYER_ORDER {LAYER_UNDERGROUND, LAYER_GROUND, LAYER_AIR, LAYER_TOP};
+	constexpr std::array<LayerType, 4> LAYER_ORDER {
+		LAYER_UNDERGROUND, 
+		LAYER_GROUND, 
+		LAYER_AIR, 
+		LAYER_TOP
+	};
 
 	// C++23: std::ranges::to materialises the lazy pipeline into a vector.
 	//   transform:  LayerType -> std::vector<ObjectClass*>&  (the layer's bucket)
@@ -1228,7 +1243,12 @@ ObjectClass * DisplayClass::Prev_Object(ObjectClass * object) const
 	// Layers in the *opposite* order of the original `_layers` array,
 	// so that `views::reverse` below produces:
 	//   TOP[last..0], AIR[last..0], GROUND[last..0], UNDERGROUND[last..0]
-	constexpr std::array<LayerType, 4> LAYER_ORDER {LAYER_UNDERGROUND, LAYER_GROUND, LAYER_AIR, LAYER_TOP};
+	constexpr std::array<LayerType, 4> LAYER_ORDER {
+		LAYER_UNDERGROUND, 
+		LAYER_GROUND, 
+		LAYER_AIR, 
+		LAYER_TOP
+	};
 
 	// Lazy pipeline → materialised once via C++23 std::ranges::to.
 	//   transform  : LayerType -> const std::vector<ObjectClass*>&
@@ -2281,7 +2301,7 @@ void Bandbox_Selection_Callback(ObjectClass *object)
  *=============================================================================================*/
 void DisplayClass::Mouse_Left_Press(Point2D const & point)
 {
-	if (!IsRepairMode && !IsPowerMode && !IsSellMode && IsTargettingMode == SUPER_NONE && !PendingObject) {
+	if (!IsRepairMode && !IsPowerMode && !IsSellMode && IsTargettingMode == SUPER_NONE && !PendingObject && !Session.Is_Replay()) {
 		IsTentative = true;
 		BandX = point.X;
 		BandY = point.Y;
@@ -2952,6 +2972,9 @@ bool DisplayClass::Read_INI(CCINIClass const & ini)
 	}
 
 	Cell homecell = Scen->Get_Waypoint_Cell(Scen->GlobalFlags[0].Value ? Scen->AltHome : Scen->Home);
+	if (homecell == CELL_NONE) {
+		homecell = Cell((PlayRect.Width + PlayRect.Height) / 2, (PlayRect.Width + PlayRect.Height) / 2);
+	}
 	Scen->Views[0] = Scen->Views[1] = Scen->Views[2] = Scen->Views[3] = homecell;
 	Coord homecoord = homecell;
 	TacticalMap->Set_Tactical_Position(homecoord);
@@ -3182,18 +3205,16 @@ int DisplayClass::Stash_Map_State(void * stash, int)
 
 	int count = 0;
 
-	for (int i = 0; i < WAYPT_COUNT; i++) {
-		if (Scen->Is_Valid_Waypoint((WAYPOINT)i)) {
+	for (auto const & waypoint : Scen->Get_Waypoints()) {
 
-			(*(int *)data) = i;
-			data += sizeof(i);
+		(*(int *)data) = waypoint.Number;
+		data += sizeof(int);
 
-			int val = Scen->Get_Waypoint_Cell((WAYPOINT)i).X + Scen->Get_Waypoint_Cell((WAYPOINT)i).Y * 1000;
-			(*(int *)data) = val;
-			data += sizeof(val);
+		int val = Cell_To_INI_Value(waypoint.Position);
+		(*(int *)data) = val;
+		data += sizeof(val);
 
-			count++;
-		}
+		count++;
 	}
 
 	int *nptr = (int *)data;
@@ -3273,8 +3294,7 @@ void DisplayClass::Restore_Map_State(void * stash)
 		int val = (*(int *)data);
 		data += sizeof(val);
 
-		Cell cell(val % 1000, val / 1000);
-		Scen->Set_Waypoint(wp, cell);
+		Scen->Set_Waypoint(wp, Cell_From_INI_Value(val));
 		wcount--;
 	}
 
@@ -3528,7 +3548,8 @@ bool DisplayClass::Load(SaveStreamClass & stream)
 		result = Layer[layer].Load(stream);
 		if (!result) break;
 	}
-	return(result);
+	AircraftTracker.Serialize(stream);
+	return(result && !stream.Was_Error());
 }
 
 
@@ -3539,7 +3560,8 @@ bool DisplayClass::Save(SaveStreamClass & stream)
 		result = Layer[layer].Save(stream);
 		if (!result) break;
 	}
-	return(result);
+	AircraftTracker.Serialize(stream);
+	return(result && !stream.Was_Error());
 }
 
 
@@ -3718,6 +3740,8 @@ void DisplayClass::Active_Click(ObjectClass * object, Cell cell, ActionType acti
 									diff2 = abs(trycell.Y - cell.Y);
 									if (diff1 > diff2) diff2 = diff1;
 									zone = diff2 + 3;
+									// The result is ignored, so the unit gets the fallback cell in
+									// any case.
 									Search.Test_Cell_Walk(trycell, cell, mover, Map[trycell].IsUnderBridge, Map[cell].IsUnderBridge, MZONE_NONE);
 									chosen = &fallback_cell;
 								} else {
@@ -3745,6 +3769,7 @@ void DisplayClass::Active_Click(ObjectClass * object, Cell cell, ActionType acti
 					command_issued[index] = true;
 				}
 
+				// Units that stand in the same cell get the same order.
 				for (int scan = index + 1; scan < movers.Count(); scan++) {
 					if (!command_issued[scan]) {
 						if (mover->PositionCell == movers[scan]->PositionCell) {
@@ -3774,16 +3799,6 @@ void DisplayClass::Active_Click(ObjectClass * object, Cell cell, ActionType acti
 }
 
 
-/// <summary>
-/// Converts an action into its waypoint equivalent.
-/// This routine is used when the mouse is over a cell that holds one of the player's
-/// waypoints. The order that would normally be given is translated into the matching
-/// waypoint order, so that the whole path is affected rather than just the one cell.
-/// </summary>
-/// <param name="action">The action that would apply if there were no waypoint here.</param>
-/// <param name="cell">The cell that the action would be performed upon.</param>
-/// <returns>Returns with the action to use. If there is no waypoint at the cell, then the
-/// original action is returned unchanged.</returns>
 ActionType DisplayClass::Action_To_Waypoint_Action(ActionType action, Cell const & cell)
 {
 	if (PlayerPtr->Waypoint_At(cell) != NULL) {
@@ -3805,13 +3820,6 @@ ActionType DisplayClass::Action_To_Waypoint_Action(ActionType action, Cell const
 }
 
 
-/// <summary>
-/// Sets the mouse cursor colors to match a waypoint path.
-/// This routine is used by the waypoint mode so that the cursor is drawn in the same color
-/// as the path the player is currently laying down.
-/// </summary>
-/// <param name="index">The waypoint path to take the color from, or -1 for the plain
-/// cursor color.</param>
 void DisplayClass::Update_Waypoint_Color(int index)
 {
 	int offset;
@@ -3828,12 +3836,6 @@ void DisplayClass::Update_Waypoint_Color(int index)
 }
 
 
-/// <summary>
-/// Cancels any rubber band selection that is in progress.
-/// This routine is called when the game must drop out of drag select without the player
-/// completing it -- a scenario ending, a trigger taking control, or the mouse wandering off
-/// of the tactical map. The derived map layers override it to abandon their own state too.
-/// </summary>
 void DisplayClass::Abort_Drag_Select(void)
 {
 	if (TacticalMap != NULL) {
@@ -3847,11 +3849,6 @@ void DisplayClass::Abort_Drag_Select(void)
 }
 
 
-/// <summary>
-/// Fetches the object that the tactical view is following.
-/// </summary>
-/// <returns>Returns with a pointer to the object being followed. If follow mode is not
-/// active, then NULL is returned.</returns>
 ObjectClass * DisplayClass::Object_To_Follow(void) const
 {
 	if (FollowingObject && FollowingObjectPtr != NULL) {
@@ -3861,12 +3858,6 @@ ObjectClass * DisplayClass::Object_To_Follow(void) const
 }
 
 
-/// <summary>
-/// Sets the object that the tactical view is to follow.
-/// This routine is used by the follow mode. Handing it NULL is how the caller turns
-/// following back off.
-/// </summary>
-/// <param name="object">The object to follow, or NULL to follow nothing at all.</param>
 void DisplayClass::Set_To_Follow(ObjectClass * object)
 {
 	FollowingObjectPtr = object;

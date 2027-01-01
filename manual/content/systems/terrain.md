@@ -169,7 +169,7 @@ Every explosion of a warhead with `Fire=yes` or [`Wall=yes`](/keys/wall/#scope-w
 
 Broken ice becomes water. A vehicle breaks 2x2 cells: its own and those in front of it. This doesn't work if one of them is land, so ice next to the shore often withstands even heavy vehicles.
 
-Vehicles on broken ice sink, except those that can swim: the ones with an amphibious [`MovementZone`](/reference/enums/movement-zone/), `Water` or `WaterBeach`. Infantry is always lost. A vehicle that sinks needs the animation [`Wake`](/keys/wake/), or the game can crash.
+Vehicles on broken ice sink, except those that can swim: the ones with an amphibious [`MovementZone`](/reference/enums/movement-zone/), `Water` or `WaterBeach`. Infantry is always lost.
 
 ### Ice growth
 
@@ -212,8 +212,6 @@ CollapseChance=100      ; integer, 0 to 100, percent for each explosion
 Only two cliff tiles of each theater can collapse. They are set with [`DestroyableCliffs`](/keys/destroyablecliffs/). Use one of them on the map where players should be able to open a way.
 
 Any explosion that does damage in one of the cliff's cells can make the cliff collapse, regardless of the warhead. [Railguns](/keys/israilgun/) and [sonic waves](/keys/issonic/) can do it too. Players can normally attack these cliffs without holding Ctrl.
-
-Don't remove the [animations of the debris](/keys/destroyablecliffs/), or the game can crash.
 
 ### Ground next to cliffs
 
@@ -338,7 +336,7 @@ Explodes=no             ; boolean
 AmmoCrateDamage=100     ; integer, damage with the C4Warhead
 
 [AudioVisual]
-BarrelExplode=          ; AnimType, required, the explosion
+BarrelExplode=          ; AnimType, the explosion
 BarrelParticle=         ; ParticleSystem, required, in 1 of 4 explosions
 BarrelDebris=           ; list of VoxelAnims, at most one is thrown
 ```
@@ -367,9 +365,9 @@ Height=1                ; integer, cells, down to the left, at least 1
 
 It needs an SHP file with a single frame in the theater palette and no shadow. If the smudge covers several cells, the frame shows all of them. [`Theater=yes`](/systems/unit-artwork/#theaters) works here too.
 
-The game picks one at random from all smudges with `Crater=yes` or `Burn=yes` that fit. All cells have to be flat and free of overlays, buildings and other smudges, and their tiles need [`Morphable=yes`](/keys/morphable/).
+The game picks one at random from all smudges with `Crater=yes` or `Burn=yes` that fit. All cells have to be on the map, flat and free of overlays, buildings and other smudges, and their tiles need [`Morphable=yes`](/keys/morphable/).
 
-Smudges come from [animations](/systems/terrain/#craters-from-animations) and destroyed buildings.
+Smudges come from [animations](/systems/terrain/#craters-from-animations), [warheads](/systems/warheads/#marks-and-fires) and destroyed buildings. Those of destroyed buildings can also appear under other buildings.
 
 A map can also have smudges from the start, in the section `[Smudge]`: `0=SOMECRATER,45,30,0` is one in the cell with X `45` and Y `30`. The last value is always `0`. These also appear where the ground doesn't fit.
 

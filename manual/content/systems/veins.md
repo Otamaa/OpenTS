@@ -120,7 +120,7 @@ So you can stop veins with walls, Tiberium or water. Units, buildings and trees 
 
 Players can attack a monster like an enemy building. Units don't attack it automatically, unless [its veins damage them](/systems/veins/#returning-fire).
 
-Explosions only damage the monster if they hit its own cell and the `VEINHOLE` overlay has [`IsVeinholeMonster=yes`](/keys/isveinholemonster/). Weapons with [`IsSonic=yes`](/keys/issonic/) or [`UseFireParticles=yes`](/keys/usefireparticles/) do no damage to it, and neither does gas.
+Explosions only damage the monster if the `VEINHOLE` overlay has [`IsVeinholeMonster=yes`](/keys/isveinholemonster/). They have to hit its own cell, unless the warhead has a [`CellSpread`](/systems/warheads/#explosion-radius) that reaches it. Weapons with [`IsSonic=yes`](/keys/issonic/) or [`UseFireParticles=yes`](/keys/usefireparticles/) do no damage to it, and neither does gas.
 
 A monster releases gas for about 120 frames after each hit that damages it but doesn't destroy it. The gas is the particle `GasCloudM1`, which always has this name, and drifts in a random direction. What it does depends on the settings of this particle and its [`NextParticle`](/systems/particle-systems/#next-particle).
 
@@ -145,7 +145,7 @@ VeinDamage=2            ; integer, damage on every second frame
 VeinholeWarhead=        ; WarheadType, required
 
 [AudioVisual]
-VeinAttack=             ; AnimType, the animation below, required
+VeinAttack=             ; AnimType, the animation below
 
 [SOMETECHNO]            ; TechnoType
 ImmuneToVeins=no        ; boolean, yes: takes no damage from veins
@@ -193,7 +193,7 @@ Vein harvesters only collect from cells with the [land type](/systems/terrain/#l
 
 A cell with fully grown veins gives 2 units, and the harvester collects them in one go. If it has room for only 1 more, the other is lost. [`HarvesterLoadRate`](/keys/harvesterloadrate/) and [`HarvesterDumpRate`](/keys/harvesterdumprate/) determine how fast it harvests and unloads, as for Tiberium harvesters.
 
-The harvester [looks for veins](/systems/harvesting/#finding-tiberium) and [starts automatically](/systems/harvesting/#automatic-harvesting) like a Tiberium harvester. If you place one on a map, give it the mission `Harvest`: unlike a Tiberium harvester, it doesn't start with `Area Guard`.
+The harvester [looks for veins](/systems/harvesting/#finding-tiberium) and [starts automatically](/systems/harvesting/#automatic-harvesting) like a Tiberium harvester. If you place one on a map, give it the mission `Harvest` or `Area Guard`.
 
 ### Unloading
 

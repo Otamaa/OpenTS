@@ -47,6 +47,7 @@ class AbstractTypeClass : public AbstractClass
 		TStringID<48> GivenName;
 
 		TStringID<31> UINameLabel;
+		
 		AbstractTypeClass(char const * ininame = NULL);
 		virtual ~AbstractTypeClass(void) override;
 

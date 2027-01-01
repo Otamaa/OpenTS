@@ -1165,27 +1165,51 @@ void ConvertClass::Reinitialize_Hicolor_Tables(int redleft, int redright, int gr
 }
 
 
-bool ConvertClass::Comparable_Rule(Blitter const * blitter, bool & darken, bool & depth) const
+bool ConvertClass::Comparable_Rule(Blitter const * blitter, bool & darken, bool & depth, bool & keepdepth, bool & remaps) const
 {
 	if (blitter == NULL) {
 		return(false);
 	}
 
 	std::type_info const & type = typeid(*blitter);
-	darken = type == typeid(BlitTransDarken<unsigned short>) || type == typeid(BlitTransDarkenZReadWrite<unsigned short>);
-	depth = type == typeid(BlitTransXlatAlphaZReadWrite<unsigned short>) || type == typeid(BlitTransDarkenZReadWrite<unsigned short>);
-	return(darken || depth || type == typeid(BlitTransXlatAlpha<unsigned short>));
+	bool const dark = type == typeid(BlitTransDarken<unsigned short>);
+	bool const darkread = type == typeid(BlitTransDarkenZRead<unsigned short>);
+	bool const darkwrite = type == typeid(BlitTransDarkenZReadWrite<unsigned short>);
+	bool const lit = type == typeid(BlitTransXlatAlpha<unsigned short>);
+	bool const litread = type == typeid(BlitTransXlatAlphaZRead<unsigned short>);
+	bool const litwrite = type == typeid(BlitTransXlatAlphaZReadWrite<unsigned short>);
+	bool const house = type == typeid(BlitTransZRemapXlatAlpha<unsigned short>);
+	bool const houseread = type == typeid(BlitTransZRemapXlatAlphaZRead<unsigned short>);
+	bool const housewrite = type == typeid(BlitTransZRemapXlatAlphaZReadWrite<unsigned short>);
+
+	darken = dark || darkread || darkwrite;
+	remaps = house || houseread || housewrite;
+	keepdepth = darkread || litread || houseread;
+	depth = keepdepth || darkwrite || litwrite || housewrite;
+	return(darken || depth || lit || house);
 }
 
 
-bool ConvertClass::Comparable_Rule(RLEBlitter const * blitter, bool & darken, bool & depth) const
+bool ConvertClass::Comparable_Rule(RLEBlitter const * blitter, bool & darken, bool & depth, bool & keepdepth, bool & remaps) const
 {
 	if (blitter == NULL) {
 		return(false);
 	}
 
 	std::type_info const & type = typeid(*blitter);
-	darken = type == typeid(RLEBlitTransDarken<unsigned short>) || type == typeid(RLEBlitTransDarkenZReadWrite<unsigned short>);
-	depth = type == typeid(RLEBlitTransXlatAlphaZReadWrite<unsigned short>) || type == typeid(RLEBlitTransDarkenZReadWrite<unsigned short>);
-	return(darken || depth || type == typeid(RLEBlitTransXlatAlpha<unsigned short>));
+	bool const dark = type == typeid(RLEBlitTransDarken<unsigned short>);
+	bool const darkread = type == typeid(RLEBlitTransDarkenZRead<unsigned short>);
+	bool const darkwrite = type == typeid(RLEBlitTransDarkenZReadWrite<unsigned short>);
+	bool const lit = type == typeid(RLEBlitTransXlatAlpha<unsigned short>);
+	bool const litread = type == typeid(RLEBlitTransXlatAlphaZRead<unsigned short>);
+	bool const litwrite = type == typeid(RLEBlitTransXlatAlphaZReadWrite<unsigned short>);
+	bool const house = type == typeid(RLEBlitTransZRemapXlatAlpha<unsigned short>);
+	bool const houseread = type == typeid(RLEBlitTransZRemapXlatAlphaZRead<unsigned short>);
+	bool const housewrite = type == typeid(RLEBlitTransZRemapXlatAlphaZReadWrite<unsigned short>);
+
+	darken = dark || darkread || darkwrite;
+	remaps = house || houseread || housewrite;
+	keepdepth = darkread || litread || houseread;
+	depth = keepdepth || darkwrite || litwrite || housewrite;
+	return(darken || depth || lit || house);
 }

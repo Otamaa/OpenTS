@@ -229,7 +229,9 @@ void ObjectClass::AI(void)
 						anim->Set_Rate(1);
 						anim->Set_Stage(FACING_COUNT * anim->Class->RunningFrames + 1);
 						if (Map[Get_Coord()].Land_Type() == LAND_WATER) {
-							new AnimClass(Rule->SplashList[0], Get_Coord() + Coord(0, 0, 3));
+							if (Rule->SplashList.Count() > 0) {
+								new AnimClass(Rule->SplashList[0], Get_Coord() + Coord(0, 0, 3));
+							}
 						}
 					}
 				}
@@ -480,7 +482,7 @@ bool ObjectClass::Can_Player_Move(void) const
  * HISTORY:                                                                                    *
  *   09/21/1995 JLB : Created.                                                                 *
  *=============================================================================================*/
-void ObjectClass::Record_The_Kill(TechnoClass * )
+void ObjectClass::Record_The_Kill(TechnoClass * , bool )
 {
 	assert(this != NULL);
 }
@@ -1565,7 +1567,9 @@ ResultType ObjectClass::Take_Damage(int & damage, int distance, WarheadTypeClass
 		if (Strength <= 0 && RTTI == RTTI_INFANTRY && !forced) {
 			InfantryClass * inf = (InfantryClass*)this;
 			if (inf->Class->IsCyborg && !inf->IsProne) {
-				new AnimClass(Rule->InfantryExplode, Get_Coord());
+				if (Rule->InfantryExplode != NULL) {
+					new AnimClass(Rule->InfantryExplode, Get_Coord());
+				}
 				int strength = inf->Class->MaxStrength;
 				strength *= 0.25;
 				Strength = strength;
@@ -1801,10 +1805,9 @@ bool ObjectClass::Paradrop(Coord const & coord)
 
 		PositionCoord = coord;
 
-		if (RTTI == RTTI_BULLET) {
-			anim = new AnimClass(Rule->BombParachute, coord);
-		} else {
-			anim = new AnimClass(Rule->Parachute, coord);
+		AnimTypeClass const * type = RTTI == RTTI_BULLET ? Rule->BombParachute : Rule->Parachute;
+		if (type != NULL) {
+			anim = new AnimClass(type, coord);
 		}
 
 		/*

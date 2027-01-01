@@ -229,6 +229,7 @@ void InfantryClass::Init(void)
 
 	if (House != NULL) {
 		House->Tracking_Add(this);
+		House->OwnedInfantry.push_back(this);
 	}
 
 	if (Class != NULL) {
@@ -280,6 +281,8 @@ InfantryClass::~InfantryClass(void)
 		House->Tracking_Remove(this);
 		Limbo();
 	}
+
+	std::erase(House->OwnedInfantry,this);
 	Detach_This_From_All(this);
 	Infantry.Delete(this);
 	TargetTracker.Remove_Index(Fetch_ID());
@@ -365,19 +368,30 @@ ResultType InfantryClass::Take_Damage(int & damage, int distance, WarheadTypeCla
 		if (forced && Class->IsCyborg) {
 			delthis = true;
 			if (IsToExplode) {
-				new AnimClass(Rule->InfantryExplode, PositionCoord);
+				if (Rule->InfantryExplode != NULL) {
+					new AnimClass(Rule->InfantryExplode, PositionCoord);
+				}
 			}
 		}
 
 		if (HeightAGL <= 10 && Map[(Coord const &)PositionCoord].Land_Type() == LAND_WATER && IsToExplode) {
-			new AnimClass(Rule->Wake, PositionCoord);
-			new AnimClass(Rule->SplashList[0], PositionCoord + Coord(0,0,3));
+			if (Rule->Wake != NULL) {
+				new AnimClass(Rule->Wake, PositionCoord);
+			}
+			if (Rule->SplashList.Count() > 0) {
+				new AnimClass(Rule->SplashList[0], PositionCoord + Coord(0,0,3));
+			}
 			delthis = true;
 		} else if (Class->IsCyborg && IsProne) {
-			new AnimClass(Rule->InfantryExplode, PositionCoord);
+			if (Rule->InfantryExplode != NULL) {
+				new AnimClass(Rule->InfantryExplode, PositionCoord);
+			}
 			delthis = true;
-		} else if (Class->IsJumpJet) {
-			new AnimClass(Rule->InfantryExplode, PositionCoord);
+		} else if (Class->IsJumpJet || Locomotion_Class_ID(Locomotion.get()) == ClassID_BallisticLocomotion) {
+			// A drop pod would keep falling and firing during the death animation.
+			if (Rule->InfantryExplode != NULL) {
+				new AnimClass(Rule->InfantryExplode, PositionCoord);
+			}
 			delthis = true;
 		} else {
 
@@ -405,7 +419,9 @@ ResultType InfantryClass::Take_Damage(int & damage, int distance, WarheadTypeCla
 					break;
 
 				case 3:
-					new AnimClass(Rule->InfantryExplode, PositionCoord);
+					if (Rule->InfantryExplode != NULL) {
+						new AnimClass(Rule->InfantryExplode, PositionCoord);
+					}
 					delthis = true;
 					break;
 
@@ -413,8 +429,10 @@ ResultType InfantryClass::Take_Damage(int & damage, int distance, WarheadTypeCla
 					if (Class->IsDoggie) {
 						Do_Action(DO_FIRE_DEATH, true);
 					} else {
-						AnimClass * anim = new AnimClass(Rule->FlamingInfantry, PositionCoord);
-						anim->Draw.AlternativeDrawer = ColorSchemes[PlayerPtr->Scheme]->Converter;
+						if (Rule->FlamingInfantry != NULL) {
+							AnimClass * anim = new AnimClass(Rule->FlamingInfantry, PositionCoord);
+							anim->Draw.AlternativeDrawer = ColorSchemes[PlayerPtr->Scheme]->Converter;
+						}
 						delthis = true;
 					}
 					break;
@@ -1199,7 +1217,7 @@ void InfantryClass::Assign_Target(AbstractClass * target)
 		if (IsProne) {
 			Do_Action(DO_PRONE);
 		} else {
-			Do_Action(DO_STAND_READY);
+			Do_Action(Stand_Action());
 		}
 	}
 
@@ -1409,7 +1427,7 @@ void InfantryClass::AI(void)
 	*/
 	if (IsFiring && Fetch_Rate() == 0) {
 		IsFiring = false;
-		Do_Action(DO_STAND_READY);
+		Do_Action(Stand_Action());
 	}
 
 	/*
@@ -2293,7 +2311,7 @@ bool InfantryClass::Stop_Driver(void)
 	if (IsProne) {
 		Do_Action(DO_PRONE);
 	} else {
-		Do_Action(DO_STAND_READY);
+		Do_Action(Stand_Action());
 	}
 
 	if (Can_Enter_Cell(&Map[(Coord const &)PositionCoord], PrimaryFacing.Current().As_Dir8(), Get_Cell_Height()) == MOVE_OK) {
@@ -2627,7 +2645,7 @@ ActionType InfantryClass::What_Action(ObjectClass const * object, bool disallow_
 	if (Combat_Damage() < 0 && House->Is_Player_Commanded()) {
 		if (House->Is_Ally(object)) {
 			if (object == this) {
-				return(ACTION_GUARD_AREA);
+				return(action == ACTION_TOGGLE_SELECT ? action : ACTION_GUARD_AREA);
 			}
 			const TechnoClass *tech = ::Dynamic_Cast<TechnoClass const *>(object);
 			// With the force move key, healers get into a damaged vehicle instead of repairing it.
@@ -2637,7 +2655,7 @@ ActionType InfantryClass::What_Action(ObjectClass const * object, bool disallow_
 				return(object->RTTI == RTTI_INFANTRY ? ACTION_HEAL : ACTION_GREPAIR);
 			}
 			if (tech == NULL || !tech->TClass->Max_Passengers()) {
-				if (action == ACTION_GUARD_AREA || action == ACTION_MOVE) {
+				if (action == ACTION_GUARD_AREA || action == ACTION_MOVE || action == ACTION_TOGGLE_SELECT) {
 					return(action);
 				}
 				return(ACTION_SELECT);
@@ -2843,13 +2861,19 @@ const char * InfantryClass::Full_Name(void) const
 		return(Fetch_String(TXT_TECHNICIAN));
 	}
 
-	if (Class->IsDisguised && !House->Is_Player_Control()) {
+	if (Is_Disguised_To_Player()) {
 		if (auto disguise = Disguise_Type()) {
 			return(disguise->Full_Name());
 		}
 	}
 
 	return(Class->Full_Name());
+}
+
+
+bool InfantryClass::Is_Disguised_To_Player(void) const
+{
+	return(Class->IsDisguised && !House->Is_Player_Control() && !House->Is_Ally(PlayerPtr));
 }
 
 
@@ -3446,7 +3470,7 @@ void InfantryClass::Firing_AI(void)
 					/*
 					**	Start firing animation.
 					*/
-					if (Is_JumpJet()) {
+					if (Is_JumpJet() && In_Air()) {
 						Do_Action(DO_FIREFLY);
 					} else {
 						if (IsProne) {
@@ -3491,7 +3515,7 @@ void InfantryClass::Firing_AI(void)
 				if (IsProne) {
 					Do_Action(DO_PRONE);
 				} else {
-					Do_Action(DO_STAND_READY);
+					Do_Action(Stand_Action());
 				}
 			}
 
@@ -3545,7 +3569,7 @@ void InfantryClass::Doing_AI(void)
 						if (IsProne) {
 							Do_Action(DO_PRONE, true);
 						} else {
-							Do_Action(DO_STAND_READY, true);
+							Do_Action(Stand_Action(), true);
 						}
 					}
 				}
@@ -3563,7 +3587,7 @@ void InfantryClass::Doing_AI(void)
 			case DO_GRENADE_DEATH:
 			case DO_FIRE_DEATH:
 				if (Fetch_Stage() >= Class->DoControls[Doing].Count) {
-					if (!Class->IsDoggie) {
+					if (!Class->IsDoggie && Rule->DeadBodies.Count() > 0) {
 						new AnimClass(Rule->DeadBodies.Pick(Scen->RandomNumber), Center_Coord());
 					}
 					Delete_Me();
@@ -3639,7 +3663,7 @@ void InfantryClass::Movement_AI(void)
 		}
 	} else {
 		if (Doing == DO_WALK || Doing == DO_FLY || Doing == DO_HOVER) {
-			Do_Action(DO_STAND_READY);
+			Do_Action(Stand_Action());
 		}
 		if (Doing == DO_CRAWL) {
 			Do_Action(DO_PRONE);
@@ -3669,7 +3693,7 @@ void const * InfantryClass::Get_Image_Data(void) const
 		return(Rule->WebbedInfantry->Get_Image_Data());
 	}
 
-	if (!IsOwnedByPlayer && Class->IsDisguised) {
+	if (Is_Disguised_To_Player()) {
 		if (auto disguise = Disguise_Type()) {
 			return(disguise->ImageData);
 		}
@@ -4035,6 +4059,12 @@ bool InfantryClass::JumpJet_To_Walk(void)
 void InfantryClass::Berzerk(void)
 {
 	IsBerzerk = true;
+}
+
+
+DoType InfantryClass::Stand_Action(void) const
+{
+	return((Is_JumpJet() && In_Air()) ? DO_HOVER : DO_STAND_READY);
 }
 
 

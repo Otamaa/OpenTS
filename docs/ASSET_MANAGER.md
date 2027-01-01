@@ -93,11 +93,27 @@ Put the files in a pak, or directly in `assets/shapes` or `assets/images`.
 
 `[open N | held N | requests N | reads N]`. The Help button in the window explains them.
 
+## String tables
+
+A `.CSF` file previews as a table of its labels and their text, read by the same code the
+game uses, so it shows what the game would get: the first value of each label, trimmed, up
+to 2047 bytes. A label the file repeats shows its last entry. Search matches labels, text
+and speech names. A line break shows as `\n`; hover over the text to see it laid out. An
+unnamed mix entry that starts like a CSF shows as `#XXXXXXXX.CSF`.
+
+The preview shows one file, not the merged result of every table the game loaded.
+
 ## Palettes
 
 SHP and VXL previews default to Auto: cameo, mouse, animation, theater or unit palette,
 following the current theater. It is a guess from the file name and animation types.
 The list also offers every palette the game has loaded.
+
+## Converters
+
+The Converters tab lists every `ConvertClass` and `LightConvertClass` alive now: who owns
+it, which globals or color schemes use it, its art palette and its table size. Open an entry
+for details. **Copy list** puts the whole list on the clipboard.
 
 ## Keep unloaded assets in memory
 
@@ -122,5 +138,5 @@ keeps, use `AssetResolver::Keep`, a private copy that is never freed.
   Debug build's loose `MOUSE.SHP`.
 - A mix inside a mix that is not mounted is not expanded.
 - MIX archives store name hashes, so an unknown entry shows as `#XXXXXXXX`.
-- Previews cover text, palettes, SHP, PCX, PNG, TGA, JPEG, BMP, VXL, AUD, WAV, OGG, MP3, FLAC and hex.
+- Previews cover text, palettes, SHP, PCX, PNG, TGA, JPEG, BMP, VXL, AUD, WAV, OGG, MP3, FLAC, CSF and hex.
   VXL previews have no HVA placement or lighting. VQA has no preview.

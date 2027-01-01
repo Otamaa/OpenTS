@@ -13,8 +13,10 @@
 
 #include <map>
 #include <memory>
+#include <optional>
 #include <tuple>
 
+class ConvertClass;
 class LightConvertClass;
 
 
@@ -49,6 +51,9 @@ class TileDrawerSetClass
 
 		// Destroys every drawer. No pointer handed out before may be used afterwards.
 		void Clear(void);
+
+		// The palette the drawer was built for, or empty if the set does not own it.
+		std::optional<PaletteID> Palette_Of(ConvertClass const * drawer) const;
 
 		int Count(void) const { return(static_cast<int>(Drawers.size())); }
 

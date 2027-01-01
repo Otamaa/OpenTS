@@ -44,7 +44,7 @@
 #include "stage.h"
 #include "stbuffer.h"
 #include "storage.h"
-#include "techtype.h" /// This class uses TechnoTypeClass members inline, so the full definition is needed.
+#include "techtype.h" // This class uses TechnoTypeClass members inline, so the full definition is needed.
 #include "timer.h"
 #include "veteran.h"
 
@@ -412,6 +412,7 @@ class TechnoClass :	public RadioClass,
 
 		virtual bool Can_Attack_Now(void) const;
 		virtual bool Can_Deploy_Now(void) const;
+		bool Is_Hijacked(void) const;
 		virtual bool Is_Immobilized(void) const;
 		virtual int Get_Max_Speed(void) const;
 		virtual int Rearm_Delay(int which=0) const;
@@ -471,9 +472,11 @@ class TechnoClass :	public RadioClass,
 		*/
 		double Area_Modify(Cell const & cell) const;
 		void Base_Is_Attacked(TechnoClass const * enemy);
-		void Kill_Cargo(TechnoClass * source);
+		void Kill_Cargo(TechnoClass * source, bool destroyed = true);
+		void Count_Loss(void) const;
+		void Count_Cargo_Loss(void) const;
 		bool Can_Fit_Passenger(ObjectClass const * passenger) const;
-		virtual void Record_The_Kill(TechnoClass * source) override;
+		virtual void Record_The_Kill(TechnoClass * source, bool destroyed = true) override;
 		virtual void Reduce_Ammunition(void);
 		virtual bool Target_Something_Nearby(Coord const & coord, ThreatType threat=THREAT_NORMAL);
 		virtual void Stun(void);

@@ -178,3 +178,21 @@ TEST_CASE("long text is cut between characters")
 
 	CHECK(std::strlen(table.Find("A")) == 2046);
 }
+
+
+TEST_CASE("labels are listed by name with the case and text of the last file")
+{
+	StringTableClass table;
+	REQUIRE(table.Load(CSFBuilder().Label("Name:b", u"two").Label("NAME:A", u"one", "speech1").Data, CSFRole::BASE));
+	REQUIRE(table.Load(CSFBuilder().Label("NAME:B", u"again").Data, CSFRole::SAME_LANGUAGE));
+
+	std::vector<StringTableClass::LabelType> const labels = table.Labels();
+	REQUIRE(labels.size() == 2);
+	CHECK(std::string(labels[0].Name) == "NAME:A");
+	CHECK(std::string(labels[0].Text) == "one");
+	CHECK(std::string(labels[0].Speech) == "speech1");
+	CHECK(std::string(labels[1].Name) == "NAME:B");
+	CHECK(std::string(labels[1].Text) == "again");
+	CHECK(std::string(labels[1].Speech).empty());
+	CHECK(table.Get_Language() == CSFLanguage::US);
+}

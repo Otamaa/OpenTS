@@ -18,6 +18,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <vector>
 
 
 /*
@@ -29,6 +30,14 @@
 class StringTableClass
 {
 	public:
+		// One label as a table holds it, with the case of the file.
+		struct LabelType
+		{
+			char const * Name;
+			char const * Text;
+			char const * Speech;	// Empty when the label has none.
+		};
+
 		// The longest text kept, in bytes. It matches the buffer Language.dll text is read into.
 		static constexpr std::size_t MAX_TEXT = 2047;
 
@@ -42,10 +51,14 @@ class StringTableClass
 		char const * Fetch(std::string_view label);
 
 		char const * Language_Letter(void) const;
+		std::optional<CSFLanguage> Get_Language(void) const {return(Language);}
+
+		std::vector<LabelType> Labels(void) const;
 
 	private:
 		struct EntryType
 		{
+			std::string Name;
 			std::string Text;
 			std::string Speech;
 		};

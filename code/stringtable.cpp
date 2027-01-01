@@ -17,8 +17,8 @@
 
 #include "utf8.h"
 
+#include <algorithm>
 #include <utility>
-#include <vector>
 
 
 // Reads the fields of a table in order, refusing any that runs past the end of the file.
@@ -217,7 +217,7 @@ bool StringTableClass::Load(std::span<std::byte const> file, CSFRole role)
 			}
 
 			if (index == 0) {
-				labels.emplace_back(Key(name), EntryType{To_UTF8(Trim_Spaces(Decode_Value(bytes))), std::move(speech)});
+				labels.emplace_back(Key(name), EntryType{name, To_UTF8(Trim_Spaces(Decode_Value(bytes))), std::move(speech)});
 			}
 		}
 	}
@@ -292,6 +292,24 @@ char const * StringTableClass::Fetch(std::string_view label)
 		}
 	}
 	return(found->second.c_str());
+}
+
+
+std::vector<StringTableClass::LabelType> StringTableClass::Labels(void) const
+{
+	std::vector<std::pair<std::string_view, EntryType const *>> sorted;
+	sorted.reserve(Entries.size());
+	for (auto const & [key, entry] : Entries) {
+		sorted.emplace_back(key, &entry);
+	}
+	std::ranges::sort(sorted, {}, [](auto const & item) { return(item.first); });
+
+	std::vector<LabelType> labels;
+	labels.reserve(sorted.size());
+	for (auto const & [key, entry] : sorted) {
+		labels.push_back({entry->Name.c_str(), entry->Text.c_str(), entry->Speech.c_str()});
+	}
+	return(labels);
 }
 
 

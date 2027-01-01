@@ -63,14 +63,17 @@ class ConvertClass
 	public:
 		// Read only views for the GPU comparison.
 		// False for a blitter whose pixel rule the GPU path does not reproduce.
-		bool Comparable_Rule(Blitter const * blitter, bool & darken, bool & depth) const;
-		bool Comparable_Rule(RLEBlitter const * blitter, bool & darken, bool & depth) const;
+		bool Comparable_Rule(Blitter const * blitter, bool & darken, bool & depth, bool & keepdepth, bool & remaps) const;
+		bool Comparable_Rule(RLEBlitter const * blitter, bool & darken, bool & depth, bool & keepdepth, bool & remaps) const;
+		unsigned char const * Remap_Table(void) const { return(RemapTable); }
 		unsigned short Shade_Mask(void) const { return((unsigned short)HalfbrightMask); }
 		Blitter const * Alpha_Blitter(void) const { return(BlitTransXlatAlphaPtr); }
 		RLEBlitter const * Alpha_RLE_Blitter(void) const { return(RLEBlitTransXlatAlphaPtr); }
 		unsigned short const * Alpha_Color_Table(void) const { return((unsigned short const *)IntensityTranslator); }
 		int Alpha_Levels(void) const { return(IntensityLevels); }
 
+		// Read only view for the asset manager.
+		bool Has_Blitters(void) const { return(PlainBlitter != nullptr); }
 		ConvertClass(PaletteClass const & artpalette, PaletteClass const & screenpalette, Surface const & typicalsurface, int intensity_levels = 1, bool quick_init = false);
 		virtual ~ConvertClass(void);
 

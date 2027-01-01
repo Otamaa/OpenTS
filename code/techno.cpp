@@ -45,6 +45,7 @@
 #include "_uicontrol.h"
 #include "actionline.h"
 #include "aircraft.h"
+#include "aircrafttracker.h"
 #include "airctype.h"
 #include "anim.h"
 #include "bench.h"
@@ -331,22 +332,25 @@ int TechnoClass::What_Weapon_Should_I_Use(AbstractClass * target) const
 {
 	if (target == NULL) return(0);
 
-	struct Candidate {
+	struct WeaponRating {
 		int Slot;
 		int Value;
 		bool IsWebby;
+		FireErrorType Fire;
+
+		bool Is_Blocked(void) const {return(Fire == FIRE_CANT || Fire == FIRE_ILLEGAL);}
 	};
 
-	Candidate candidates[TechnoTypeClass::FIRING_SLOT_COUNT];
-	int candidate_count = 0;
+	WeaponRating weapons[TechnoTypeClass::FIRING_SLOT_COUNT];
+	int weapon_count = 0;
 	for (int which = 0; which < Weapon_Slot_Count(); which++) {
 		if (Weapon_May_Hit(target, which)) {
-			candidates[candidate_count++] = Candidate{which, 0, false};
+			weapons[weapon_count++] = WeaponRating{which, 0, false, FIRE_OK};
 		}
 	}
 
-	if (candidate_count == 0) return(0);
-	if (candidate_count == 1) return(candidates[0].Slot);
+	if (weapon_count == 0) return(0);
+	if (weapon_count == 1) return(weapons[0].Slot);
 
 	/*
 	**	Fetch the armor of the candidate target object. Presume that if the target
@@ -358,48 +362,49 @@ int TechnoClass::What_Weapon_Should_I_Use(AbstractClass * target) const
 		armor = object->Class_Of()->Armor;
 	}
 
-	auto rate = [&](int which, bool check_firing) {
-		Candidate candidate{which, 0, false};
-		if (check_firing) {
-			FireErrorType ok = Can_Fire(target, which);
-			if (ok == FIRE_CANT || ok == FIRE_ILLEGAL || ok == FIRE_REARM) {
-				return(candidate);
-			}
-		}
-
-		WeaponTypeClass const * wptr = Get_Class_Weapon_Data(which)->Weapon;
+	auto rate = [&](WeaponRating & weapon) {
+		WeaponTypeClass const * wptr = Get_Class_Weapon_Data(weapon.Slot)->Weapon;
 		if (wptr->WarheadPtr != NULL) {
-			candidate.IsWebby = wptr->WarheadPtr->IsWebby;
-			candidate.Value = wptr->WarheadPtr->Modifier_Against(armor) * wptr->WarheadPtr->Kind_Modifier(target->RTTI) * 1000;
+			weapon.IsWebby = wptr->WarheadPtr->IsWebby;
+			weapon.Value = wptr->WarheadPtr->Modifier_Against(armor) * wptr->WarheadPtr->Kind_Modifier(target->RTTI) * 1000;
 		}
-		if (In_Range(target, which)) candidate.Value *= 2;
-		return(candidate);
+		if (In_Range(target, weapon.Slot)) weapon.Value *= 2;
 	};
 
 	// Prefer the weapons that can fire now.
 	bool any_value = false;
-	for (int index = 0; index < candidate_count; index++) {
-		candidates[index] = rate(candidates[index].Slot, true);
-		any_value = any_value || candidates[index].Value != 0;
+	for (int index = 0; index < weapon_count; index++) {
+		WeaponRating & weapon = weapons[index];
+		weapon.Fire = Can_Fire(target, weapon.Slot);
+		if (!weapon.Is_Blocked() && weapon.Fire != FIRE_REARM) rate(weapon);
+		any_value = any_value || weapon.Value != 0;
 	}
 
 	if (!any_value) {
-		for (int index = 0; index < candidate_count; index++) {
-			candidates[index] = rate(candidates[index].Slot, false);
+		bool any_rearming = false;
+		for (int index = 0; index < weapon_count; index++) {
+			rate(weapons[index]);
+			any_rearming = any_rearming || (weapons[index].Fire == FIRE_REARM && weapons[index].Value != 0);
+		}
+
+		// Wait for a weapon that is rearming instead of choosing one that can't fire at all.
+		if (any_rearming) {
+			WeaponRating * last = std::remove_if(weapons, weapons + weapon_count, [](WeaponRating const & weapon) {return(weapon.Is_Blocked());});
+			weapon_count = int(last - weapons);
 		}
 	}
 
 	bool any_webby = false;
-	for (int index = 0; index < candidate_count; index++) {
-		any_webby = any_webby || candidates[index].IsWebby;
+	for (int index = 0; index < weapon_count; index++) {
+		any_webby = any_webby || weapons[index].IsWebby;
 	}
 
 	if (!any_webby) {
 		int best = 0;
-		for (int index = 1; index < candidate_count; index++) {
-			if (candidates[index].Value > candidates[best].Value) best = index;
+		for (int index = 1; index < weapon_count; index++) {
+			if (weapons[index].Value > weapons[best].Value) best = index;
 		}
-		return(candidates[best].Slot);
+		return(weapons[best].Slot);
 	}
 
 	// Use webs only against infantry that can be caught, or against the ground.
@@ -427,10 +432,10 @@ int TechnoClass::What_Weapon_Should_I_Use(AbstractClass * target) const
 		}
 	}
 
-	for (int index = candidate_count - 1; index >= 0; index--) {
-		if (candidates[index].IsWebby == is_web_target) return(candidates[index].Slot);
+	for (int index = weapon_count - 1; index >= 0; index--) {
+		if (weapons[index].IsWebby == is_web_target) return(weapons[index].Slot);
 	}
-	return(candidates[0].Slot);
+	return(weapons[0].Slot);
 }
 
 
@@ -550,7 +555,7 @@ void TechnoClass::Detach_For_Cloak(void)
 int TechnoClass::How_Many_Survivors(void) const
 {
 	if (TClass->IsCrew) {
-		return(1);
+		return(TClass->CrewCount);
 	}
 	return(0);
 }
@@ -724,8 +729,7 @@ void TechnoClass::Debug_Dump(MonoClass * mono) const
 	mono->Set_Cursor(71, 1);mono->Printf("$%4d", PurchasePrice);
 	mono->Set_Cursor(54, 1);mono->Printf("%3d", (int)Arm);
 	if (Cargo.Is_Something_Attached()) {
-		mono->Set_Cursor(1, 5);
-		mono->Printf("%08X", Cargo.Next_To_Unload());
+		mono->Set_Cursor(1, 5);mono->Printf("%08X", Cargo.Attached_Object());
 	}
 	if (TarCom != NULL) {
 		mono->Set_Cursor(29, 3);mono->Printf("%08X", TarCom);
@@ -2021,7 +2025,7 @@ bool TechnoClass::Evaluate_Object(ThreatType method, int mask, int range, Techno
 			}
 			if (Combat_Damage() < 0) {
 				if (object->RTTI == RTTI_AIRCRAFT) {
-					if (object->HeightAGL > 0) {
+					if (object->In_Air()) {
 						BEnd(BENCH_EVAL_OBJECT);
 						return(false);
 					}
@@ -2563,6 +2567,7 @@ AbstractClass * TechnoClass::Greatest_Threat(ThreatType method, Coord const & co
 	if (method & (THREAT_BUILDINGS|THREAT_FACTORIES|THREAT_POWER|THREAT_BASE_DEFENSE|THREAT_TIBERIUM|THREAT_CAPTURE)) mask |= (1 << RTTI_BUILDING);
 	if (method & THREAT_INFANTRY) mask |= (1 << RTTI_INFANTRY);
 	if (method & (THREAT_VEHICLES|THREAT_TIBERIUM)) mask |= (1 << RTTI_UNIT);
+	int const air_mask = mask|(1 << RTTI_INFANTRY)|(1 << RTTI_UNIT);	// For units in the air.
 
 	/*
 	**	Limit area target scans use a method where the actual map cells are
@@ -2604,41 +2609,20 @@ AbstractClass * TechnoClass::Greatest_Threat(ThreatType method, Coord const & co
 		**	Scanning by cell is not possible for aircraft since they are not recorded
 		**	at the cell level.
 		*/
-		if (method & THREAT_AIR) {
-			int _mask = mask|(1 << RTTI_INFANTRY);
-			int value;
-			int index;
-			for (index = 0; index < Map.Layer[LAYER_TOP].Count(); index++) {
-				TechnoClass * object = (TechnoClass *)Map.Layer[LAYER_TOP][index];
+		// Close to the ground, they are targets on the ground, such as a carryall with a vehicle.
+		if (method & (THREAT_AIR|THREAT_VEHICLES)) {
+			int const flyer_mask = (method & THREAT_AIR) ? air_mask : mask|(1 << RTTI_AIRCRAFT);
+			for (FootClass const * object : AircraftTracker.Units_Near(Center_Coord().As_Cell(), crange + 1)) {
+				if (object->In_Air() && !(method & THREAT_AIR)) continue;
 
-				if (object->RTTI == RTTI_AIRCRAFT || (object->RTTI == RTTI_INFANTRY && ((InfantryClass *)object)->Class->IsJumpJet)) {
-					value = 0;
-					if ((!(method & THREAT_ALLIES) || House->Is_Ally(object->House)) && object->IsDown &&
-						object->In_Which_Layer() != LAYER_GROUND && (!onlyenemy || object->House->HeapID == House->Enemy) &&
-						Evaluate_Object(method, _mask, range, object, value)) {
+				int value = 0;
+				if ((!(method & THREAT_ALLIES) || House->Is_Ally(object->House)) && object->IsDown &&
+					(!onlyenemy || object->House->HeapID == House->Enemy) &&
+					Evaluate_Object(method, flyer_mask, range, object, value, object->In_Air() ? -1 : zone)) {
 
-						if (value > bestval) {
-							bestobject = object;
-							bestval = value;
-						}
-					}
-				}
-			}
-
-			for (index = 0; index < Map.Layer[LAYER_AIR].Count(); index++) {
-				TechnoClass * object = (TechnoClass *)Map.Layer[LAYER_AIR][index];
-
-				if (object->RTTI == RTTI_INFANTRY) {
-					value = 0;
-					if ((!onlyenemy || object->House->HeapID == House->Enemy) &&
-						(!(method & THREAT_ALLIES) || House->Is_Ally(object->House)) && object->IsDown &&
-						object->In_Which_Layer() != LAYER_GROUND &&
-						Evaluate_Object(method, _mask, range, object, value)) {
-
-						if (value > bestval) {
-							bestobject = object;
-							bestval = value;
-						}
+					if (value > bestval) {
+						bestobject = object;
+						bestval = value;
 					}
 				}
 			}
@@ -2808,11 +2792,14 @@ AbstractClass * TechnoClass::Greatest_Threat(ThreatType method, Coord const & co
 		for (index = 0; index < Technos.Count(); index++) {
 				TechnoClass * object = Technos[index];
 
+				// The loop above has already looked at the aircraft in the air.
+				bool const flying = object->Layer != LAYER_GROUND && object->In_Air();
+				if (object->Layer == LAYER_UNDERGROUND || (flying && (object->RTTI == RTTI_AIRCRAFT || !(method & THREAT_AIR)))) continue;
+
 				int value = 0;
-				if (object->Layer == LAYER_GROUND &&
-					(!onlyenemy || object->House->HeapID == House->Enemy) &&
+				if ((!onlyenemy || object->House->HeapID == House->Enemy) &&
 					(!(method & THREAT_ALLIES) || House->Is_Ally(object->House)) &&
-					Evaluate_Object(method, mask, -1, object, value, zone, coord)) {
+					Evaluate_Object(method, flying ? air_mask : mask, -1, object, value, zone, coord)) {
 
 					if (value > bestval) {
 						bestobject = object;
@@ -3020,7 +3007,7 @@ void TechnoClass::AI(void)
 
 	if (TarCom != NULL && TarCom->RTTI == RTTI_AIRCRAFT) {
 		AircraftClass * tarcom = (AircraftClass *)TarCom;
-		if (Combat_Damage() < 0 && (tarcom->HeightAGL > 0 || Map[tarcom->Get_Coord()].Cell_Building() != NULL)) {
+		if (Combat_Damage() < 0 && (tarcom->In_Air() || Map[tarcom->Get_Coord()].Cell_Building() != NULL)) {
 			Assign_Target(NULL);
 		}
 	}
@@ -3259,7 +3246,7 @@ void TechnoClass::Cloaking_AI(bool)
 						**	A computer controlled unit will try to scatter if possible so
 						**	that it will be much harder to locate.
 						*/
-						if (RTTI == RTTI_UNIT && !House->Is_Human_Player()) {
+						if (RTTI == RTTI_UNIT && !House->Is_Human_Player() && !TClass->IsCloakStop) {
 							Scatter(COORD_NONE, true);
 						}
 						break;
@@ -3282,7 +3269,7 @@ void TechnoClass::Cloaking_AI(bool)
 bool TechnoClass::Should_Uncloak(void) const
 {
 	bool cloaked = Map[Center_Coord().As_Cell()].Is_Cloaked(House);
-	if (!(Is_Allowed_To_Recloak() || IsCloakable) || Is_Immobilized()) {
+	if (!Is_Allowed_To_Recloak() || Is_Immobilized()) {
 		if (Has_Ability(ABILITY_CLOAK)) return(false);
 		if (!cloaked) return(true);
 	}
@@ -3778,11 +3765,11 @@ void TechnoClass::Laser_Zap(AbstractClass * target, int which, WeaponTypeClass c
 		source = source_coord;
 	} else {
 		source = Fire_Coord(which);
-		if (source.Y != Render_Coord().Y) {
-			Point2D p1 = TacticalMap->Coord_To_Pixel_Absolute(source);
-			Point2D p2 = TacticalMap->Coord_To_Pixel_Absolute(Render_Coord());
-			zadjust = p1.Y - p2.Y;
-		}
+	}
+	if (source.Y != Render_Coord().Y) {
+		Point2D p1 = TacticalMap->Coord_To_Pixel_Absolute(source);
+		Point2D p2 = TacticalMap->Coord_To_Pixel_Absolute(Render_Coord());
+		zadjust = p1.Y - p2.Y;
 	}
 
 	ObjectClass *optr = target->As_ObjectClass();
@@ -4506,6 +4493,13 @@ bool TechnoClass::Can_Attack_Now(void) const
 }
 
 
+// EnteredByInfType is also set by infantry that captures a building.
+bool TechnoClass::Is_Hijacked(void) const
+{
+	return(EnteredByInfType != INFANTRY_NONE && InfantryTypes[EnteredByInfType]->IsVehicleThief);
+}
+
+
 bool TechnoClass::Can_Deploy_Now(void) const
 {
 	Cell cell = PositionCell;
@@ -4723,6 +4717,12 @@ void TechnoClass::Renovate(void)
  *   05/08/1995 JLB : Created.                                                                 *
  *   09/29/1995 JLB : Keeps track of quantity records.                                         *
  *=============================================================================================*/
+template<typename T>
+static void OwnershipTransfered(T tech , std::vector<T> & vecremove, std::vector<T> & vecadd) {
+	std::erase(vecremove, tech);
+	vecadd.push_back(tech);
+}
+
 bool TechnoClass::Captured(HouseClass * newowner)
 {
 	if (newowner != House) {
@@ -4745,24 +4745,29 @@ bool TechnoClass::Captured(HouseClass * newowner)
 		/*
 		**	Record this as a kill.
 		*/
-		Record_The_Kill(NULL);
+		Record_The_Kill(NULL, false);
 
 		/*
 		**	Special kill record logic for capture process.
 		*/
-		newowner->PointTotal += TClass->Cost_Of(House);
+		newowner->Stats.PointTotal += TClass->Cost_Of(House);
 		House->Tracking_Remove(this);
 		newowner->Tracking_Add(this);
-		switch ((RTTIType)RTTI) {
-			case RTTI_BUILDING:
-				newowner->BuildingsKilled[Owner()]++;
-				break;
+		newowner->Stats.Captured[(RTTIType)RTTI].Increment(TClass->Fetch_Heap_ID());
 
-			case RTTI_AIRCRAFT:
-			case RTTI_INFANTRY:
-			case RTTI_UNIT:
-				newowner->UnitsKilled[Owner()]++;
+		switch ((RTTIType)RTTI) {
+			case RTTI_AIRCRAFT: {
+				OwnershipTransfered((AircraftClass*)this,House->OwnedAircraft, newowner->OwnedAircraft);
 				break;
+			}
+			case RTTI_INFANTRY: {
+				OwnershipTransfered((InfantryClass *)this, House->OwnedInfantry, newowner->OwnedInfantry);
+				break;
+			}
+			case RTTI_UNIT: {
+				OwnershipTransfered((UnitClass *)this, House->OwnedUnit, newowner->OwnedUnit);
+				break;
+			}
 
 			default:
 				break;
@@ -4960,7 +4965,9 @@ ResultType TechnoClass::Take_Damage(int & damage, int distance, WarheadTypeClass
 				} else {
 					int count = Scen->RandomNumber(0, TClass->MaxDebris);
 					for (int index = 0; index < count; index++) {
-						new AnimClass(Rule->MetallicDebris[Scen->RandomNumber(0, Rule->MetallicDebris.Count() - 1)], Center_Coord() + Coord(0, 0, 20), 0, 1, ShapeFlags_Type(SHAPE_CENTER|SHAPE_WIN_REL), 0);
+						if (Rule->MetallicDebris.Count() > 0) {
+							new AnimClass(Rule->MetallicDebris[Scen->RandomNumber(0, Rule->MetallicDebris.Count() - 1)], Center_Coord() + Coord(0, 0, 20), 0, 1, ShapeFlags_Type(SHAPE_CENTER|SHAPE_WIN_REL), 0);
+						}
 					}
 				}
 			}
@@ -4998,25 +5005,6 @@ ResultType TechnoClass::Take_Damage(int & damage, int distance, WarheadTypeClass
 					cells = 1;
 				}
 				Wide_Area_Damage(Center_Coord(), radius, colat_damage * cells, source, wh);
-
-				if (Storage.Get_Total_Amount() <= 0 || Fetch_RTTI() == RTTI_BUILDING || Scen->Special.IsHarvesterImmune) {
-					break;
-				}
-
-				// Spill the load of a harvester. A full one covers 9 cells.
-				static FacingType _scatter_facing[] = {FACING_NONE, FACING_E, FACING_NW, FACING_NE, FACING_S, FACING_SE, FACING_N, FACING_SW, FACING_W};
-
-				int amount = (int)((double)Storage.Get_Total_Amount() / (double)TClass->Capacity * 9.0);
-				Cell center = Center_Coord().As_Cell();
-				for (int index = 0; index < ARRAY_SIZE(_scatter_facing); index++) {
-					Cell cell = Adjacent_Cell(center, _scatter_facing[index]);
-					CellClass * cellptr = &Map[cell];
-					cellptr->Place_Tiberium(TIBERIUM_RIPARIUS, Scen->RandomNumber(0, 2));
-					amount--;
-					if (amount <= 0) {
-						break;
-					}
-				}
 				break;
 			}
 
@@ -5155,10 +5143,9 @@ ResultType TechnoClass::Take_Damage(int & damage, int distance, WarheadTypeClass
  *   07/08/1995 JLB : Created.                                                                 *
  *   08/23/1995 JLB : Building loss is only counted if it received damage.                     *
  *=============================================================================================*/
-void TechnoClass::Record_The_Kill(TechnoClass * source)
+// If destroyed is false, the object was sold or captured, or it has left the map.
+void TechnoClass::Record_The_Kill(TechnoClass * source, bool destroyed)
 {
-	int total_recorded = 0;
-
 	int points = TClass->Cost_Of(House);
 
 	/*
@@ -5187,46 +5174,27 @@ void TechnoClass::Record_The_Kill(TechnoClass * source)
 		/*
 		**	Add up the score for killing this unit
 		*/
-		source->House->PointTotal += points;
+		source->House->Stats.PointTotal += points;
+	}
+
+	if (destroyed) {
+		Count_Loss();
+		if (source != NULL) {
+			source->House->Stats.Destroyed[House_Slot(House)][(RTTIType)RTTI].Increment(TClass->Fetch_Heap_ID());
+		}
 	}
 
 	switch ((RTTIType)RTTI) {
 		case RTTI_BUILDING:
-			{
-				if (!TClass->IsInsignificant) {
-					if (((BuildingClass *)this)->WhoLastHurtMe != HOUSE_NONE) {
-						House->BuildingsLost++;
-					}
-
-					if (source != NULL) {
-						source->House->DestroyedBuildings->Increment_Unit_Total(((BuildingClass*)this)->Class->HeapID);
-						source->House->BuildingsKilled[Owner()]++;
-					}
-				}
+			if (!TClass->IsInsignificant && ((BuildingClass *)this)->WhoLastHurtMe != HOUSE_NONE) {
+				House->BuildingsLost++;
 			}
 			break;
 
 		case RTTI_AIRCRAFT:
-			if (source != NULL) {
-				source->House->DestroyedAircraft->Increment_Unit_Total(((AircraftClass*)this)->Class->HeapID);
-				total_recorded++;
-			}
-			//Fall through.....
 		case RTTI_INFANTRY:
-			if (source != NULL && !total_recorded) {
-				source->House->DestroyedInfantry->Increment_Unit_Total(((InfantryClass*)this)->Class->HeapID);
-				total_recorded++;
-			}
-			//Fall through.....
 		case RTTI_UNIT:
-			if (source != NULL && !total_recorded) {
-				source->House->DestroyedUnits->Increment_Unit_Total(((UnitClass*)this)->Class->HeapID);
-				total_recorded++;
-			}
-
-
 			House->UnitsLost++;
-			if (source != NULL) source->House->UnitsKilled[Owner()]++;
 			break;
 
 		default:
@@ -5237,6 +5205,27 @@ void TechnoClass::Record_The_Kill(TechnoClass * source)
 	**	Since we lost an object, we lose the associated points as well.
 	*/
 	//House->PointTotal -= points;
+}
+
+
+// Only for the statistics. Record_The_Kill calls this too.
+void TechnoClass::Count_Loss(void) const
+{
+	House->Stats.Lost[(RTTIType)RTTI].Increment(TClass->Fetch_Heap_ID());
+}
+
+
+/// <summary>
+/// Call this before you delete a destroyed object if its passengers die with it. Nobody gets the
+/// kills, because that would change the score screen and stats.dmp.
+/// </summary>
+void TechnoClass::Count_Cargo_Loss(void) const
+{
+	for (ObjectClass const * object = Cargo.Attached_Object(); object != NULL; object = object->Next) {
+		FootClass const * passenger = static_cast<FootClass const *>(object);
+		passenger->Count_Loss();
+		passenger->Count_Cargo_Loss();
+	}
 }
 
 
@@ -5865,10 +5854,8 @@ void TechnoClass::Techno_Draw_Object(ShapeSet const * shapefile, int shapenum, P
 		**	make it look like an infantryman from our house
 		*/
 		if (RTTI == RTTI_INFANTRY) {
-			if (!IsOwnedByPlayer) {
-				if (((InfantryClass *)this)->Class->IsDisguised) {
-					converter = ColorSchemes[PlayerPtr->Scheme]->Converter;
-				}
+			if (((InfantryClass *)this)->Is_Disguised_To_Player()) {
+				converter = ColorSchemes[PlayerPtr->Scheme]->Converter;
 			}
 		}
 
@@ -6271,13 +6258,17 @@ void TechnoClass::Detach(AbstractClass const * target, bool all)
  * HISTORY:                                                                                    *
  *   07/29/1995 JLB : Created.                                                                 *
  *=============================================================================================*/
-void TechnoClass::Kill_Cargo(TechnoClass * source)
+// If destroyed is false, the statistics don't count the cargo as lost.
+void TechnoClass::Kill_Cargo(TechnoClass * source, bool destroyed)
 {
 	while (Cargo.Is_Something_Attached()) {
-		Cargo.Next_To_Unload()->Remove_From_Team();
+		Cargo.Attached_Object()->Remove_From_Team();
 		FootClass * foot = Cargo.Detach_Object();
 		if (foot != NULL) {
-			foot->Record_The_Kill(source);
+			foot->Record_The_Kill(source, destroyed);
+			if (destroyed) {
+				foot->Count_Cargo_Loss();
+			}
 			delete foot;
 		}
 	}
@@ -6363,7 +6354,7 @@ int TechnoClass::Value(void) const
 	*/
 	if (Rule->Diff[House->Difficulty].IsContentScan || House->IQ >= Rule->IQContentScan) {
 		if (Cargo.Is_Something_Attached()) {
-			FootClass * object = Cargo.Next_To_Unload();
+			FootClass * object = Cargo.Attached_Object();
 
 			while (object != NULL) {
 				value += object->Value();
@@ -8091,7 +8082,7 @@ void TechnoClass::Compute_CRC(CRCEngine & crc) const
 	BASECLASS::Compute_CRC(crc);
 	crc(ActLike);
 	crc(Cargo.How_Many());
-	if (Cargo.Next_To_Unload() != NULL) crc(Cargo.Next_To_Unload()->Fetch_ID());
+	if (Cargo.Attached_Object() != NULL) crc(Cargo.Attached_Object()->Fetch_ID());
 	crc(Veterancy.Get_Experience());
 	crc(ArmorBias);
 	crc(FirepowerBias);
@@ -8676,7 +8667,7 @@ void TechnoClass::Reduce_Ammunition(void)
 
 int TechnoClass::Get_Collateral_Damage(void) const
 {
-	return(int((float)TClass->MaxStrength * TClass->CollateralDamageCoefficient));
+	return(int((float)TClass->MaxStrength * TClass->CollateralDamageCoefficient.value_or(1.0f)));
 }
 
 

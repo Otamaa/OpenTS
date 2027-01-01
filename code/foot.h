@@ -30,6 +30,7 @@
 
 #pragma once
 
+#include "aircrafttracker.h"
 #include "ftimer.h"
 #include "iloco.h"
 #include "team.h"
@@ -165,6 +166,9 @@ class FootClass : public TechnoClass
 		*/
 		// Unused. The locomotors have their own.
 		Coord HeadToCoord;
+
+		// The region of AircraftTracker that lists this unit, or AIR_REGION_NONE.
+		int AirRegion;
 
 		// Index in Tubes, or TUBE_NONE.
 		int CurrentTube;
@@ -390,6 +394,8 @@ class FootClass : public TechnoClass
 		virtual int Do_MISSION_RESCUE(void) override;
 		virtual int Do_MISSION_PATROL(void) override;
 		virtual bool Is_Allowed_To_Recloak(void) const override;
+		virtual bool Is_Ready_To_Cloak(void) const override;
+		bool Is_Beside_Enemy_Sensors(void) const;
 		virtual bool Is_In_Team(void) const override {return(Team!=NULL);};
 		virtual void Advance_Waypoint_Path(void) override;
 		void Remove_From_Team(void) {if (Team != NULL) Team->Remove(this);}
@@ -418,6 +424,10 @@ class FootClass : public TechnoClass
 		virtual MoveType Can_Enter_Cell(CellClass const * cellptr, FacingType dir = FACING_NONE, int cell_height = -1, CellClass const * = 0, bool = true) const override;
 		virtual MoveType Can_Reach(CellClass const * current_cell, FacingType facing, int & cell_height, bool & onto_bridge, CellClass const * adjacent_cell) const override;
 		virtual void Set_Coord(Coord const & coord) override;
+
+		// At any height, unlike In_Air.
+		bool Is_Flying(void) const {return(AirRegion != AIR_REGION_NONE);}
+
 		int Optimize_Moves(PathStruct *path, MoveType threshhold);
 		virtual void Override_Mission(MissionType mission, AbstractClass * tarcom, AbstractClass * navcom) override;
 		virtual bool Restore_Mission(void) override;
@@ -438,6 +448,8 @@ class FootClass : public TechnoClass
 		bool Weed_Check(Cell & center, int x, int y);
 		bool Goto_Weed(int rad);
 		Cell Search_For_Weed(int rad);
+		void Generate_Survivors(TechnoClass * source, bool forced, bool no_crew, bool select);
+		bool Place_Survivor(FootClass * survivor, FacingType & facing, bool select, int strength, bool attach_tag, bool add_to_team);
 
 	private:
 		void Spring_Cell_Tags(void);

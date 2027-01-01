@@ -73,6 +73,17 @@ LightConvertClass * TileDrawerSetClass::With_Palette(LightConvertClass * lit, Pa
 }
 
 
+std::optional<PaletteID> TileDrawerSetClass::Palette_Of(ConvertClass const * drawer) const
+{
+	for (auto const & [key, owned] : Drawers) {
+		if (owned.get() == drawer) {
+			return(std::get<0>(key));
+		}
+	}
+	return(std::nullopt);
+}
+
+
 void TileDrawerSetClass::Clear(void)
 {
 	Drawers.clear();

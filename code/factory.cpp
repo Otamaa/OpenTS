@@ -712,7 +712,6 @@ void Recalc_House_Factories(HouseClass *house)
 {
 	for (int i = 0; i < (int)house->OwnedFactories.size(); i++) {
 		FactoryClass * fptr = house->OwnedFactories[i];
-		int rate = fptr->Build_Rate();
-		fptr->Adjust_Rate(rate);
+		fptr->Adjust_Rate(fptr->Build_Rate());
 	}
 }
