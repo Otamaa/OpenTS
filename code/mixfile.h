@@ -21,6 +21,7 @@
 
 #include <cstdlib>
 #include <map>
+#include <map>
 #include <memory>
 
 class PKey;
@@ -60,6 +61,7 @@ class MixFileClass : public Node<MixFileClass *>
 
 	private:
 		friend struct AssetManager;
+		friend struct AssetResolver;
 
 		static MixFileClass * Finder(char const * filename);
 		int Offset(int crc, int * size = 0) const;
@@ -122,6 +124,19 @@ class MixFileClass : public Node<MixFileClass *>
 		**	If the mixfile has been cached, then this points to the cached data.
 		*/
 		void * Data;						// Pointer to raw data.
+
+		// A file of a mix that isn't cached, read from disk on first use.
+		struct LoadedFile
+		{
+			std::unique_ptr<char[]> Data;	// Null when the read failed.
+			int Size = 0;
+		};
+
+		static void const * Retrieve_Loose(char const * filename);
+		void const * Retrieve_Uncached(char const * filename, int size);
+		void Release_Loaded(void);
+
+		std::map<int, LoadedFile> LoadedFiles;	// By CRC of the upper case name.
 
 		static ::List<MixFileClass *> List;
 };

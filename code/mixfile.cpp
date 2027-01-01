@@ -47,6 +47,7 @@
 #include "ccfile.h"
 #include "conquer.h"
 #include "crc.h"
+#include "data.h"
 #include "globals.h"
 #include "pk.h"
 #include "pkstraw.h"
@@ -272,6 +273,8 @@ MixFileClass::~MixFileClass(void)
 		AssetHooks::MixUnmounted(this);
 	}
 
+	Release_Loaded();
+
 	/*
 	**	Deallocate any allocated memory.
 	*/
@@ -317,8 +320,72 @@ MixFileClass::~MixFileClass(void)
  * HISTORY:                                                                                    *
  *   08/23/1994 JLB : Created.                                                                 *
  *=============================================================================================*/
+static std::string Upper_Name(char const * filename)
+{
+	std::string upper = filename;
+	strupr(upper.data());
+	return(upper);
+}
+
+
+//----------------------------------------------------------------------------
+// On demand loading
+//----------------------------------------------------------------------------
+
+// A plain file on disk. It is read once and kept until the program ends.
+void const * MixFileClass::Retrieve_Loose(char const * filename)
+{
+	static std::map<std::string, std::unique_ptr<char[]>> loose;
+
+	auto const [entry, added] = loose.try_emplace(Upper_Name(filename));
+	if (added) {
+		CDFileClass file(filename);
+		entry->second.reset(static_cast<char *>(Load_Alloc_Data(file)));
+	}
+	return(entry->second.get());
+}
+
+
+// The result lives as long as this mix does.
+void const * MixFileClass::Retrieve_Uncached(char const * filename, int size)
+{
+	std::string const upper = Upper_Name(filename);
+
+	auto const [entry, added] = LoadedFiles.try_emplace(CRCEngine()(upper.c_str(), (int)upper.size()));
+	if (added) {
+		CCFileClass file(filename);
+		entry->second.Data.reset(static_cast<char *>(Load_Alloc_Data(file)));
+		entry->second.Size = size;
+	}
+	return(entry->second.Data.get());
+}
+
+
+// The asset manager may take the blocks over, as it does for a cached mix.
+void MixFileClass::Release_Loaded(void)
+{
+	if (AssetHooks::Retain != nullptr) {
+		for (auto & [crc, loaded] : LoadedFiles) {
+			if (loaded.Data != nullptr && AssetHooks::Retain(Filename, loaded.Data.get(), loaded.Size)) {
+				loaded.Data.release();
+			}
+		}
+	}
+	LoadedFiles.clear();
+}
+
+
+//----------------------------------------------------------------------------
+// Lookup
+//----------------------------------------------------------------------------
+
+// Also finds loose files and files that aren't in RAM. Don't free the data.
 void const * MixFileClass::Retrieve(char const * filename)
 {
+	if (filename == nullptr) {
+		return(nullptr);
+	}
+
 	// PNG art is shape data only, and never falls through to a file of another kind.
 	if (!PngArt::Stem(filename).empty()) {
 		return(AssetHooks::ArtShape != nullptr ? AssetHooks::ArtShape(filename) : nullptr);
@@ -330,6 +397,11 @@ void const * MixFileClass::Retrieve(char const * filename)
 		}
 	}
 
+	// Loose files beat paks and mixes, as in CCFileClass.
+	if (void const * loose = Retrieve_Loose(filename)) {
+		return(loose);
+	}
+
 	void const * packed = nullptr;
 	int packedsize = 0;
 	if (PakStore::Find(filename, &packed, &packedsize)) {
@@ -339,13 +411,18 @@ void const * MixFileClass::Retrieve(char const * filename)
 		return(packed);
 	}
 
-	void * ptr = NULL;
+	void * cached = NULL;
 	MixFileClass * mix = NULL;
-	Offset(filename, &ptr, &mix);
-	if (ptr != NULL && AssetHooks::Retrieved != nullptr) {
+	int size = 0;
+	if (!Offset(filename, &cached, &mix, NULL, &size)) {
+		return(NULL);
+	}
+
+	void const * data = (cached != NULL) ? cached : mix->Retrieve_Uncached(filename, size);
+	if (data != NULL && AssetHooks::Retrieved != nullptr) {
 		AssetHooks::Retrieved(filename, mix);
 	}
-	return(ptr);
+	return(data);
 };
 
 
@@ -676,6 +753,11 @@ void const * AssetResolver::Keep(char const * name)
 		}
 	}
 
+	// So is a loose file.
+	if (void const * loose = MixFileClass::Retrieve_Loose(name)) {
+		return(loose);
+	}
+
 	// Pak entries are never freed, so there is nothing to copy.
 	void const * packed = nullptr;
 	int packedsize = 0;
@@ -694,14 +776,17 @@ void const * AssetResolver::Keep(char const * name)
 	void * data = NULL;
 	MixFileClass * mix = NULL;
 	int size = 0;
-	MixFileClass::Offset(name, &data, &mix, NULL, &size);
-	if (data == NULL || size <= 0) {
+	if (!MixFileClass::Offset(name, &data, &mix, NULL, &size) || size <= 0) {
+		return(NULL);
+	}
+	void const * source = (data != NULL) ? data : mix->Retrieve_Uncached(name, size);
+	if (source == NULL) {
 		return(NULL);
 	}
 	if (AssetHooks::Retrieved != nullptr) {
 		AssetHooks::Retrieved(name, mix);
 	}
 
-	char const * bytes = static_cast<char const *>(data);
+	char const * bytes = static_cast<char const *>(source);
 	return(kept->emplace(name, std::vector<char>(bytes, bytes + size)).first->second.data());
 }

@@ -49,6 +49,7 @@
 #include "convert.h"
 #include "drawercache.h"
 #include "data.h"
+#include "dbgprint.h"
 #include "dialog.h"
 #include "draw.h"
 #include "event.h"
@@ -451,8 +452,9 @@ void SidebarClass::Init_For_House(void)
 
 	PaletteClass pal;
 
-
-	assert(!Load_Art_Palette("SIDEBAR.PAL", pal));
+	if (!Load_Art_Palette("SIDEBAR.PAL", pal)) {
+		 DebugString("SIDEBAR.PAL not found.\n");
+	}
 
 	if (SidebarDrawer != NULL) {
 		Drawer_Cache().Release(SidebarDrawer);

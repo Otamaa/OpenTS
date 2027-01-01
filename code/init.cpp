@@ -5245,6 +5245,9 @@ static void Init_Commands(void)
 	const CommandClass * delwpcmd = new DeleteWaypointCommandClass;
 	AllCommands.Add(delwpcmd);
 
+	const CommandClass * assetcmd = new AssetManagerCommandClass;
+	AllCommands.Add(assetcmd);
+
 	Init_Hotkeys();
 
 	// The player can't change these two keys.

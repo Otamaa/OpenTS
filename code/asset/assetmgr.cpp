@@ -12,6 +12,7 @@
 #include "asset/assetmgr.h"
 
 #include "_pk.h"
+#include "asset/assetdecode.h"
 #include "asset/assethooks.h"
 #include "ccfile.h"
 #include "cdfile.h"
@@ -377,6 +378,18 @@ static void Learn_Name_File(std::string const & path)
 }
 
 
+static void Learn_Global_Database(std::string const & path)
+{
+	AssetManager::Blob const blob = AssetManager::Read_Disk(path);
+	if (blob == nullptr) {
+		return;
+	}
+	AssetDecode::Read_Global_Database(*blob, [](std::string_view name) {
+		Remember(std::string(name).c_str());
+	});
+}
+
+
 static std::vector<std::string> Search_Folders(void)
 {
 	std::vector<std::string> folders{ "." };
@@ -398,6 +411,7 @@ void AssetManager::Rescan(void)
 	Index_Overrides();
 	Learn_Pak_Names();
 	Learn_Name_File(state.Root + "names.txt");
+	Learn_Global_Database(state.Root + "global mix database.dat");
 	state.Disk.clear();
 
 	std::unordered_map<std::string, bool> seen;

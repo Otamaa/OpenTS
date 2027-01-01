@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <cstring>
 #include <span>
+#include <string_view>
 #include <vector>
 
 
@@ -71,6 +72,142 @@ struct AssetDecode
 			palette[i] = Rgb(i, i, i);
 		}
 		return(palette);
+	}
+
+	//------------------------------------------------------------------------
+	// Content detection, for mix entries whose name is unknown
+	//------------------------------------------------------------------------
+
+	static bool Has_Magic(View data, size_t at, std::string_view magic)
+	{
+		return(data.size() >= at + magic.size() && std::memcmp(data.data() + at, magic.data(), magic.size()) == 0);
+	}
+
+	static bool Is_Mix(View data)
+	{
+		std::uint16_t first = 0, second = 0, count = 0;
+		std::uint32_t body = 0;
+		if (!Get(data, 0, first) || !Get(data, 2, second)) {
+			return(false);
+		}
+
+		// Extended header with a digest or encryption. The rest can't be checked cheaply.
+		if (first == 0 && second >= 1 && second <= 3) {
+			return(data.size() >= 84);
+		}
+
+		size_t const header = (first == 0) ? 4 : 0;
+		if ((first == 0 && second != 0) || !Get(data, header, count) || !Get(data, header + 2, body)) {
+			return(false);
+		}
+		return(count != 0 && header + 6 + (size_t)count * 12 + body == data.size());
+	}
+
+	static bool Is_Pcx(View data)
+	{
+		return(data.size() > 128 && data[0] == 10 && data[1] <= 5 && data[2] == 1 && (data[3] == 1 || data[3] == 8));
+	}
+
+	static bool Is_Hva(View data)
+	{
+		std::int32_t frames = 0, sections = 0;
+		if (!Get(data, 16, frames) || !Get(data, 20, sections)) {
+			return(false);
+		}
+		if (frames <= 0 || frames > 4096 || sections <= 0 || sections > 256) {
+			return(false);
+		}
+		return(data.size() == 24 + (size_t)sections * 16 + (size_t)frames * sections * 48);
+	}
+
+	// Terrain tiles, in the Tiberian Sun or Red Alert 2 cell size.
+	static bool Is_Tmp(View data)
+	{
+		std::int32_t across = 0, down = 0, width = 0, height = 0;
+		if (!Get(data, 0, across) || !Get(data, 4, down) || !Get(data, 8, width) || !Get(data, 12, height)) {
+			return(false);
+		}
+		bool const cell = (width == 48 && height == 24) || (width == 60 && height == 30);
+		return(cell && across > 0 && across <= 64 && down > 0 && down <= 64);
+	}
+
+	// No control bytes in the first few kilobytes.
+	static bool Is_Plain_Text(View data)
+	{
+		View const head = data.first(std::min<size_t>(data.size(), 4096));
+		return(!head.empty() && std::ranges::all_of(head, [](unsigned char c) {
+			return(c >= 32 || c == '\t' || c == '\r' || c == '\n' || c == 0x1A);
+		}));
+	}
+
+	static bool Has_Section_Line(View data)
+	{
+		View const head = data.first(std::min<size_t>(data.size(), 4096));
+		bool at_start = true;
+		for (unsigned char c : head) {
+			if (at_start && c == '[') {
+				return(true);
+			}
+			at_start = (c == '\n') || (at_start && (c == ' ' || c == '\t' || c == '\r'));
+		}
+		return(false);
+	}
+
+	// An extension for the content, or "BIN" when nothing matches.
+	static char const * Sniff(View data)
+	{
+		if (Has_Magic(data, 0, "\x89PNG")) return("PNG");
+		if (Has_Magic(data, 0, "\xFF\xD8\xFF")) return("JPG");
+		if (Has_Magic(data, 0, "OggS")) return("OGG");
+		if (Has_Magic(data, 0, "RIFF") && Has_Magic(data, 8, "WAVE")) return("WAV");
+		if (Has_Magic(data, 0, "FORM") && Has_Magic(data, 8, "WVQA")) return("VQA");
+		if (Has_Magic(data, 0, "Voxel Animation")) return("VXL");
+		if (Has_Magic(data, 0, " FSC") && data.size() >= 24) return("CSF");
+		if (Has_Magic(data, 0, "XCC by Olaf")) return("DAT");
+		if (Is_Mix(data)) return("MIX");
+		if (Is_Pcx(data)) return("PCX");
+		if (Is_Hva(data)) return("HVA");
+		if (Is_Tmp(data)) return("TMP");
+		if (Shp_Frames(data) > 0) return("SHP");
+		if (data.size() == 768) return("PAL");
+		if (Is_Plain_Text(data)) return(Has_Section_Line(data) ? "INI" : "TXT");
+		return("BIN");
+	}
+
+	//------------------------------------------------------------------------
+	// XCC "global mix database.dat"
+	//------------------------------------------------------------------------
+
+	// One block per game: a count, then that many name and description string pairs.
+	// Calls sink with every name. Stops at the first sign of truncation.
+	template<class SINK>
+	static void Read_Global_Database(View data, SINK && sink)
+	{
+		size_t at = 0;
+		auto next_string = [&](std::string_view & out) {
+			size_t end = at;
+			while (end < data.size() && data[end] != 0) {
+				end++;
+			}
+			if (end >= data.size()) {
+				return(false);
+			}
+			out = std::string_view((char const *)data.data() + at, end - at);
+			at = end + 1;
+			return(true);
+		};
+
+		std::int32_t count = 0;
+		while (Get(data, at, count) && count >= 0) {
+			at += sizeof(count);
+			for (std::int32_t index = 0; index < count; index++) {
+				std::string_view name, description;
+				if (!next_string(name) || !next_string(description)) {
+					return;
+				}
+				sink(name);
+			}
+		}
 	}
 
 	static int Shp_Frames(View data)

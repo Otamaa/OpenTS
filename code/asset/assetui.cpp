@@ -29,6 +29,7 @@
 #include "_theater.h"
 
 #include <algorithm>
+#include <tuple>
 #include <atomic>
 #include <cstdio>
 #include <functional>
@@ -629,21 +630,30 @@ static void Draw_Preview(void)
 
 static std::string Sniffed_Name(std::int32_t crc, AssetManager::Blob const & bytes)
 {
-	char name[32];
 	char const * extension = "BIN";
-	if (bytes != nullptr && AssetDecode::Shp_Frames(*bytes) > 0) {
-		extension = "SHP";
-	} else if (bytes != nullptr && Is_Aud(*bytes)) {
-		extension = "AUD";
-	} else if (bytes != nullptr && bytes->size() == 768) {
-		extension = "PAL";
-	} else if (bytes != nullptr && bytes->size() > 15 && std::memcmp(bytes->data(), "Voxel Animation", 15) == 0) {
-		extension = "VXL";
-	} else if (bytes != nullptr && bytes->size() >= 24 && std::memcmp(bytes->data(), " FSC", 4) == 0) {
-		extension = "CSF";
+	if (bytes != nullptr) {
+		extension = Is_Aud(*bytes) ? "AUD" : AssetDecode::Sniff(*bytes);
 	}
+
+	char name[32];
 	std::snprintf(name, sizeof(name), "#%08X.%s", (unsigned)crc, extension);
 	return(name);
+}
+
+
+// Detection results, so that an unknown entry is read once and not every frame.
+using SniffKey = std::tuple<std::string, std::int32_t, int, int>;	// Source, CRC, offset, size.
+static std::map<SniffKey, std::string> _Sniffed;
+
+
+static std::string const & Unknown_Name(std::string const & source, AssetManager::Entry const & entry,
+	std::function<AssetManager::Blob(AssetManager::Entry const &)> const & read)
+{
+	auto const [found, added] = _Sniffed.try_emplace(SniffKey(source, entry.Crc, entry.Offset, entry.Size));
+	if (added) {
+		found->second = Sniffed_Name(entry.Crc, read(entry));
+	}
+	return(found->second);
 }
 
 
@@ -672,16 +682,14 @@ static void Draw_Marker(std::string const & key, MixFileClass const * mix, std::
 }
 
 
-static void Draw_Entries(std::vector<AssetManager::Entry> const & entries, MixFileClass const * mix,
+static void Draw_Entries(std::vector<AssetManager::Entry> const & entries, std::string const & source, MixFileClass const * mix,
 	std::function<AssetManager::Blob(AssetManager::Entry const &)> const & read)
 {
 	std::vector<std::pair<std::string, AssetManager::Entry const *>> rows;
 	for (AssetManager::Entry const & entry : entries) {
 		std::string name = AssetManager::Name_Of(entry.Crc);
 		if (name.empty()) {
-			char unknown[16];
-			std::snprintf(unknown, sizeof(unknown), "#%08X", (unsigned)entry.Crc);
-			name = unknown;
+			name = Unknown_Name(source, entry, read);
 		}
 		if (_Filter.PassFilter(name.c_str())) {
 			rows.emplace_back(std::move(name), &entry);
@@ -696,8 +704,7 @@ static void Draw_Entries(std::vector<AssetManager::Entry> const & entries, MixFi
 			auto const & [name, entry] = rows[i];
 			ImGui::PushID(entry->Crc);
 			if (ImGui::Selectable(name.c_str(), _View.Name == name, ImGuiSelectableFlags_AllowOverlap, ImVec2(ImGui::CalcTextSize(name.c_str()).x, 0))) {
-				AssetManager::Blob bytes = read(*entry);
-				Select(name[0] == '#' ? Sniffed_Name(entry->Crc, bytes) : name, bytes);
+				Select(name, read(*entry));
 			}
 			if (mix != nullptr) {
 				Draw_Marker(name, mix);
@@ -738,7 +745,7 @@ static void Draw_Disk_File(AssetManager::DiskFile const & file)
 		bool open = ImGui::TreeNodeEx(file.Name.c_str(), ImGuiTreeNodeFlags_SpanLabelWidth);
 		Draw_Mix_Status(file);
 		if (open) {
-			Draw_Entries(file.Entries, nullptr, [&](AssetManager::Entry const & entry) { return(AssetManager::Read_Entry(file, entry)); });
+			Draw_Entries(file.Entries, file.Path, nullptr, [&](AssetManager::Entry const & entry) { return(AssetManager::Read_Entry(file, entry)); });
 			ImGui::TreePop();
 		}
 		return;
@@ -793,7 +800,7 @@ static void Draw_Mounted(void)
 		ImGui::TextDisabled("%s, %d KB", AssetManager::Is_Resident(*mix) ? "in memory" : "read from disk", AssetManager::Data_Size(*mix) / 1024);
 		Draw_Marker(AssetManager::Key(AssetManager::Mix_Name(*mix)), nullptr);
 		if (open) {
-			Draw_Entries(AssetManager::Entries(*mix), mix, [&](AssetManager::Entry const & entry) { return(AssetManager::Read_Entry(*mix, entry)); });
+			Draw_Entries(AssetManager::Entries(*mix), AssetManager::Mix_Name(*mix), mix, [&](AssetManager::Entry const & entry) { return(AssetManager::Read_Entry(*mix, entry)); });
 			ImGui::TreePop();
 		}
 		ImGui::PopID();
@@ -1153,6 +1160,7 @@ static void Draw_Toolbar(void)
 	ImGui::SetItemTooltip("Applies to unloads from now on. A 32 bit build can run out of address space.");
 	ImGui::SameLine();
 	if (ImGui::Button("Rescan")) {
+		_Sniffed.clear();
 		AssetManager::Rescan();
 	}
 	ImGui::SameLine();
@@ -1310,7 +1318,7 @@ static void Draw_Tabs(void)
 
 	auto tab = [](char const * label, void (*draw)(void)) {
 		if (ImGui::BeginTabItem(label)) {
-			ImGui::BeginChild("list", ImVec2(0, 0), 0, ImGuiWindowFlags_HorizontalScrollbar);
+			ImGui::BeginChild("list", ImVec2(0, 0), 0, ImGuiWindowFlags_HorizontalScrollbar | ImGuiWindowFlags_AlwaysVerticalScrollbar);
 			draw();
 			ImGui::EndChild();
 			ImGui::EndTabItem();
