@@ -103,6 +103,7 @@ class EventClass;
 class FrameTimerClass;
 
 class IonBlastClass;
+class ParasiteClass;
 
 extern bool ScenarioActive;
 extern bool Debug_ForceScenario;
@@ -213,7 +214,7 @@ extern DynamicVectorClass<TagClass *>					MapTags;
 
 //custom
 extern DynamicVectorClass<IonBlastClass *>				IonBlasts;
-
+extern DynamicVectorClass<ParasiteClass *>				Parasites;
 /*
 **	Miscellaneous globals.
 */

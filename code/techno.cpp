@@ -80,6 +80,7 @@
 #include "laser.h"
 #include "lightcon.h"
 #include "mono.h"
+#include "parasite.h"
 #include "perf/perfmonitor.h"
 #include "overtype.h"
 #include "partsys.h"
@@ -1109,6 +1110,11 @@ RadioMessageType TechnoClass::Receive_Message(RadioClass * from, RadioMessageTyp
 						House->Spend_Money(cost);
 					}
 					Strength += step;
+
+					// Repairs drive a parasite out.
+					if (Is_Foot()) {
+						ParasiteClass::Evict_All(*static_cast<FootClass *>(this), 50);
+					}
 
 					if (HealthRatio > Rule->ConditionYellow || HeightAGL < -10) {
 						if (ParticleSys[ATTACHED_PARTICLE_DAMAGE]) {
@@ -3462,6 +3468,10 @@ FireErrorType TechnoClass::Can_Fire(AbstractClass * target, int which) const
 		goto CANT_FIRE;
 	}
 
+	if (weapon->WarheadPtr != NULL && weapon->WarheadPtr->IsParasite && !ParasiteClass::May_Fire(*this, target, *weapon->WarheadPtr)) {
+		return(FIRE_ILLEGAL);
+	}
+
 	if (weapon->IsIonSensitive && IonStormClass::Is_Ion_Storm_Active()) {
 		goto CANT_FIRE;
 	}
@@ -4151,6 +4161,12 @@ BulletClass * TechnoClass::Fire_At(AbstractClass * target, int which)
 			delete bullet;
 			bullet = NULL;
 		}
+	}
+
+	// The firer travels inside its own shot. Limbo makes the shot forget it, so it is told again.
+	if (bullet != NULL && bullet->IsActive && Is_Foot() && weapon->WarheadPtr->IsParasite) {
+		ParasiteClass::Launch(*this, target, Frame);
+		bullet->Set_Payback(this);
 	}
 
 	return(bullet);
@@ -4858,6 +4874,13 @@ ResultType TechnoClass::Take_Damage(int & damage, int distance, WarheadTypeClass
 
 	if (IsSinkingFromDeath) {
 		return(RESULT_NONE);
+	}
+
+	// Culling turns a hit that can hurt into a kill. Parasites do their own.
+	if (!forced && damage > 0 && source != NULL && warhead != NULL && !ParasiteClass::Is_Inside_Anything(source)
+			&& Modify_Damage(damage, warhead, *this, distance) > 0 && warhead->Culling.Applies(*source, *this)) {
+		damage = Strength;
+		forced = true;
 	}
 
 	bool negative = damage < 0;
@@ -6793,6 +6816,9 @@ bool TechnoClass::Is_Allowed_To_Retaliate(TechnoClass const * source, WarheadTyp
 	**	If there is no source of the damage, then retaliation cannot occur.
 	*/
 	if (source == NULL) return(false);
+
+	// Nothing can be done about an attacker that is inside.
+	if (ParasiteClass::Is_Inside(source, this)) return(false);
 
 	/*
 	**	If the mission precludes retaliation, then don't retaliate.

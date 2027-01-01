@@ -32,6 +32,7 @@
 #include "crc.h"
 #include "dbgprint.h"
 #include "empulse.h"
+#include "parasite.h"
 #include "factory.h"
 #include "globals.h"
 #include "house.h"

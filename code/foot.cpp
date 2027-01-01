@@ -65,6 +65,7 @@
 #include "ipiggy.h"
 #include "loco.h"
 #include "mono.h"
+#include "parasite.h"
 #include "partsys.h"
 #include "revent.h"
 #include "rules.h"
@@ -1410,6 +1411,9 @@ bool FootClass::Unlimbo(Coord const & coord, Dir256 dir)
  *=============================================================================================*/
 ResultType FootClass::Take_Damage(int & damage, int distance, WarheadTypeClass const * warhead, TechnoClass * source, bool forced, bool no_crew)
 {
+	// Before the damage lands, as it can free or suppress whatever is inside.
+	ParasiteClass::Host_Damaged(*this, damage, source, warhead);
+
 	ResultType result = BASECLASS::Take_Damage(damage, distance, warhead, source, forced, no_crew);
 
 	if (result == RESULT_ALREADY_DESTROYED) {
@@ -3096,7 +3100,7 @@ void FootClass::AI(void)
 			}
 		}
 
-		if (Locomotion != NULL && !IsSinking && !IsFalling) {
+		if (Locomotion != NULL && !IsSinking && !IsFalling && (int)ParalysisTimer == 0) {
 			Locomotion->Process();
 			if (!IsActive) {
 				return;
@@ -3121,6 +3125,7 @@ void FootClass::AI(void)
 		IonBlastYDrawOffset = 0;
 
 		Enter_Object_Nearby();
+		ParasiteClass::Update_Hosted(*this);
 	}
 
 // FootClass::Per_Cell_Process does this function already.
@@ -3301,6 +3306,10 @@ void FootClass::Serialize(SaveStreamClass & stream)
 	stream.Serialize(IsToPathAroundBlockage);
 	stream.Serialize(IsDroppedFromTeam);
 	stream.Serialize(AirRegion);
+	stream.Serialize(AttachedParasites);
+	stream.Serialize(ParalysisTimer);
+	stream.Serialize(ParasiteImmuneFrame);
+	stream.Serialize(IsReselectOnParasiteExit);
 }
 
 
@@ -3433,6 +3442,9 @@ void FootClass::Compute_CRC(CRCEngine & crc) const
 	crc(IsOccupyingCell);
 	crc(IsToPathAroundBlockage);
 	crc(IsDroppedFromTeam);
+	crc((int)AttachedParasites.size());
+	crc((int)ParalysisTimer);
+	crc(ParasiteImmuneFrame);
 }
 
 

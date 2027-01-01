@@ -626,6 +626,12 @@ bool TechnoTypeClass::Read_INI(CCINIClass const & ini)
 		Risk = ini.Get_Int(Name(), "ThreatPosed", Risk);
 		Ownable = ini.Get_Owners(Name(), "Owner", Ownable);
 		IsTrainable = ini.Get_Bool(Name(), "Trainable", IsTrainable);
+		IsParasiteable = ini.Get_Bool(Name(), "Parasiteable", IsParasiteable);
+		MaxParasites = ini.Get_Int(Name(), "MaxParasites", MaxParasites);
+		SuppressionThreshold = ini.Get_Int(Name(), "SuppressionThreshold", SuppressionThreshold);
+		IsSquidSinkable = ini.Get_Bool(Name(), "Sinkable.SquidGrab", IsSquidSinkable);
+		ParasiteExitSound = ini.Get_VocType(Name(), "Parasite.ExitSound", ParasiteExitSound);
+		IsImmuneToCulling = ini.Get_Bool(Name(), "ImmuneToCulling", IsImmuneToCulling);
 		IsCrew = ini.Get_Bool(Name(), "Crewed", IsCrew);
 		IsRepairable = ini.Get_Bool(Name(), "Repairable", IsRepairable);
 		IsInvisible = ini.Get_Bool(Name(), "Invisible", IsInvisible);
@@ -1025,6 +1031,12 @@ void TechnoTypeClass::Serialize(SaveStreamClass & stream)
 	stream.Serialize(IsDetectDisguise);
 	stream.Serialize(IsMoveToShroud);
 	stream.Serialize(IsTrainable);
+	stream.Serialize(IsParasiteable);
+	stream.Serialize(MaxParasites);
+	stream.Serialize(SuppressionThreshold);
+	stream.Serialize(IsSquidSinkable);
+	stream.Serialize(ParasiteExitSound);
+	stream.Serialize(IsImmuneToCulling);
 	stream.Serialize(IsDamageSparks);
 	stream.Serialize(IsTargetLaser);
 	stream.Serialize(IsImmuneToVeins);
@@ -1175,6 +1187,12 @@ void TechnoTypeClass::Compute_CRC(class CRCEngine & crc) const
 	crc(IsDetectDisguise);
 	crc(IsMoveToShroud);
 	crc(IsTrainable);
+	crc((int)IsParasiteable);
+	crc((int)MaxParasites);
+	crc((int)SuppressionThreshold);
+	crc((int)IsSquidSinkable);
+	crc((int)ParasiteExitSound);
+	crc((int)IsImmuneToCulling);
 	crc(IsDamageSparks);
 	crc(IsTargetLaser);
 	crc(IsImmuneToVeins);

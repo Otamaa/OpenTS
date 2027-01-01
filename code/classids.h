@@ -65,6 +65,8 @@ extern ClassID const ClassID_SideClass;
 extern ClassID const ClassID_TiberiumClass;
 extern ClassID const ClassID_CellClass;
 extern ClassID const ClassID_EMPulseClass;
+extern ClassID const ClassID_LimboParasiteClass;
+extern ClassID const ClassID_SquidParasiteClass;
 extern ClassID const ClassID_TacticalMapClass;
 extern ClassID const ClassID_AITriggerTypeClass;
 extern ClassID const ClassID_AITriggerClass;

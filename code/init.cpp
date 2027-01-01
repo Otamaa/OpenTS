@@ -86,6 +86,7 @@
 #include "dsurface.h"
 #include "egos.h"
 #include "empulse.h"
+#include "parasite.h"
 #include "enviro.h"
 #include "except.h"
 #include "expand.h"
@@ -5568,6 +5569,7 @@ void Delete_All_Objects(void)
 		delete LightSources[0];
 	}
 	Process_Deferred_Deletion();
+	ParasiteClass::Reset();
 	while (EMPulseClass::EMPulses.Count()) {
 		delete EMPulseClass::EMPulses[0];
 	}

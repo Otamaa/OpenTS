@@ -309,6 +309,21 @@ class TechnoTypeClass : public ObjectTypeClass
 
 		bool IsTrainable;
 
+		// Parasites: whether one may enter, and how many at once.
+		bool IsParasiteable = true;
+		int MaxParasites = 1;
+
+		// Outside damage above this suppresses this type while it is inside a host.
+		int SuppressionThreshold = 0;
+
+		// A squid drags it under instead of blowing it up.
+		bool IsSquidSinkable = true;
+
+		// Heard when this type leaves a host.
+		VocType ParasiteExitSound = VOC_NONE;
+
+		bool IsImmuneToCulling = false;
+
 		bool IsDamageSparks;
 
 		bool IsTargetLaser;

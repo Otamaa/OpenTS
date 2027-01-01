@@ -31,8 +31,11 @@
 #pragma once
 
 #include "abstype.h"
+#include "culling.h"
 #include "armortype.h"
 #include "typelist.h"
+
+#include <optional>
 
 #include "armor.hh"
 #include "rtti.hh"
@@ -40,6 +43,7 @@
 class AnimTypeClass;
 class ObjectClass;
 class ParticleSystemTypeClass;
+class WeaponTypeClass;
 
 /**********************************************************************
 **	Each of the warhead types has specific characteristics. This structure
@@ -188,6 +192,26 @@ class WarheadTypeClass : public AbstractTypeClass
 
 		// The damage is the duration in frames, SpreadFactor the radius in cells.
 		bool IsEMEffect;
+
+		// The firer climbs inside the target. A squid grapples it instead.
+		bool IsParasite = false;
+		bool IsSquidParasite = false;
+
+		// A hit by this warhead throws out any parasites.
+		bool IsRemoveParasites = false;
+
+		// Frames a host can't move after each parasite attack.
+		int Paralyzes = 0;
+
+		AnimTypeClass const * ParasiteGrappleAnim = nullptr;
+		TypeList<AnimTypeClass const *> ParasiteSplashAnims;		// Empty uses the rules' list.
+		ParticleSystemTypeClass const * ParasiteParticleSystem = nullptr;
+		bool IsParasiteNoRocking = false;
+		std::optional<bool> ParasiteTreatInfantryAsVehicle;		// Unset: only cyborgs.
+		WeaponTypeClass * ParasiteDamagingWeapon = nullptr;
+		double ParasiteDamagingChance = 1.0;
+
+		CullingData Culling;
 
 		bool IsVeinhole;
 

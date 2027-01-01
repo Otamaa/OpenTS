@@ -61,6 +61,7 @@
 #include "drive.h"
 #include "fog.h"
 #include "house.h"
+#include "parasite.h"
 #include "houstype.h"
 #include "incdec.h"
 #include "infantry.h"
@@ -1827,8 +1828,9 @@ bool UnitClass::Goto_Clear_Spot(void)
  *=============================================================================================*/
 bool UnitClass::Try_To_Deploy(void)
 {
+	// A parasite can't survive its host turning into a building.
 	if (NavCom == NULL && !Locomotion->Is_Moving()) {
-		if (Class->DeploysInto != NULL) {
+		if (Class->DeploysInto != NULL && AttachedParasites.empty()) {
 
 			/*
 			**	Determine if it is legal to deploy at this location. If not, tell the

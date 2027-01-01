@@ -33,6 +33,7 @@
 #include "nameindex.h"
 
 #include "warhead.h"
+#include "weapon.h"
 
 #include "_warhead.h"
 #include "animtype.h"
@@ -173,6 +174,21 @@ bool WarheadTypeClass::Read_INI(CCINIClass const & ini)
 		DeformThreshhold = ini.Get_Int(Name(), "DeformThreshhold", DeformThreshhold);
 
 		IsEMEffect = ini.Get_Bool(Name(), "EMEffect", IsEMEffect);
+
+		IsParasite = ini.Get_Bool(Name(), "Parasite", IsParasite);
+		IsSquidParasite = ini.Get_Bool(Name(), "Parasite.GrapplingAttack", IsSquidParasite);
+		IsRemoveParasites = ini.Get_Bool(Name(), "RemoveParasites", IsRemoveParasites);
+		Paralyzes = ini.Get_Int(Name(), "Paralyzes", Paralyzes);
+		ParasiteGrappleAnim = TGet_Class(ini, Name(), "Parasite.GrappleAnim", const_cast<AnimTypeClass *>(ParasiteGrappleAnim));
+		ParasiteSplashAnims = TGet_TypeList<AnimTypeClass>(ini, Name(), "Parasite.SplashAnims", ParasiteSplashAnims);
+		ParasiteParticleSystem = TGet_Class(ini, Name(), "Parasite.ParticleSystem", const_cast<ParticleSystemTypeClass *>(ParasiteParticleSystem));
+		IsParasiteNoRocking = ini.Get_Bool(Name(), "Parasite.DisableRocking", IsParasiteNoRocking);
+		if (ini.Is_Present(Name(), "Parasite.TreatInfantryAsVehicle")) {
+			ParasiteTreatInfantryAsVehicle = ini.Get_Bool(Name(), "Parasite.TreatInfantryAsVehicle", false);
+		}
+		ParasiteDamagingWeapon = TGet_Class(ini, Name(), "Parasite.DamagingWeapon", ParasiteDamagingWeapon);
+		ParasiteDamagingChance = ini.Get_Float(Name(), "Parasite.DamagingChance", ParasiteDamagingChance);
+		Culling.Read_INI(ini, Name());
 
 		IsWebby = ini.Get_Bool(Name(), "Webby", IsWebby);
 		if (IsWebby) {
@@ -332,6 +348,13 @@ void WarheadTypeClass::Compute_CRC(CRCEngine &crc) const
 	crc(IsSnapToCellCenter);
 	crc(MinDamage);
 	crc(IsAffectsAllies);
+	crc(IsParasite);
+	crc(IsSquidParasite);
+	crc(IsRemoveParasites);
+	crc(Paralyzes);
+	crc(IsParasiteNoRocking);
+	crc(ParasiteDamagingChance);
+	Culling.Compute_CRC(crc);
 }
 
 
@@ -390,6 +413,18 @@ void WarheadTypeClass::Serialize(SaveStreamClass & stream)
 	stream.Serialize(IsSnapToCellCenter);
 	stream.Serialize(MinDamage);
 	stream.Serialize(IsAffectsAllies);
+	stream.Serialize(IsParasite);
+	stream.Serialize(IsSquidParasite);
+	stream.Serialize(IsRemoveParasites);
+	stream.Serialize(Paralyzes);
+	stream.Serialize(ParasiteGrappleAnim);
+	stream.Serialize(ParasiteSplashAnims);
+	stream.Serialize(ParasiteParticleSystem);
+	stream.Serialize(IsParasiteNoRocking);
+	stream.Serialize(ParasiteTreatInfantryAsVehicle);
+	stream.Serialize(ParasiteDamagingWeapon);
+	stream.Serialize(ParasiteDamagingChance);
+	Culling.Serialize(stream);
 }
 
 

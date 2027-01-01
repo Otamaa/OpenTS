@@ -50,6 +50,7 @@
 #include "detmath.h"
 #include "draw.h"
 #include "empulse.h"
+#include "parasite.h"
 #include "fly.h"
 #include "house.h"
 #include "houstype.h"
@@ -644,6 +645,7 @@ void BulletClass::AI(void)
 			if (building != NULL && building->Class->IsFirestormWall && building->House->FirestormDefenseActivated) {
 				if (Payback == NULL || building->House != Payback->House) {
 					if (Class_Of() != NULL && !Class_Of()->IsIgnoresFirestorm) {
+						ParasiteClass::Launch_Failed(Warhead->IsParasite ? Payback : NULL);
 						building->Crossing_Firestorm(this, false);
 						Delete_Me();
 						return;
@@ -939,6 +941,7 @@ bool BulletClass::Unlimbo(Coord const & coord, TVelocity3D<double> const & veloc
 				firestorm_coord.Z = Map.Get_Height_GL(firestorm_coord);
 				PositionCoord = firestorm_coord;
 				BuildingClass * bptr = Map[firestorm_coord].Cell_Building();
+				ParasiteClass::Launch_Failed(Warhead->IsParasite ? Payback : NULL);
 				bptr->Crossing_Firestorm(this, false);
 				Delete_Me();
 			}
@@ -1147,6 +1150,11 @@ void BulletClass::Detonate(Coord const & coord)
 				}
 			}
 		}
+	}
+
+	else if (warhead->IsParasite) {
+		ParasiteClass::Impact(Payback, *warhead, TarCom);
+		if (!IsActive) return;
 	}
 
 	/*

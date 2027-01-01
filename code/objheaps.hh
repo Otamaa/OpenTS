@@ -17,14 +17,14 @@
 	X(VoxelAnimTypes) X(VoxelAnims) X(ArmorTypes) X(WaveTypes) X(Warheads) X(Weapons) X(ParticleTypes) X(Particles) \
 	X(ParticleSystems) X(ParticleSystemTypes) X(BulletTypes) X(Bullets) \
 	X(SmudgeTypes) X(OverlayTypes) X(LightSources) X(BuildingLights) X(Tubes) X(Sides) \
-	X(Tiberiums) X(EMPulseClass::EMPulses) X(SuperWeaponTypes) X(SuperWeapons) \
+	X(Tiberiums) X(EMPulseClass::EMPulses) X(Parasites) X(SuperWeaponTypes) X(SuperWeapons) \
 	X(TerrainTypes) X(Terrains) X(VeinholeTypes)
 
 #define OBJECT_HEAP_LIST_INSTANCES(X) \
 	X(Houses) X(Units) X(Infantry) X(Buildings) X(Aircraft) X(Anims) X(Teams) X(Scripts) \
 	X(Tags) X(Triggers) X(Factories) X(VoxelAnims) X(Particles) X(ParticleSystems) \
 	X(Bullets) X(LightSources) X(BuildingLights) X(Tubes) \
-	X(EMPulseClass::EMPulses) X(SuperWeapons) X(Terrains)
+	X(EMPulseClass::EMPulses) X(Parasites) X(SuperWeapons) X(Terrains)
 
 #define OBJECT_HEAP_LIST_TYPES(X) \
 	X(HouseTypes) X(UnitTypes) X(InfantryTypes) X(BuildingTypes) X(AircraftTypes) \

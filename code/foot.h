@@ -33,15 +33,18 @@
 #include "aircrafttracker.h"
 #include "ftimer.h"
 #include "iloco.h"
+#include "timer.h"
 #include "team.h"
 #include "techno.h"
 
 #include <cstdint>
 #include <memory>
+#include <vector>
 
 class UnitClass;
 class BuildingClass;
 class WaypointClass;
+class ParasiteClass;
 struct PathStruct;
 
 
@@ -169,6 +172,18 @@ class FootClass : public TechnoClass
 
 		// The region of AircraftTracker that lists this unit, or AIR_REGION_NONE.
 		int AirRegion;
+
+		// Parasites living inside this object. ParasiteClass maintains the list.
+		std::vector<ParasiteClass *> AttachedParasites;
+
+		// No movement while this runs.
+		CDTimerClass<FrameTimerClass> ParalysisTimer;
+
+		// No new parasite weapon may be fired at this object before this frame.
+		int ParasiteImmuneFrame = 0;
+
+		// Selection to give back when this object leaves its host.
+		bool IsReselectOnParasiteExit = false;
 
 		// Index in Tubes, or TUBE_NONE.
 		int CurrentTube;

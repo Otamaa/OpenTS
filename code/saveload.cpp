@@ -65,6 +65,7 @@
 #include "dbgprint.h"
 #include "deploymentconfig.h"
 #include "empulse.h"
+#include "parasite.h"
 #include "enviro.h"
 #include "factory.h"
 #include "fog.h"
@@ -643,6 +644,11 @@ static bool Put_All(SaveStreamClass & stream, int save_net)
 		DebugString("\t***** FAILED!\n");
 		return(false);
 	}
+	DebugString("Saving Parasites\n");
+	if (!Save_Vector(stream, Parasites)) {
+		DebugString("\t***** FAILED!\n");
+		return(false);
+	}
 	DebugString("Saving SuperWeaponTypes\n");
 	if (!Save_Vector(stream, SuperWeaponTypes)) {
 		DebugString("\t***** FAILED!\n");
@@ -934,6 +940,9 @@ static bool Get_All(SaveStreamClass & stream, bool save_net)
 		return(false);
 	}
 	if (!Load_Vector<EMPulseClass>(stream)) {	// EMPulseClass::EMPulses
+		return(false);
+	}
+	if (!Load_Vector<ParasiteClass>(stream)) {	// ParasiteClass::Parasites
 		return(false);
 	}
 	if (!Load_Vector<SuperWeaponTypeClass>(stream)) {	// SuperWeaponTypes

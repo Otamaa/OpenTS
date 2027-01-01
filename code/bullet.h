@@ -108,6 +108,10 @@ class BulletClass : public ObjectClass
 		*/
 		bool IsInaccurate;
 
+	public:
+		// For a firer that left the map after shooting, which clears the record.
+		void Set_Payback(TechnoClass * payback) {Payback = payback;}
+
 	private:
 		FuseClass Fuse;
 

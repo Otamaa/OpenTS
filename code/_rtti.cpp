@@ -91,6 +91,7 @@ struct {
 	{ "SWStateMachine", 	RTTI_SWSTATEMACHINE},
 	{ "WaveType",			RTTI_WAVETYPE },
 	{ "VeinholeType",		RTTI_VEINHOLETYPE },
+	{ "Parasite",			RTTI_PARASITE },
 
 };
 

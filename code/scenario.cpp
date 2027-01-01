@@ -74,6 +74,7 @@
 #include "deploymentconfig.h"
 #include "egos.h"
 #include "empulse.h"
+#include "parasite.h"
 #include "enviro.h"
 #include "getcpu.h"
 #include "globals.h"
@@ -1113,6 +1114,7 @@ void Clear_Scenario(void)
 	LightSourceClass::Reset();
 	IonStormClass::Init();
 	EMPulseClass::Reset();
+	ParasiteClass::Reset();
 	VeinholeMonsterClass::Reset();
 	CellClass::Reset_Clear_Icon_Pattern();
 
