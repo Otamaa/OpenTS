@@ -24,5 +24,9 @@ void GPU_Debug_Log(char const * format, ...);
 void GPU_Debug_Request_Compare(void);
 bool GPU_Debug_Take_Compare_Request(void);
 
+// The same for a comparison that waits for a frame with particle pixels in it.
+void GPU_Debug_Request_Particle_Compare(void);
+bool GPU_Debug_Take_Particle_Request(void);
+
 std::size_t GPU_Debug_Log_Count(void);
 char const * GPU_Debug_Log_Line(std::size_t index);

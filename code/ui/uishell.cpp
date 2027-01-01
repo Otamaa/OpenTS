@@ -417,6 +417,16 @@ void UIShellClass::Drain_Deferred(void)
 		Host.Mark_Overlay_Dirty();
 	}
 
+	if (work.CyclePerf) {
+		UIDev_Cycle_Perf(*Render);
+		Host.Mark_Overlay_Dirty();
+	}
+
+	if (work.MovePerf) {
+		UIDev_Move_Perf();
+		Host.Mark_Overlay_Dirty();
+	}
+
 #ifdef _DEBUG
 	if (work.ToggleDev) {
 		UIDev_Toggle(*Render);
@@ -698,11 +708,12 @@ void UIShellClass::Tick(void)
 	Apply_Cursor_Request();
 
 	// After the developer window was closed, draw once more to remove it.
-	bool devactive = UIDev_Active();
-	if (Documents_Visible() || devactive || DevWasActive) {
+	// The performance overlay asks only now and then, so that it doesn't force every frame.
+	bool const devvisible = UIDev_Visible();
+	if (Documents_Visible() || UIDev_Active() || UIDev_Perf_Redraw_Due() || (DevWasActive && !devvisible)) {
 		Host.Mark_Overlay_Dirty();
 	}
-	DevWasActive = devactive;
+	DevWasActive = devvisible;
 }
 
 
@@ -720,7 +731,7 @@ void UIShellClass::Render_Overlay(void)
 	Render->Begin_Frame(frame.X, frame.Y, frame.Width, frame.Height);
 
 	bool documents = Documents_Visible();
-	bool overlays = UIDev_Active();
+	bool overlays = UIDev_Visible();
 
 	if (documents) {
 		UIReentryGuardClass rendering(InContext);

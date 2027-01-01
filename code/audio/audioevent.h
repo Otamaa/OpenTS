@@ -46,6 +46,12 @@ class AudioEventTypeClass
 		unsigned Control = SOUND_CONTROL_NONE;
 		AudioGroupType Group = AUDIO_GROUP_SFX;
 
+		// Effects that Yuri's Revenge doesn't have. All are off at 0.
+		int LowPass = 0;		// Cutoff in Hz.
+		int HighPass = 0;		// Cutoff in Hz.
+		float Reverb = 0.0f;	// Send level, 0 to 1.
+		float Echo = 0.0f;		// Send level, 0 to 1.
+
 		mutable int LiveCount = 0;
 		mutable unsigned SequentialIndex = 0;
 
@@ -110,6 +116,10 @@ class AudioEventPoolClass
 		void Set_Budget(int channels);
 		int Budget(void) const { return(BudgetValue); }
 
+		// Lowers all effects while many loud ones play, as Yuri's Revenge does.
+		void Set_Compression(bool on) { Compression = on; }
+		float Compression_Level(void) const { return(CompressLevel); }
+
 		AudioHandle Start(AudioEventTypeClass const & type, AudioGroupType group, float volume, float pan, bool noattack = false);
 
 		AudioHandle Start_Sample(AudioSampleClass * clip, AudioGroupType group, float volume, int priority, void const * tag);
@@ -160,6 +170,7 @@ class AudioEventPoolClass
 		EventClass * Allocate(void);
 		int Random(int low, int high);
 		float Current_Level(EventClass const & event) const;
+		void Update_Compression(void);
 		bool Push_Level(EventClass & event, float ramp);
 		bool Push_Pan(EventClass & event, float ramp);
 		void Send_Volume(EventClass & event, float volume, float ramp);
@@ -188,4 +199,6 @@ class AudioEventPoolClass
 		unsigned LastNow = 0;
 		unsigned StartOrder = 0;
 		bool Ready = false;
+		bool Compression = false;
+		float CompressLevel = 1.0f;
 };

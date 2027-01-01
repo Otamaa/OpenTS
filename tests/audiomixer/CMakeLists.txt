@@ -7,6 +7,7 @@ opents_add_test(AudioMixer
     SOURCES audiomixer.cpp
     ENGINE
         audio/audiomixer.cpp
+        audio/audioeffects.cpp
         audio/audiolevel.cpp
         audio/audiobag.cpp
         audio/audiosample.cpp

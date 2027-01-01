@@ -44,6 +44,8 @@ class ArmorTypeClass : public AbstractTypeClass
 
 		static ArmorType From_Name(char const * name);
 
+		void Register(void);
+
 		double Modifier;
 
 		bool IsForceFire;

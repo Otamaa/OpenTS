@@ -72,6 +72,7 @@ HouseTypeClass::HouseTypeClass(char const * ininame) :
 	CostBias(1.0),
 	BuildSpeedBias(1.0),
 	Scheme(0),
+	EVAIndex(0),
 	Prefix('A'),
 	IsMultiplay(false),
 	IsMultiplayPassive(false),
@@ -169,6 +170,7 @@ bool HouseTypeClass::Read_INI(CCINIClass const & ini)
 		IsMultiplayPassive = ini.Get_Bool(Name(), "MultiplayPassive", IsMultiplayPassive);
 		IsWallOwner = ini.Get_Bool(Name(), "WallOwner", IsWallOwner);
 		IsSmartAI = ini.Get_Bool(Name(), "SmartAI", IsSmartAI);
+		EVAIndex = ini.Get_Int(Name(), "EVAIndex", EVAIndex);
 
 		SideType oldside = Side;
 		Side = ini.Get_Side(Name(), "Side", Side);
@@ -196,12 +198,13 @@ void HouseTypeClass::Compute_CRC(CRCEngine & crc) const
 	crc(House);
 	crc(Side);
 	crc(Scheme);
+	crc(CostBias);
 	crc(FirepowerBias);
 	crc(GroundspeedBias);
 	crc(AirspeedBias);
 	crc(ArmorBias);
 	crc(ROFBias);
-	crc(CostBias);
+	crc(EVAIndex);
 	crc(BuildSpeedBias);
 	crc(Suffix, strlen(Suffix));
 	crc(Prefix);
@@ -219,6 +222,7 @@ void HouseTypeClass::Serialize(SaveStreamClass & stream)
 	stream.Serialize(House);
 	stream.Serialize(Side);
 	stream.Serialize(Scheme);
+	stream.Serialize(EVAIndex);
 	stream.Serialize(FirepowerBias);
 	stream.Serialize(GroundspeedBias);
 	stream.Serialize(AirspeedBias);

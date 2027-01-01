@@ -60,6 +60,7 @@
 #include "veteran.h"
 #include "voc.h"
 #include "vox.h"
+#include "voxclass.h"
 #include "weapon.h"
 #include "xpipe.h"
 #include "xstraw.h"
@@ -834,13 +835,19 @@ VoxType CCINIClass::Get_VoxType(char const * section, char const * entry, VoxTyp
 {
 	char buffer[32];
 
-	Get_String(section, entry, defvalue != VOX_NONE ? Speech[defvalue] : NULL, buffer, sizeof(buffer));
+	char const * defname = NULL;
+	if (VoxEntryClass const * line = Vox_Line(defvalue)) {
+		defname = line->Name.c_str();
+	} else if (defvalue != VOX_NONE) {
+		defname = Speech[defvalue];
+	}
+	Get_String(section, entry, defname, buffer, sizeof(buffer));
 	for (int index = 0; index < ARRAY_SIZE(Speech); index++) {
 		if (!strcmpi(buffer, Speech[index])) {
 			return(VoxType)(index);
 		}
 	}
-	return(VOX_NONE);
+	return(Vox_From_Name(buffer));
 }
 
 

@@ -36,6 +36,7 @@
 #include "detmath.h"
 #include "misc.h"
 #include "video.h"
+#include "staticcompare.h"
 
 #include <algorithm>
 #include <math.h>
@@ -995,6 +996,8 @@ bool DSurface::Draw_Depth_Glow_Line(Rect const & cliprect, Point2D const & start
 /// <param name="intensity">From 0 to 1.</param>
 bool DSurface::Draw_Depth_Antialiased_Line(Rect const & cliprect, Point2D const & startpoint, Point2D const & endpoint, RGBClass & color, int start_depth, int end_depth, bool write_depth, bool blend_red, bool blend_green, bool blend_blue, float intensity)
 {
+	Static_Compare_Note_Blended_Line();
+
 	static int GradientTable[257];
 	static bool onetime = false;
 
@@ -1861,6 +1864,7 @@ bool DSurface::Draw_Depth_Shaded_Line(Rect const & cliprect, Point2D const & sta
 			int offset = 0;
 			for (int i = abs_dz; i != 0; i--) {
 
+				StaticLinePixelClass const watch(*this, (unsigned short const *)((char *)buffer + offset), zbuffer, z, *abuffer, write_depth);
 				int v = *abuffer;
 				if (z < *zbuffer && v != 0) {
 					// 127 is normal brightness.
@@ -1915,6 +1919,7 @@ bool DSurface::Draw_Depth_Shaded_Line(Rect const & cliprect, Point2D const & sta
 		if (dx > 0) {
 			for (; i < dx; i++) {
 
+				StaticLinePixelClass const watch(*this, (unsigned short const *)((char *)buffer + 2 * i), zbuffer, z, *abuffer, write_depth);
 				int v = *abuffer;
 				if (z < *zbuffer && v != 0) {
 					if (v != 127) {
@@ -1968,6 +1973,7 @@ bool DSurface::Draw_Depth_Shaded_Line(Rect const & cliprect, Point2D const & sta
 			int offset = 0;
 			do {
 
+				StaticLinePixelClass const watch(*this, (unsigned short const *)((char *)buffer + offset), zbuffer, z, *abuffer, write_depth);
 				int v = *abuffer;
 				if (z < *zbuffer && v != 0) {
 					if (v != 127) {

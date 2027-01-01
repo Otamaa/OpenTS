@@ -16,7 +16,7 @@
 /*
 **	EVA voices are specified by these identifiers.
 */
-enum VoxType {
+enum VoxType : int {
 	VOX_NONE=-1,
 
 /* 00-I026  */	VOX_ACCOMPLISHED,					// mission accomplished

@@ -23,6 +23,7 @@ struct AudioSequenceClass {
 	unsigned LoopStart;	// First clip of the body.
 	unsigned LoopEnd;	// One past the last clip of the body.
 	int Cycles;			// How often the body plays. -1 repeats it until it is ended.
+	uint32_t GapMs[AUDIO_MAX_SEQUENCE]; // Silence before each clip.
 };
 
 

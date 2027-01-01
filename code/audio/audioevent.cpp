@@ -20,6 +20,14 @@ namespace {
 // How long a sound with SOUND_CONTROL_QUEUE waits for a free voice.
 unsigned const QUEUE_WAIT_MS = 2000;
 
+// The shortest start delay of SOUND_CONTROL_AMBIENT.
+int const AMBIENT_MIN_DELAY_MS = 33;
+
+// Loudness of one sound at full volume, and the loudness at which compression starts.
+float const VOICE_LOUDNESS = 20.0f;
+float const FULL_LOUDNESS = 100.0f;
+float const COMPRESS_RAMP_SECONDS = 0.05f;
+
 unsigned const MAX_TICK_MS = 250;
 
 // A difference of up to 10% doesn't count.
@@ -487,6 +495,16 @@ bool AudioEventPoolClass::Issue(EventClass & event, bool attack, bool body, bool
 	}
 	sequence.LoopEnd = sequence.Count;
 
+	// ALL together with RANDOM plays every body sound, in random order.
+	if ((type.Control & SOUND_CONTROL_ALL) && (type.Control & SOUND_CONTROL_RANDOM)) {
+		for (unsigned i = sequence.LoopEnd; i > sequence.LoopStart + 1; i--) {
+			unsigned const j = sequence.LoopStart + (unsigned)Random(0, (int)(i - 1 - sequence.LoopStart));
+			AudioSampleClass const * swapped = sequence.Clips[i - 1];
+			sequence.Clips[i - 1] = sequence.Clips[j];
+			sequence.Clips[j] = swapped;
+		}
+	}
+
 	// Choose a decay sound.
 	if (decay && spare && decaycount > 0 && sequence.Count < AUDIO_MAX_SEQUENCE) {
 		unsigned pick = type.SoundCount - decaycount + (unsigned)Random(0, (int)decaycount - 1);
@@ -499,6 +517,13 @@ bool AudioEventPoolClass::Issue(EventClass & event, bool attack, bool body, bool
 
 	if (sequence.Count == 0) {
 		return(false);
+	}
+
+	// A delay also applies between the sounds of one sequence.
+	if (type.Has_Delay() && !event.DelayedLoop) {
+		for (unsigned i = 1; i < sequence.Count; i++) {
+			sequence.GapMs[i] = (uint32_t)Random(type.DelayMin, type.DelayMax);
+		}
 	}
 
 	// Set the repeats and send it to the mixer.
@@ -518,7 +543,27 @@ bool AudioEventPoolClass::Issue(EventClass & event, bool attack, bool body, bool
 	command.B = event.Pan;
 	command.C = event.Pitch;
 	command.Ptr = &sequence;
-	return(Mixer->Push(command));
+	if (!Mixer->Push(command)) {
+		return(false);
+	}
+
+	// These have to follow the start, which resets them.
+	AudioCommand effect = {};
+	effect.Slot = command.Slot;
+	effect.Generation = command.Generation;
+	if (type.LowPass > 0 || type.HighPass > 0) {
+		effect.Type = AudioCommandType::SET_FILTER;
+		effect.A = (float)type.LowPass;
+		effect.B = (float)type.HighPass;
+		Mixer->Push(effect);
+	}
+	if (type.Reverb > 0.0f || type.Echo > 0.0f) {
+		effect.Type = AudioCommandType::SET_SEND;
+		effect.A = type.Reverb;
+		effect.B = type.Echo;
+		Mixer->Push(effect);
+	}
+	return(true);
 }
 
 
@@ -589,9 +634,11 @@ AudioHandle AudioEventPoolClass::Start(AudioEventTypeClass const & type, AudioGr
 	type.LiveCount++;
 	event->Counted = true;
 
-	bool predelay = (type.Control & SOUND_CONTROL_PREDELAY) != 0 && type.Has_Delay();
-	if (predelay) {
-		event->NextStart = LastNow + (unsigned)Random(type.DelayMin, type.DelayMax);
+	bool const ambient = (type.Control & SOUND_CONTROL_AMBIENT) != 0 && type.DelayMax >= AMBIENT_MIN_DELAY_MS;
+	bool const predelay = (type.Control & SOUND_CONTROL_PREDELAY) != 0 && type.Has_Delay();
+	if (ambient || predelay) {
+		int const low = ambient ? AMBIENT_MIN_DELAY_MS : type.DelayMin;
+		event->NextStart = LastNow + (unsigned)Random(low, type.DelayMax);
 		return(AudioHandle::Make((unsigned)(event - Events), event->Generation));
 	}
 
@@ -781,6 +828,36 @@ void AudioEventPoolClass::Service(unsigned now)
 				Finish(event);
 			}
 		}
+	}
+	Update_Compression();
+}
+
+
+void AudioEventPoolClass::Update_Compression(void)
+{
+	float level = 1.0f;
+	if (Compression) {
+		float loudness = 0.0f;
+		for (int i = 0; i < AUDIO_MAX_EVENTS; i++) {
+			EventClass const & event = Events[i];
+			if (event.State == AUDIO_EVENT_PLAYING && !event.Stolen && event.Type != nullptr && event.Group == AUDIO_GROUP_SFX) {
+				loudness += event.Type->Volume * VOICE_LOUDNESS;
+			}
+		}
+		if (loudness > FULL_LOUDNESS) {
+			level = FULL_LOUDNESS / loudness;
+		}
+	}
+	if (level == CompressLevel) {
+		return;
+	}
+	AudioCommand command = {};
+	command.Type = AudioCommandType::GROUP_SET_COMPRESS;
+	command.Group = (uint8_t)AUDIO_GROUP_SFX;
+	command.A = level;
+	command.B = COMPRESS_RAMP_SECONDS;
+	if (Mixer->Push(command)) {
+		CompressLevel = level;
 	}
 }
 

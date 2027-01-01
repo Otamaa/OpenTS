@@ -9,6 +9,7 @@
 
 #include "audio/audiomixer.h"
 
+#include "audio/audioeffects.h"
 #include "audio/audiolevel.h"
 #include "audio/audioring.h"
 #include "audio/audiosample.h"
@@ -44,6 +45,11 @@ struct VoiceClass {
 	bool Draining = false;
 	unsigned DrainBlocks = 0;
 	unsigned Cursor = 0;
+	unsigned Silence = 0;		// Source frames of silence before the clip goes on.
+	AudioBiquadClass LowPass;
+	AudioBiquadClass HighPass;
+	float ReverbSend = 0.0f;
+	float EchoSend = 0.0f;
 	unsigned SourceRate = 0;
 	unsigned SourceChannels = 0;
 	float Pitch = 1.0f;
@@ -63,6 +69,7 @@ struct VoiceClass {
 struct GroupClass {
 	AudioLevelClass Gain;
 	AudioLevelClass Duck;
+	AudioLevelClass Compress;
 };
 
 
@@ -94,6 +101,17 @@ struct AudioMixerClass::StateClass {
 	std::unique_ptr<float[]> Resampled;	// The same block at the output rate.
 	unsigned Rate = 0;
 
+	// The send effects. A tail counts the frames they still have to run.
+	AudioReverbClass Reverb;
+	AudioEchoClass Echo;
+	float ReverbInput[BLOCK * 2] = {};
+	float EchoInput[BLOCK * 2] = {};
+	float Wet[BLOCK * 2] = {};
+	unsigned ReverbTail = 0;
+	unsigned EchoTail = 0;
+
+	void Clear_Effects(void);
+	void Render_Effects(float * output, unsigned frames, float pause);
 	void Apply(AudioCommand const & command, std::atomic<unsigned> & dropped);
 	bool Start_Segment(VoiceClass & voice);
 	bool Advance_Segment(VoiceClass & voice);
@@ -140,6 +158,10 @@ bool AudioMixerClass::Init(unsigned rate, unsigned channels)
 	State->Staging.reset(new (std::nothrow) int16_t[(size_t)SCRATCH_FRAMES * 2]);
 	State->Resampled.reset(new (std::nothrow) float[(size_t)BLOCK * 2]);
 	if (State->Scratch == nullptr || State->Staging == nullptr || State->Resampled == nullptr) {
+		State.reset();
+		return(false);
+	}
+	if (!State->Reverb.Init(rate) || !State->Echo.Init(rate)) {
 		State.reset();
 		return(false);
 	}
@@ -293,7 +315,8 @@ void AudioMixerClass::Render(float * output, unsigned frames)
 		float * block = output + (size_t)done * AUDIO_MIX_CHANNELS;
 		std::memset(block, 0, (size_t)count * AUDIO_MIX_CHANNELS * sizeof(float));
 
-		float master = s.Master.Advance(count, s.Rate) * s.Pause.Advance(count, s.Rate);
+		float pauselevel = s.Pause.Advance(count, s.Rate);
+		float master = s.Master.Advance(count, s.Rate) * pauselevel;
 		if (s.PauseObserved && s.Pause.Is_Settled()) {
 			s.Frozen = true;
 		}
@@ -301,7 +324,7 @@ void AudioMixerClass::Render(float * output, unsigned frames)
 		if (!s.Frozen) {
 			float grouplevels[AUDIO_GROUP_COUNT];
 			for (int g = 0; g < AUDIO_GROUP_COUNT; g++) {
-				grouplevels[g] = s.Groups[g].Gain.Advance(count, s.Rate) * s.Groups[g].Duck.Advance(count, s.Rate);
+				grouplevels[g] = s.Groups[g].Gain.Advance(count, s.Rate) * s.Groups[g].Duck.Advance(count, s.Rate) * s.Groups[g].Compress.Advance(count, s.Rate);
 			}
 			for (VoiceClass & voice : s.Voices) {
 				AudioVoiceState state = voice.State.load(std::memory_order_relaxed);
@@ -309,6 +332,7 @@ void AudioMixerClass::Render(float * output, unsigned frames)
 					s.Render_Voice(voice, block, count, grouplevels[voice.Group], master);
 				}
 			}
+			s.Render_Effects(block, count, pauselevel);
 			for (unsigned i = 0; i < count * AUDIO_MIX_CHANNELS; i++) {
 				block[i] = Soft_Clip(block[i]);
 			}
@@ -336,12 +360,37 @@ void AudioMixerClass::StateClass::Apply(AudioCommand const & command, std::atomi
 			}
 			return;
 
+		case AudioCommandType::GROUP_SET_COMPRESS:
+			if (command.Group < AUDIO_GROUP_COUNT) {
+				Groups[command.Group].Compress.Set_Level(command.A, command.B);
+			}
+			return;
+
+		case AudioCommandType::CLEAR_EFFECTS:
+			Clear_Effects();
+			for (VoiceClass & voice : Voices) {
+				voice.ReverbSend = 0.0f;
+				voice.EchoSend = 0.0f;
+			}
+			return;
+
+		case AudioCommandType::SET_REVERB:
+			Reverb.Set(command.A, command.B);
+			return;
+
+		case AudioCommandType::SET_ECHO:
+			Echo.Set(command.A, command.B);
+			return;
+
 		case AudioCommandType::MASTER_SET_GAIN:
 			Master.Set_Level(command.A, command.B);
 			return;
 
 		case AudioCommandType::STOP_ALL:
+			Clear_Effects();
 			for (VoiceClass & voice : Voices) {
+				voice.ReverbSend = 0.0f; // Fading voices must not feed the effects again.
+				voice.EchoSend = 0.0f;
 				AudioVoiceState state = voice.State.load(std::memory_order_relaxed);
 				if (state == AudioVoiceState::PAUSED) {
 					Finish(voice);
@@ -377,6 +426,11 @@ void AudioMixerClass::StateClass::Apply(AudioCommand const & command, std::atomi
 		voice.Draining = false;
 		voice.DrainBlocks = 0;
 		voice.Cursor = 0;
+		voice.Silence = 0;
+		voice.LowPass.Disable();
+		voice.HighPass.Disable();
+		voice.ReverbSend = 0.0f;
+		voice.EchoSend = 0.0f;
 		voice.Level = AudioLevelClass();
 		voice.Level.Set_Level(command.A, 0.0f);
 		voice.Hold = AudioLevelClass();
@@ -471,6 +525,16 @@ void AudioMixerClass::StateClass::Apply(AudioCommand const & command, std::atomi
 			}
 			break;
 
+		case AudioCommandType::SET_FILTER:
+			voice.LowPass.Set_Low_Pass(command.A, (float)Rate);
+			voice.HighPass.Set_High_Pass(command.B, (float)Rate);
+			break;
+
+		case AudioCommandType::SET_SEND:
+			voice.ReverbSend = command.A;
+			voice.EchoSend = command.B;
+			break;
+
 		case AudioCommandType::SET_PITCH:
 			Set_Pitch(voice, command.A);
 			break;
@@ -556,7 +620,12 @@ bool AudioMixerClass::StateClass::Start_Segment(VoiceClass & voice)
 		AudioSampleClass const * clip = sequence.Clips[voice.Segment];
 		if (clip != nullptr && clip->Frames > 0 && clip->Data() != nullptr) {
 			voice.Cursor = 0;
-			return(Configure_Resampler(voice, clip->Rate, clip->Channels));
+			if (!Configure_Resampler(voice, clip->Rate, clip->Channels)) {
+				return(false);
+			}
+			// Counted in source frames, so the pitch has to be taken into account.
+			voice.Silence = (unsigned)((float)voice.Sequence->GapMs[voice.Segment] * 0.001f * (float)clip->Rate * voice.Pitch);
+			return(true);
 		}
 		voice.Segment++;
 	}
@@ -622,6 +691,16 @@ unsigned AudioMixerClass::StateClass::Fetch(VoiceClass & voice, unsigned need)
 		}
 	} else {
 		while (filled < need && !voice.Draining) {
+			if (voice.Silence > 0) {
+				unsigned quiet = need - filled;
+				if (quiet > voice.Silence) {
+					quiet = voice.Silence;
+				}
+				std::memset(scratch + (size_t)filled * channels, 0, (size_t)quiet * channels * sizeof(float));
+				voice.Silence -= quiet;
+				filled += quiet;
+				continue;
+			}
 			AudioSampleClass const * clip = voice.Sequence->Clips[voice.Segment];
 			unsigned available = clip->Frames - voice.Cursor;
 			unsigned take = need - filled;
@@ -663,6 +742,46 @@ void AudioMixerClass::StateClass::Finish(VoiceClass & voice)
 }
 
 
+void AudioMixerClass::StateClass::Clear_Effects(void)
+{
+	Reverb.Clear();
+	Echo.Clear();
+	std::memset(ReverbInput, 0, sizeof(ReverbInput));
+	std::memset(EchoInput, 0, sizeof(EchoInput));
+	ReverbTail = 0;
+	EchoTail = 0;
+}
+
+
+// Without any send the output isn't touched.
+void AudioMixerClass::StateClass::Render_Effects(float * output, unsigned frames, float pause)
+{
+	if (ReverbTail == 0 && EchoTail == 0) {
+		return;
+	}
+	std::memset(Wet, 0, sizeof(Wet));
+	if (ReverbTail > 0) {
+		Reverb.Process(ReverbInput, Wet, frames);
+		std::memset(ReverbInput, 0, sizeof(ReverbInput));
+		ReverbTail -= (ReverbTail < frames) ? ReverbTail : frames;
+		if (ReverbTail == 0) {
+			Reverb.Clear();
+		}
+	}
+	if (EchoTail > 0) {
+		Echo.Process(EchoInput, Wet, frames);
+		std::memset(EchoInput, 0, sizeof(EchoInput));
+		EchoTail -= (EchoTail < frames) ? EchoTail : frames;
+		if (EchoTail == 0) {
+			Echo.Clear();
+		}
+	}
+	for (unsigned i = 0; i < frames * AUDIO_MIX_CHANNELS; i++) {
+		output[i] += Wet[i] * pause;
+	}
+}
+
+
 void AudioMixerClass::StateClass::Render_Voice(VoiceClass & voice, float * output, unsigned frames, float grouplevel, float master)
 {
 	float level = voice.Level.Advance(frames, Rate) * voice.Hold.Advance(frames, Rate);
@@ -683,6 +802,7 @@ void AudioMixerClass::StateClass::Render_Voice(VoiceClass & voice, float * outpu
 			Finish(voice);
 			return;
 		}
+		voice.Silence = 0; // Ending a sound doesn't wait before the decay.
 	}
 
 	// Calculate the volume of both speakers.
@@ -718,6 +838,9 @@ void AudioMixerClass::StateClass::Render_Voice(VoiceClass & voice, float * outpu
 		std::memset(Resampled.get() + (size_t)out * channels, 0, (size_t)(frames - out) * channels * sizeof(float));
 	}
 
+	voice.LowPass.Process(Resampled.get(), frames, channels);
+	voice.HighPass.Process(Resampled.get(), frames, channels);
+
 	// Add it to the output.
 	float const * resampled = Resampled.get();
 	if (channels == 1) {
@@ -729,6 +852,24 @@ void AudioMixerClass::StateClass::Render_Voice(VoiceClass & voice, float * outpu
 		for (unsigned i = 0; i < frames; i++) {
 			output[i * 2] += resampled[i * 2] * left;
 			output[i * 2 + 1] += resampled[i * 2 + 1] * right;
+		}
+	}
+
+	// Feed the send effects, after the volume and the panning.
+	if (voice.ReverbSend > 0.0f || voice.EchoSend > 0.0f) {
+		for (unsigned i = 0; i < frames; i++) {
+			float const l = resampled[i * channels] * left;
+			float const r = resampled[i * channels + channels - 1] * right;
+			ReverbInput[i * 2] += l * voice.ReverbSend;
+			ReverbInput[i * 2 + 1] += r * voice.ReverbSend;
+			EchoInput[i * 2] += l * voice.EchoSend;
+			EchoInput[i * 2 + 1] += r * voice.EchoSend;
+		}
+		if (voice.ReverbSend > 0.0f) {
+			ReverbTail = (unsigned)(Reverb.Tail_Seconds() * (float)Rate);
+		}
+		if (voice.EchoSend > 0.0f) {
+			EchoTail = (unsigned)(Echo.Tail_Seconds() * (float)Rate);
 		}
 	}
 

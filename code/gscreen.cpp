@@ -390,6 +390,10 @@ void GScreenClass::Render(void)
 		Flag_To_Redraw(GS_REDRAW_ALL);
 	}
 
+	if (GPU_Debug_Take_Particle_Request()) {
+		Static_Compare_Wait_For_Particles();
+	}
+
 	bool redraw = DrawFlags != GS_REDRAW_DIRTY;
 	bool complete = DrawFlags == GS_REDRAW_ALL;
 

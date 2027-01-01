@@ -80,6 +80,7 @@
 #include "laser.h"
 #include "lightcon.h"
 #include "mono.h"
+#include "perf/perfmonitor.h"
 #include "overtype.h"
 #include "partsys.h"
 #include "psystype.h"
@@ -2515,6 +2516,7 @@ int TechnoClass::Evaluate_Just_Cell(Cell const & cell) const
  *=============================================================================================*/
 AbstractClass * TechnoClass::Greatest_Threat(ThreatType method, Coord const & coord, bool onlyenemy) const
 {
+	PerfProbeScope timing(PERF_PROBE_TARGETING);
 	BStart(BENCH_GREATEST_THREAT);
 
 	ObjectClass const * bestobject = NULL;

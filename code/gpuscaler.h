@@ -34,8 +34,6 @@ class GpuScalerClass
 		void Init(bgfx::RendererType::Enum renderer);
 		void Shutdown(void);
 
-		// Sets the uniforms for the next submit and returns its program. An invalid
-		// handle means the caller draws the frame without a filter.
 		bgfx::ProgramHandle Prepare(RequestType const & request) const;
 
 	private:

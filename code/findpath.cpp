@@ -40,6 +40,7 @@
 
 #include "_astar.h"
 #include "_bench.h"
+#include "perf/perfmonitor.h"
 #include "_map.h"
 #include "astar.h"
 #include "bench.h"
@@ -101,6 +102,7 @@ PathStruct * FootClass::Find_Path(Cell const & dest, FacingType * final_moves, i
 	*/
 	if (!final_moves) return(NULL);
 
+	PerfProbeScope timing(PERF_PROBE_PATHFINDING);
 	BStart(BENCH_FINDPATH);
 
 	source = Follow_Path(source, path_offset, Path);

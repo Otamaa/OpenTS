@@ -125,6 +125,7 @@ OptionsClass::OptionsClass(void) :
 	GpuTerrain(false),
 	GpuStaticObjects(false),
 	GpuAnimatedSprites(false),
+	GpuEffects(false),
 	DebugGPURendering(false),
 	CursorScale(0),
 	SystemCursor(false),

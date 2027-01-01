@@ -31,6 +31,7 @@ class DeploymentConfigClass
 		std::string SoundExpansionFile = "SOUND01.INI";
 		std::string ThemeFile = "THEME.INI";
 		std::string ThemeExpansionFile = "THEME01.INI";
+		std::string SpeechFile = "EVA.INI";
 		std::string BattleFile = "BATTLE.INI";
 		std::string BattleExpansionFile = "BATTLEFS.INI";
 		std::string LanguageRulesFile = "LANGRULE.INI";

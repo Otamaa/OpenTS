@@ -8,6 +8,7 @@ opents_add_test(AudioStream
     ENGINE
         audio/audiostream.cpp
         audio/audiomixer.cpp
+        audio/audioeffects.cpp
         audio/audiolevel.cpp
         audio/audiobag.cpp
         audio/audiosample.cpp

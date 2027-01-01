@@ -23,6 +23,7 @@
 #include "zbuffer.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <map>
@@ -38,6 +39,7 @@ static int const LAYER_LIMIT = 128;
 struct DrawType
 {
 	ShapeSourceType Source;
+	bool Pixel;				// A single particle pixel rather than a shape.
 	bool Darken;
 	bool Depth;
 	bool KeepDepth;
@@ -56,6 +58,7 @@ struct DrawType
 
 static bool _Statics = false;
 static bool _Animated = false;
+static bool _Effects = false;
 static bool _Armed = false;
 static bool _InDraw = false;
 static bool _Capturing = false;
@@ -74,7 +77,11 @@ static SkipType _Bad = SKIP_NONE;
 static DrawType _Draw;
 static unsigned short _Mask = 0;
 static unsigned short _QuarterMask = 0;
-static int _DirectPixels = 0;
+static int _HiddenPixels = 0;
+static bool _Waiting = false;
+static int _BlendedLines = 0;
+static int _NarrowDraws = 0;
+static std::map<int, int> _SolidRows;		// A color to its one color table.
 static std::uint8_t _Remap[256];			// Identity unless the draw recolors.
 
 static std::vector<DrawType> _Draws;
@@ -109,6 +116,9 @@ static int _CursorY = 0;
 static int _ShelfHeight = 0;
 
 
+static bool Place(DrawType & draw);
+
+
 static void Reset_Frame(void)
 {
 	_Draws.clear();
@@ -123,7 +133,10 @@ static void Reset_Frame(void)
 	_ColorTables.clear();
 	_LightTables.clear();
 	_Unsupported = 0;
-	_DirectPixels = 0;
+	_HiddenPixels = 0;
+	_BlendedLines = 0;
+	_NarrowDraws = 0;
+	_SolidRows.clear();
 	_Misplaced = 0;
 	_FirstMisplaced[0] = 0;
 	std::fill_n(_Skipped, (int)SKIP_COUNT, 0);
@@ -144,16 +157,31 @@ static void Truncate(std::size_t pixels)
 }
 
 
-void Static_Compare_Enable(bool statics, bool animated)
+void Static_Compare_Enable(bool statics, bool animated, bool effects)
 {
 	_Statics = statics;
 	_Animated = animated;
+	_Effects = effects;
+}
+
+
+void Static_Compare_Wait_For_Particles(void)
+{
+	if (!_Effects || !GPU_Debug_Log_Enabled()) {
+		GPU_Debug_Log("Static compare: set GpuEffects=yes to wait for effects");
+		return;
+	}
+	Reset_Frame();
+	_Armed = true;
+	_Waiting = true;
+	GPU_Debug_Log("Static compare: waiting for particle or line pixels");
 }
 
 
 void Static_Compare_Arm(void)
 {
-	if ((_Statics || _Animated) && GPU_Debug_Log_Enabled()) {
+	_Waiting = false;		// Asking for this frame ends any wait.
+	if ((_Statics || _Animated || _Effects) && GPU_Debug_Log_Enabled()) {
 		Reset_Frame();
 		_Armed = true;
 	}
@@ -176,6 +204,10 @@ void Static_Compare_Begin_Draw(ShapeSourceType source, bool supported, StaticRul
 							   unsigned short const * colors, int levels, int brightness, unsigned short mask)
 {
 	if (!_Armed || !(source >= SHAPE_SOURCE_ANIM ? _Animated : _Statics)) {
+		return;
+	}
+	if (request.Target->Bytes_Per_Pixel() != 2) {
+		_NarrowDraws++;
 		return;
 	}
 	if (!supported || DepthBuffer == NULL) {
@@ -228,7 +260,7 @@ void Static_Compare_Begin_Draw(ShapeSourceType source, bool supported, StaticRul
 		_Remap[i] = rule.Remap != NULL ? rule.Remap[i] : (std::uint8_t)i;
 	}
 
-	_Draw = {source, rule.Darken, rule.Depth, rule.KeepDepth, rule.Blend, colorrow->second, lightrow->second, 0, 0, _ColorBefore.size(), 0, 0, 0, 0};
+	_Draw = {source, false, rule.Darken, rule.Depth, rule.KeepDepth, rule.Blend, colorrow->second, lightrow->second, 0, 0, _ColorBefore.size(), 0, 0, 0, 0};
 	_Mask = mask;
 	_QuarterMask = rule.QuarterMask;
 	_Bad = SKIP_NONE;
@@ -372,6 +404,25 @@ static void Build_Draw(void)
 }
 
 
+// Gives the draw a slot on the canvas.
+static bool Place(DrawType & draw)
+{
+	if (_CursorX + draw.Width > CANVAS_WIDTH) {
+		_CursorX = 0;
+		_CursorY += _ShelfHeight;
+		_ShelfHeight = 0;
+	}
+	if (draw.Width > CANVAS_WIDTH || _CursorY + draw.Height > CANVAS_HEIGHT) {
+		return(false);
+	}
+	draw.X = _CursorX;
+	draw.Y = _CursorY;
+	_CursorX += draw.Width;
+	_ShelfHeight = std::max(_ShelfHeight, draw.Height);
+	return(true);
+}
+
+
 void Static_Compare_End_Draw(void)
 {
 	if (!_InDraw) {
@@ -392,13 +443,9 @@ void Static_Compare_End_Draw(void)
 		}
 	}
 
-	if (_CursorX + _Draw.Width > CANVAS_WIDTH) {
-		_CursorX = 0;
-		_CursorY += _ShelfHeight;
-		_ShelfHeight = 0;
-	}
-
-	if (_Bad == SKIP_NONE && (_Draw.Width > CANVAS_WIDTH || _CursorY + _Draw.Height > CANVAS_HEIGHT)) {
+	_Draw.ScreenX = _Geometry.X;
+	_Draw.ScreenY = _Geometry.Y;
+	if (_Bad == SKIP_NONE && !Place(_Draw)) {
 		_Bad = SKIP_OTHER;
 	}
 
@@ -410,12 +457,6 @@ void Static_Compare_End_Draw(void)
 		return;
 	}
 
-	_Draw.ScreenX = _Geometry.X;
-	_Draw.ScreenY = _Geometry.Y;
-	_Draw.X = _CursorX;
-	_Draw.Y = _CursorY;
-	_CursorX += _Draw.Width;
-	_ShelfHeight = std::max(_ShelfHeight, _Draw.Height);
 	_Draws.push_back(_Draw);
 }
 
@@ -548,10 +589,132 @@ static void Compare_In_Order(std::vector<std::uint8_t> const & atlas, int atlash
 }
 
 
-void Static_Compare_Note_Direct_Pixel(void)
+// Queues one pixel as a draw of its own. The offered color is what the GPU writes if its
+// depth test passes; a pixel that is never covered is not drawn at all.
+static void Add_Pixel(int x, int y, int zdepth, int stored, int alpha, bool covered, bool writedepth,
+					  std::uint16_t offered, std::uint16_t before, std::uint16_t after, std::uint16_t depthafter)
 {
-	if (_Armed && _Animated) {
-		_DirectPixels++;
+	// A negative depth passes against anything but zero, which the GPU cannot say.
+	if (alpha > 255 || (zdepth < 0 && stored == 0)) {
+		_Skipped[alpha > 255 ? SKIP_ALPHA : SKIP_DEPTH]++;
+		return;
+	}
+
+	auto solid = _SolidRows.find(offered);
+	if (solid == _SolidRows.end()) {
+		solid = _SolidRows.emplace(offered, (int)(_ColorTables.size() / 256)).first;
+		_ColorTables.resize(_ColorTables.size() + 256, 0);
+		_ColorTables[_ColorTables.size() - 255] = (std::uint16_t)offered;
+	}
+	auto flat = _LightRows.find(std::make_pair(-1, -1));
+	if (flat == _LightRows.end()) {
+		flat = _LightRows.emplace(std::make_pair(-1, -1), (int)(_LightTables.size() / 256)).first;
+		_LightTables.resize(_LightTables.size() + 256, 0);
+	}
+
+	DrawType draw = {};
+	draw.Source = SHAPE_SOURCE_PARTICLE;
+	draw.Pixel = true;
+	draw.Depth = true;
+	draw.KeepDepth = !writedepth;
+	draw.ColorRow = solid->second;
+	draw.LightRow = flat->second;
+	draw.Width = 1;
+	draw.Height = 1;
+	draw.First = _ColorBefore.size();
+	draw.ScreenX = x;
+	draw.ScreenY = y;
+	if (!Place(draw)) {
+		_Skipped[SKIP_OTHER]++;
+		return;
+	}
+
+	int const z = std::max(zdepth, 0);
+	_Texels.push_back(1);
+	_Texels.push_back((std::uint8_t)z);
+	_Texels.push_back(z > 65535 || !covered ? 0 : 255);
+	_Texels.push_back((std::uint8_t)(z >> 8));
+	_ColorBefore.push_back(before);
+	_ColorAfter.push_back(after);
+	_DepthBefore.push_back((std::uint16_t)stored);
+	_DepthAfter.push_back(depthafter);
+	_Alpha.push_back((std::uint8_t)alpha);
+	_HiddenPixels += after == before;
+	_Draws.push_back(draw);
+}
+
+
+void Static_Compare_Pixel(Surface & surface, int x, int y, int zdepth, int stored, int alpha, int color)
+{
+	if (!_Armed || !_Effects || surface.Bytes_Per_Pixel() != 2) {
+		return;
+	}
+	unsigned short const * pixel = (unsigned short const *)surface.Lock(Point2D(x, y));
+	if (pixel == NULL) {
+		_Skipped[SKIP_OTHER]++;
+		return;
+	}
+	std::uint16_t const before = *pixel;
+	surface.Unlock();
+
+	// A hidden pixel is offered in a color unlike the one there, so drawing it would show.
+	bool const hidden = color < 0;
+	Add_Pixel(x, y, zdepth, stored, alpha, true, false, (std::uint16_t)(hidden ? ~before : color),
+			  before, hidden ? before : (std::uint16_t)color, (std::uint16_t)stored);
+}
+
+
+StaticLinePixelClass::StaticLinePixelClass(Surface & surface, unsigned short const * pixel, unsigned short const * depthpixel,
+										   int depth, int alpha, bool writedepth) :
+	Pixel(NULL),
+	DepthPixel(depthpixel),
+	X(0),
+	Y(0),
+	Depth(depth),
+	Alpha(alpha),
+	WriteDepth(writedepth),
+	ColorBefore(0),
+	DepthBefore(0)
+{
+	if (!_Armed || !_Effects || surface.Bytes_Per_Pixel() != 2) {
+		return;
+	}
+	unsigned char const * base = (unsigned char const *)surface.Lock();
+	if (base == NULL) {
+		return;
+	}
+	std::ptrdiff_t const offset = (unsigned char const *)pixel - base;
+	int const stride = surface.Stride();
+	surface.Unlock();
+
+	Pixel = pixel;
+	X = (int)(offset % stride) / 2;
+	Y = (int)(offset / stride);
+	ColorBefore = *pixel;
+	DepthBefore = *depthpixel;
+}
+
+
+StaticLinePixelClass::~StaticLinePixelClass(void)
+{
+	if (Pixel == NULL) {
+		return;
+	}
+	// A pixel left alone is offered in a color unlike its own, so drawing it would show.
+	std::uint16_t const after = *Pixel;
+	bool const passed = after != ColorBefore || Depth < DepthBefore;
+	std::uint16_t const offered = passed ? after : (std::uint16_t)~ColorBefore;
+
+	// The alpha buffer gates the line: where it is zero, nothing is drawn.
+	Add_Pixel(X, Y, Depth, DepthBefore, Alpha, Alpha != 0, WriteDepth,
+			  offered, ColorBefore, after, *DepthPixel);
+}
+
+
+void Static_Compare_Note_Blended_Line(void)
+{
+	if (_Armed && _Effects) {
+		_BlendedLines++;
 	}
 }
 
@@ -561,10 +724,24 @@ void Static_Compare_End_Frame(void)
 	if (!_Armed) {
 		return;
 	}
+	if (_Waiting) {
+		bool found = false;
+		for (DrawType const & draw : _Draws) {
+			found = found || draw.Pixel;
+		}
+		if (!found) {
+			Reset_Frame();		// Stay armed for the next frame.
+			return;
+		}
+		_Waiting = false;
+	}
 	_Armed = false;
 
-	if (_DirectPixels != 0) {
-		GPU_Debug_Log("Static compare: %d particle pixels written directly, not compared", _DirectPixels);
+	if (_BlendedLines != 0) {
+		GPU_Debug_Log("Static compare: %d antialiased lines drawn, not compared yet", _BlendedLines);
+	}
+	if (_NarrowDraws != 0) {
+		GPU_Debug_Log("Static compare: %d draws into 8 bit unit buffers left for the voxel stage", _NarrowDraws);
 	}
 
 	if (_Draws.empty()) {
@@ -632,6 +809,7 @@ void Static_Compare_End_Frame(void)
 
 	int counts[SHAPE_SOURCE_COUNT] = {};
 	int shadows = 0;
+	int dots = 0;
 	int badcolor = 0;
 	int baddepth = 0;
 	std::size_t pixels = 0;
@@ -639,7 +817,11 @@ void Static_Compare_End_Frame(void)
 	char first[160] = "";
 
 	for (DrawType const & draw : _Draws) {
-		counts[draw.Source]++;
+		if (draw.Pixel) {
+			dots++;
+		} else {
+			counts[draw.Source]++;
+		}
 		shadows += draw.Darken;
 		for (int y = 0; y < draw.Height; y++) {
 			for (int x = 0; x < draw.Width; x++) {
@@ -667,6 +849,7 @@ void Static_Compare_End_Frame(void)
 	GPU_Debug_Log("  animated: %d animation, %d infantry, %d unit, %d particle, %d bullet draws",
 				  counts[SHAPE_SOURCE_ANIM], counts[SHAPE_SOURCE_INFANTRY], counts[SHAPE_SOURCE_UNIT],
 				  counts[SHAPE_SOURCE_PARTICLE], counts[SHAPE_SOURCE_BULLET]);
+	GPU_Debug_Log("  effects: %d particle pixels, %d of them hidden by depth", dots, _HiddenPixels);
 	GPU_Debug_Log("  %d color and %d depth mismatches of %d pixels, %d draws not supported",
 				  badcolor, baddepth, (int)pixels, _Unsupported);
 		GPU_Debug_Log("  geometry: %d draws differ from the software", _Misplaced);

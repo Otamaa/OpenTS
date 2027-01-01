@@ -338,6 +338,34 @@ void AudioEngineClass::End(void)
 }
 
 
+void AudioEngineClass::Set_Reverb(float room, float damping)
+{
+	AudioCommand command = {};
+	command.Type = AudioCommandType::SET_REVERB;
+	command.A = room;
+	command.B = damping;
+	Mixer.Push(command);
+}
+
+
+void AudioEngineClass::Set_Echo(float seconds, float feedback)
+{
+	AudioCommand command = {};
+	command.Type = AudioCommandType::SET_ECHO;
+	command.A = seconds;
+	command.B = feedback;
+	Mixer.Push(command);
+}
+
+
+void AudioEngineClass::Clear_Effects(void)
+{
+	AudioCommand command = {};
+	command.Type = AudioCommandType::CLEAR_EFFECTS;
+	Mixer.Push(command);
+}
+
+
 void AudioEngineClass::Load_Banks(void)
 {
 	if (!Available) {

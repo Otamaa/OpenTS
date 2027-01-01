@@ -53,6 +53,7 @@
 #include "netdlg.h"
 #include "nettiming.h"
 #include "pcx.h"
+#include "perf/perfmonitor.h"
 #include "queue.h"
 #include "replay/replayplayback.h"
 #include "replay/replayrecorder.h"
@@ -262,6 +263,7 @@ static void Process_Input_And_Draw(void)
 			Ipx.Store_Stats();
 		}
 		Update_Fogged_Objects();
+		PerfScope timing(PERF_RENDER);
 		Map.Render();
 	}
 
@@ -305,6 +307,8 @@ static void Run_Paused_Frame(void)
 // Set Session.ProcessTimer first.
 static void Run_Simulation(void)
 {
+	PerfScope timing(PERF_LOGIC);
+
 	/*
 	**	Sort the map's ground layer by y-coordinate value.  This is done
 	**	outside the IsToRedraw check, for the purposes of game sync'ing
@@ -542,6 +546,7 @@ bool Main_Loop(void)
 		Sync_Delay();
 		Process_Deferred_Deletion();
 		SaveManager.Service();
+		Perf_Frame_End(Frame);
 	}
 
 	BEnd(BENCH_GAME_FRAME);
@@ -678,6 +683,8 @@ void Sync_Delay(void)
 	*/
 	SpareTicks += FrameTimer;
 
+	PerfScope timing(PERF_WAIT);
+
 	while (FrameTimer) {
 		Call_Back();
 		if (SpecialDialog == SDLG_NONE && GameInFocus == true) {
@@ -687,6 +694,7 @@ void Sync_Delay(void)
 				Map.Input(input, x, y);
 				Keyboard_Process(input);
 				TacticalMap->AI();
+				PerfScope drawing(PERF_RENDER);
 				Map.Render();
 			} else {
 				std::this_thread::yield();

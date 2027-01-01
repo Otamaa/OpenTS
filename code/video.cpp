@@ -24,6 +24,7 @@
 #include "globals.h"
 #include "goptions.h"
 #include "misc.h"
+#include "perf/perfmonitor.h"
 #include "sdl/sdlwindow.h"
 #include "gpudebuglog.h"
 #include "staticcompare.h"
@@ -159,7 +160,7 @@ bool Video_Init(NativeWindow const & window, int drawablewidth, int drawableheig
 	Backend_Set_Scale_Filter(static_cast<ScaleFilter::Type>(Options.ScaleFilterType), Options.Sharpness);
 	Backend_Set_Sprite_Test_Quad(Options.SpriteTestQuad);
 	Tile_Recorder_Enable(Options.GpuTerrain);
-	Static_Compare_Enable(Options.GpuStaticObjects, Options.GpuAnimatedSprites);
+	Static_Compare_Enable(Options.GpuStaticObjects, Options.GpuAnimatedSprites, Options.GpuEffects);
 	bool const firstreport = Options.DebugGPURendering && !GPU_Debug_Log_Enabled();
 	GPU_Debug_Log_Enable(Options.DebugGPURendering);
 	if (firstreport) {
@@ -169,6 +170,8 @@ bool Video_Init(NativeWindow const & window, int drawablewidth, int drawableheig
 											   : "Static compare: off, set GpuStaticObjects=yes to run it");
 		GPU_Debug_Log(Options.GpuAnimatedSprites ? "Animated sprites: compared with Compare now"
 												 : "Animated sprites: off, set GpuAnimatedSprites=yes to compare them");
+		GPU_Debug_Log(Options.GpuEffects ? "Effects: particle pixels compared with Compare now"
+										 : "Effects: off, set GpuEffects=yes to compare them");
 	}
 
 	_Initialized = true;
@@ -301,6 +304,7 @@ static void Present(void)
 
 	_LastPresentTime = timeGetTime();
 
+	PerfScope timing(PERF_PRESENT);
 	_Presenting = true;
 	bool presented = Backend_Present(pixels, surface->Stride(), _ScaleInfo.DestX, _ScaleInfo.DestY, _ScaleInfo.DestWidth, _ScaleInfo.DestHeight, Backend_Scale_Mode());
 	if (presented) {
@@ -321,6 +325,7 @@ static void Present(void)
 		}
 		_PresentsThisSecond++;
 		_PresentCount++;
+		Perf_Presented();
 	} else {
 		_Dirty.Restore(snapshot);
 		DebugString("Video: present refused, marks kept\n");

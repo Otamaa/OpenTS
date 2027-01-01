@@ -24,6 +24,7 @@ static std::size_t const LINE_LIMIT = 200;
 static std::vector<std::string> _Lines;
 static bool _Enabled = false;
 static bool _CompareRequested = false;
+static bool _ParticlesRequested = false;
 
 
 void GPU_Debug_Log_Enable(bool enabled)
@@ -80,5 +81,19 @@ bool GPU_Debug_Take_Compare_Request(void)
 {
 	bool const requested = _CompareRequested;
 	_CompareRequested = false;
+	return(requested);
+}
+
+
+void GPU_Debug_Request_Particle_Compare(void)
+{
+	_ParticlesRequested = _Enabled;
+}
+
+
+bool GPU_Debug_Take_Particle_Request(void)
+{
+	bool const requested = _ParticlesRequested;
+	_ParticlesRequested = false;
 	return(requested);
 }

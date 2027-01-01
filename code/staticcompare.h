@@ -43,11 +43,14 @@ struct StaticDrawRequestType
 };
 
 // Static objects and animated sprites are switched separately.
-void Static_Compare_Enable(bool statics, bool animated);
+void Static_Compare_Enable(bool statics, bool animated, bool effects);
 
 // Captures the draws of the next rendered frame.
 void Static_Compare_Arm(void);
 bool Static_Compare_Armed(void);
+
+// Captures every frame until one has effect pixels, and compares that one.
+void Static_Compare_Wait_For_Particles(void);
 
 // The blitter's pixel rule.
 struct StaticRuleType
@@ -65,8 +68,9 @@ void Static_Compare_Begin_Draw(ShapeSourceType source, bool supported, StaticRul
 							   unsigned short const * colors, int levels, int brightness, unsigned short mask);
 void Static_Compare_End_Draw(void);
 
-// Counts a pixel an animated sprite wrote without a blitter, which is not compared.
-void Static_Compare_Note_Direct_Pixel(void);
+// A particle pixel, called before it is written. The color is what the software is about to
+// write, or negative where the depth test hid the pixel. Alpha is the alpha buffer's value.
+void Static_Compare_Pixel(Surface & surface, int x, int y, int zdepth, int stored, int alpha, int color);
 bool Static_Compare_Capturing(void);
 
 // Around the blitter's work on one row. The source is the row's pixel data, of which the
@@ -74,6 +78,33 @@ bool Static_Compare_Capturing(void);
 void Static_Compare_Row_Before(void const * source, bool rle, int skip, int width, int rowdepth, short const * depthshape,
 							   unsigned short const * dest, unsigned short * depthrow, unsigned short * alpharow);
 void Static_Compare_Row_After(unsigned short const * dest, unsigned short * depthrow);
+
+// Watches one pixel of a line: construct before the line touches it, and it is compared
+// with what is there when this goes out of scope.
+class StaticLinePixelClass
+{
+	public:
+		StaticLinePixelClass(Surface & surface, unsigned short const * pixel, unsigned short const * depthpixel,
+							 int depth, int alpha, bool writedepth);
+		~StaticLinePixelClass(void);
+
+		StaticLinePixelClass(StaticLinePixelClass const &) = delete;
+		StaticLinePixelClass & operator = (StaticLinePixelClass const &) = delete;
+
+	private:
+		unsigned short const * Pixel;		// Null when not capturing.
+		unsigned short const * DepthPixel;
+		int X;
+		int Y;
+		int Depth;
+		int Alpha;
+		bool WriteDepth;
+		unsigned short ColorBefore;
+		unsigned short DepthBefore;
+};
+
+// Counts an antialiased line, which is not compared yet.
+void Static_Compare_Note_Blended_Line(void);
 
 // Runs the comparison on whatever the frame captured, and reports it.
 void Static_Compare_End_Frame(void);

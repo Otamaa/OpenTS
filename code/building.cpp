@@ -3261,7 +3261,13 @@ ExitResultType BuildingClass::Exit_From_Barracks(TechnoClass * base)
 
 		base->Assign_Mission(MISSION_MOVE);
 		if (flying_jumpjet == NULL) {
-		base->Assign_Destination(&Map[exitcell]);
+			// A walking jumpjet is already headed for the rally point, which Unlimbo assigned. While it
+			// counts as moving, InfantryClass queues a new destination instead of taking it, and the
+			// queued exit cell would bring the soldier back from the rally point.
+			if (base->Fetch_RTTI() == RTTI_INFANTRY && ((InfantryClass *)base)->Class->IsJumpJet) {
+				((FootClass *)base)->Stop_Driver();
+			}
+			base->Assign_Destination(&Map[exitcell]);
 		}
 
 		if (!House->Is_Human_Player()) {

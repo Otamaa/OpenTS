@@ -686,8 +686,11 @@ void ParticleClass::Draw_It(Point2D const & point, Rect const & cliprect) const
 								green = (int)(green * alpha) >> 7;
 								blue = (int)(blue * alpha) >> 7;
 							}
-							Static_Compare_Note_Direct_Pixel();
+							Static_Compare_Pixel(*LogicalSurface, pixel.X, pixel.Y, zdepth, depth, alpha,
+												 (unsigned short)DSurface::Build_Hicolor_Pixel(red, green, blue));
 							LogicalSurface->Put_Pixel(pixel, (unsigned short)DSurface::Build_Hicolor_Pixel(red, green, blue));
+						} else {
+							Static_Compare_Pixel(*LogicalSurface, pixel.X, pixel.Y, zdepth, depth, alpha, -1);
 						}
 					}
 				}

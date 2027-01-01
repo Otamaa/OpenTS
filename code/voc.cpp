@@ -438,6 +438,7 @@ void Stop_All_Sound_Effects(void)
 	AmbientSounds.Clear();
 	if (AudioEngine.Is_Available()) {
 		AudioEngine.Events().Stop_Group(AUDIO_GROUP_SFX, 0);
+		AudioEngine.Clear_Effects();
 	}
 }
 
@@ -447,6 +448,9 @@ void Init_Vocs(CCINIClass const &ini)
 	char const * const SECTION = "SoundList";
 
 	AudioEngine.Set_Channels(VocClass::Read_Channels(ini, DEFAULT_CHANNELS));
+	AudioEngine.Set_Compression(ini.Get_Bool("General", "Compression", false));
+	AudioEngine.Set_Reverb((float)ini.Get_Int("Reverb", "Room", 50) / 100.0f, (float)ini.Get_Int("Reverb", "Damping", 50) / 100.0f);
+	AudioEngine.Set_Echo((float)ini.Get_Int("Echo", "Delay", 250) / 1000.0f, (float)ini.Get_Int("Echo", "Feedback", 35) / 100.0f);
 	VocClass::Read_Defaults(ini, VocClass::Defaults);
 
 	if (ini.Is_Present(SECTION)) {

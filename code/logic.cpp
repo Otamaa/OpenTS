@@ -54,6 +54,7 @@
 #include "laser.h"
 #include "light.h"
 #include "mono.h"
+#include "perf/perfmonitor.h"
 #include "object.h"
 #include "ovrlight.h"
 #include "partsys.h"
@@ -223,11 +224,27 @@ void LogicClass::Debug_Dump(MonoClass * mono) const
  *   12/17/1994 JLB : Must perform one complete pass rather than bailing early.                *
  *   12/23/1994 JLB : Ensures that no object gets skipped if it was deleted.                   *
  *=============================================================================================*/
+static PerfProbe Probe_Of(RTTIType kind)
+{
+	switch (kind) {
+		case RTTI_UNIT:		return(PERF_PROBE_UNITS);
+		case RTTI_INFANTRY:	return(PERF_PROBE_INFANTRY);
+		case RTTI_BUILDING:	return(PERF_PROBE_BUILDINGS);
+		case RTTI_AIRCRAFT:	return(PERF_PROBE_AIRCRAFT);
+		case RTTI_ANIM:		return(PERF_PROBE_ANIMS);
+		case RTTI_BULLET:	return(PERF_PROBE_BULLETS);
+		default:			return(PERF_PROBE_OTHER_OBJECTS);
+	}
+}
+
+
 void LogicClass::AI(void)
 {
 	int index;
 
 	FramesThisSecond++;
+
+	PerfLap lap;
 
 	/*
 	**	Handle any general timer trigger events.
@@ -283,6 +300,7 @@ void LogicClass::AI(void)
 	Scen->IsAmbientLightChanged = false;
 	Scen->IsCrateBeenPickedUp = false;
 
+	lap.Mark(PERF_PROBE_TRIGGERS);
 	/*
 	**	Shadow creeping back over time is handled here.
 	*/
@@ -329,6 +347,7 @@ void LogicClass::AI(void)
 	TiberiumClass::Tiberium_Spread();
 	Map.Ice_Solidification_AI();
 
+	lap.Mark(PERF_PROBE_ENVIRONMENT);
 	DynamicVectorClass<TeamClass *> teams;
 	for (index = 0; index < Teams.Count(); index++) {
 		teams.Add(Teams[index]);
@@ -341,6 +360,7 @@ void LogicClass::AI(void)
 		teams[index]->AI();
 	}
 
+	lap.Mark(PERF_PROBE_TEAMS);
 	SpotLightClass::Update_All();
 	LaserDrawClass::Update_All();
 	IonStormClass::AI();
@@ -348,6 +368,7 @@ void LogicClass::AI(void)
 	EMPulseClass::Update_All();
 	Map.Terrain_Deformation_AI();
 
+	lap.Mark(PERF_PROBE_EFFECTS);
 	/*
 	**	AI for all sentient objects is processed.
 	*/
@@ -356,6 +377,8 @@ void LogicClass::AI(void)
 
 		if (!obj->Ready_For_AI(Frame)) continue;
 
+		// The kind is read first, because AI can destroy the object.
+		PerfProbeScope timing(Probe_Of(obj->RTTI));
 		BStart(BENCH_AI);
 		obj->AI();
 		BEnd(BENCH_AI);
@@ -370,6 +393,7 @@ void LogicClass::AI(void)
 	}
 //	HouseClass::Recalc_Attributes();
 
+	lap.Mark(PERF_PROBE_OBJECTS);
 	if (MoveFlashClass::AI_All()) {
 		Map.Flag_To_Redraw();
 	}
@@ -384,6 +408,7 @@ void LogicClass::AI(void)
 
 	TacticalMap->AI();
 
+	lap.Mark(PERF_PROBE_MAP);
 	/*
 	**	Factory processing is performed.
 	*/
@@ -391,6 +416,7 @@ void LogicClass::AI(void)
 		Factories[index]->AI();
 	}
 
+	lap.Mark(PERF_PROBE_FACTORIES);
 	/*
 	**	House processing is performed.
 	*/
@@ -401,6 +427,7 @@ void LogicClass::AI(void)
 		}
 	}
 
+	lap.Mark(PERF_PROBE_HOUSES);
 	if (Map.Object_To_Follow() != NULL) {
 		TacticalMap->Set_Tactical_Position(Map.Object_To_Follow()->PositionCoord);
 	}

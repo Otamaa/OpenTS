@@ -44,6 +44,8 @@ class HouseTypeClass : public AbstractTypeClass
 		*/
 		int Scheme;
 
+		int EVAIndex;
+
 		/*
 		**	This controls the various general adjustments to the house owned
 		**	unit and building ratings. The default value for these ratings is

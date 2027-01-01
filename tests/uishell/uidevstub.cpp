@@ -84,3 +84,24 @@ bool UIDev_Wants_Mouse(void)
 {
 	return(false);
 }
+
+
+bool UIDev_Visible(void)
+{
+	return(false);
+}
+
+
+bool UIDev_Perf_Redraw_Due(void)
+{
+	return(false);
+}
+
+
+void UIDev_Cycle_Perf(UIRmlRenderClass const &)
+{
+}
+
+void UIDev_Move_Perf(void)
+{
+}

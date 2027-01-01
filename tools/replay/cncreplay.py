@@ -62,17 +62,18 @@ ENUM_TABLE = {
         ('MESSAGE_SCOPE_UNKNOWN', 0), ('MESSAGE_SCOPE_ALL', 1),
         ('MESSAGE_SCOPE_TEAM', 2), ('MESSAGE_SCOPE_PRIVATE', 3),
         ('MESSAGE_SCOPE_OBSERVERS', 4)),
-    'cncreplay.ObjectCategory': (
+    'cnclaunch.HouseRole': (
+        ('HOUSE_ROLE_UNKNOWN', 0), ('HOUSE_ROLE_HUMAN', 1),
+        ('HOUSE_ROLE_COMPUTER', 2), ('HOUSE_ROLE_OBSERVER', 3),
+        ('HOUSE_ROLE_NEUTRAL', 4)),
+    'cnclaunch.LeaveReason': (
+        ('LEAVE_REASON_NONE', 0), ('LEAVE_REASON_RESIGNED', 1),
+        ('LEAVE_REASON_DISCONNECTED', 2)),
+    'cnclaunch.ObjectCategory': (
         ('OBJECT_CATEGORY_UNKNOWN', 0), ('OBJECT_CATEGORY_BUILDING', 1),
         ('OBJECT_CATEGORY_INFANTRY', 2), ('OBJECT_CATEGORY_VEHICLE', 3),
         ('OBJECT_CATEGORY_AIRCRAFT', 4)),
-    'cncreplay.Outcome': (
-        ('OUTCOME_UNKNOWN', 0), ('OUTCOME_WON', 1), ('OUTCOME_LOST', 2),
-        ('OUTCOME_DRAW', 3)),
-    'cncreplay.LeaveReason': (
-        ('LEAVE_REASON_NONE', 0), ('LEAVE_REASON_RESIGNED', 1),
-        ('LEAVE_REASON_DISCONNECTED', 2)),
-    'cncreplay.CountKind': (
+    'cnclaunch.CountKind': (
         ('COUNT_KIND_UNKNOWN', 0), ('COUNT_KIND_BUILT', 1),
         ('COUNT_KIND_KILLED', 2), ('COUNT_KIND_LOST', 3),
         ('COUNT_KIND_CAPTURED', 4), ('COUNT_KIND_REMAINING', 5)),
@@ -102,6 +103,9 @@ ENUM_TABLE = {
 }
 
 MESSAGE_TABLE = {
+    'cnclaunch.FileHash': ((), (
+        (1, 'path', 'string'),
+        (2, 'hash', 'string'))),
     # ---- replay.proto: INFO
     'cncreplay.RecordingInfo': (RESERVED_PRIVATE, (
         (1, 'engine', 'string'),
@@ -133,7 +137,7 @@ MESSAGE_TABLE = {
         (4, 'view', 'ViewState'),
         (5, 'messages', 'PlayerMessage', 'repeated'),
         (6, 'frame_micros', 'uint32', 'optional'),
-        (7, 'samples', 'HouseSample', 'repeated'),
+        (7, 'samples', 'cnclaunch.HouseSample', 'repeated'),
         (8, 'income', 'Income', 'repeated'),
         (9, 'seals', 'Seal', 'repeated'),
         (10, 'defeated', 'uint32', 'repeated'))),
@@ -161,7 +165,7 @@ MESSAGE_TABLE = {
         (5, 'scope', 'MessageScope'),
         (6, 'recipients', 'uint32', 'repeated'),
         (7, 'salt', 'bytes'))),
-    'cncreplay.HouseSample': (RESERVED_PRIVATE, (
+    'cnclaunch.HouseSample': (RESERVED_PRIVATE, (
         (1, 'house', 'uint32'),
         (2, 'credits', 'sint64', 'optional'),
         (3, 'stored_value', 'sint64', 'optional'),
@@ -195,11 +199,19 @@ MESSAGE_TABLE = {
         (1, 'frame', 'uint32'),
         (2, 'crc32', 'fixed32'),
         (3, 'state', 'bytes'))),
+    'cncreplay.RecordingSummary': (RESERVED_PRIVATE, (
+        (1, 'last_frame', 'uint32', 'optional'),
+        (2, 'ended_at', 'uint64'),
+        (3, 'desync_frame', 'uint32', 'optional'),
+        (4, 'completed', 'bool'),
+        (5, 'seals', 'Seal', 'repeated'),
+        (6, 'elapsed_micros', 'uint64', 'optional'),
+        (7, 'game_micros', 'uint64', 'optional'))),
     # ---- STAT
-    'cncreplay.Statistics': (RESERVED_PRIVATE, (
+    'cnclaunch.Statistics': (RESERVED_PRIVATE, (
         (1, 'types', 'ObjectType', 'repeated'),
         (2, 'houses', 'HouseStatistics', 'repeated'))),
-    'cncreplay.ObjectType': (RESERVED_PRIVATE, (
+    'cnclaunch.ObjectType': (RESERVED_PRIVATE, (
         (1, 'category', 'ObjectCategory'),
         (2, 'index', 'uint32'),
         (3, 'id', 'string'),
@@ -209,41 +221,38 @@ MESSAGE_TABLE = {
         (7, 'naval', 'bool'),
         (8, 'unscored', 'bool'),
         (9, 'insignificant', 'bool'))),
-    'cncreplay.HouseStatistics': (RESERVED_PRIVATE, (
+    'cnclaunch.HouseStatistics': (RESERVED_PRIVATE, (
         (1, 'house', 'uint32'),
         (2, 'name', 'string'),
         (3, 'country_name', 'string'),
         (4, 'color', 'sint32'),
         (5, 'start', 'sint32'),
         (6, 'allies', 'uint32', 'repeated'),
-        (7, 'outcome', 'Outcome'),
+        (7, 'outcome', 'GameOutcome'),
         (8, 'leave', 'LeaveReason'),
         (9, 'final', 'HouseSample'),
         (10, 'counts', 'TypeCount', 'repeated'),
         (11, 'kills', 'HouseKills', 'repeated'),
-        (12, 'crates', 'CrateCount', 'repeated'))),
-    'cncreplay.TypeCount': ((), (
+        (12, 'crates', 'CrateCount', 'repeated'),
+        (13, 'role', 'HouseRole'),
+        (14, 'score_line', 'ScoreLine', 'optional'))),
+    'cnclaunch.ScoreLine': ((), (
+        (1, 'score', 'sint64'),
+        (2, 'kills', 'uint32'),
+        (3, 'losses', 'uint32'),
+        (4, 'economy', 'uint32'))),
+    'cnclaunch.TypeCount': ((), (
         (1, 'kind', 'CountKind'),
         (2, 'category', 'ObjectCategory'),
         (3, 'index', 'uint32'),
         (4, 'count', 'uint32'))),
-    'cncreplay.CrateCount': ((), (
+    'cnclaunch.CrateCount': ((), (
         (1, 'id', 'string'),
         (2, 'count', 'uint32'))),
-    'cncreplay.HouseKills': ((), (
+    'cnclaunch.HouseKills': ((), (
         (1, 'house', 'uint32'),
         (2, 'units', 'uint32'),
         (3, 'buildings', 'uint32'))),
-    # ---- END
-    'cncreplay.RecordingSummary': (RESERVED_PRIVATE, (
-        (1, 'last_frame', 'uint32', 'optional'),
-        (2, 'ended_at', 'uint64'),
-        (3, 'desync_frame', 'uint32', 'optional'),
-        (4, 'completed', 'bool'),
-        (5, 'seals', 'Seal', 'repeated'),
-        (6, 'elapsed_micros', 'uint64', 'optional'),
-        (7, 'game_micros', 'uint64', 'optional'))),
-
     # ---- launch.proto
     'cnclaunch.Game': (RESERVED_PRIVATE, (
         (1, 'kind', 'GameKind'),
@@ -271,9 +280,6 @@ MESSAGE_TABLE = {
         (2, 'number', 'sint64', 'oneof value'),
         (3, 'flag', 'bool', 'oneof value'),
         (4, 'text', 'string', 'oneof value'))),
-    'cnclaunch.FileHash': ((), (
-        (1, 'path', 'string'),
-        (2, 'hash', 'string'))),
     'cnclaunch.Request': (RESERVED_PRIVATE, (
         (1, 'version', 'uint32'),
         (2, 'play', 'Play', 'oneof verb'),
@@ -747,14 +753,14 @@ def _decode_varint_value(field, raw, offset):
         return raw & U32
     if t == 'sint32':
         return zigzag_decode(raw & U32)
-    raise MalformedError('internal', 'unexpected varint type ' + t, offset)
+    raise MalformedError('internal', 'unexpected varint type ' + t)
 
 
 # The format's limits on repeated message fields and byte fields, keyed by (message, field) and
 # naming the Limits attribute. A decode applies them to every occurrence of a field.
 _COUNT_LIMITS = {
     ('cnclaunch.Game', 'players'): 'players',
-    ('cncreplay.Statistics', 'houses'): 'houses',
+    ('cnclaunch.Statistics', 'houses'): 'houses',
     ('cncreplay.Frame', 'events'): 'events',
     ('cncreplay.RecordingInfo', 'income_kinds'): 'income_kinds',
 }
@@ -1380,7 +1386,7 @@ class ReplayWriter:
             out += encode_section(b'CKPT', encode_message('cncreplay.Checkpoint', ckpt),
                                   self.codec, self.deflater)
         if statistics is not None:
-            out += encode_section(b'STAT', encode_message('cncreplay.Statistics', statistics),
+            out += encode_section(b'STAT', encode_message('cnclaunch.Statistics', statistics),
                                   self.codec, self.deflater)
         for tag, body, codec in tail_private:
             out += encode_section(tag, body, codec, self.deflater)
@@ -1416,7 +1422,7 @@ SECTION_MESSAGES = {
     b'INFO': 'cncreplay.RecordingInfo',
     b'LNCH': 'cnclaunch.Game',
     b'CKPT': 'cncreplay.Checkpoint',
-    b'STAT': 'cncreplay.Statistics',
+    b'STAT': 'cnclaunch.Statistics',
     b'END ': 'cncreplay.RecordingSummary',
 }
 SHARED_TAGS = (b'INFO', b'LNCH', b'MAP ', b'INIT', b'FRMS', b'CKPT', b'STAT', b'END ')
@@ -1650,7 +1656,7 @@ def _section_body(replay, sec):
     try:
         return _inflate_closed(sec.stored, sec.raw_size)
     except MalformedError as exc:
-        replay.error(exc.code, exc.message, section=sec.name, offset=sec.offset)
+        replay.error(exc.code, exc.message, section='FRMS', offset=sec.offset)
         return None
 
 
@@ -1680,6 +1686,7 @@ def _walk_sections(replay, data):
                 replay.sections.append(sec)
             else:
                 replay.warn('section_cut', 'section runs past the end of the file; ignored',
+
                             section=sec.name, offset=pos)
             return
         sec.stored = data[body_start:body_start + stored]
@@ -1791,6 +1798,7 @@ def _read_frms(replay, sec, limits):
         return
     if complete:
         if sec.codec == 0:
+
             stream = sec.stored
         else:
             try:
@@ -1824,6 +1832,9 @@ def read_replay(data, limits=DEFAULT_LIMITS, check=True):
         return replay
     if data[:4] != MAGIC:
         replay.error('bad_magic', 'file does not start with "CNCR"')
+
+
+
         return replay
     replay.container_version = struct.unpack_from('<I', data, 4)[0]
     if replay.container_version != CONTAINER_VERSION:
@@ -2171,9 +2182,6 @@ def _check_seals(replay):
                          section='END ', frame=t)
 
 
-# ---------------------------------------------------------------------------
-# list, dump, verify, compare
-
 def _fmt_time(seconds):
     try:
         return datetime.datetime.fromtimestamp(seconds, datetime.timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')
@@ -2185,13 +2193,12 @@ def _fmt_duration(micros):
     if micros is None:
         return 'unknown'
     total = micros // 1000000
-    h, rem = divmod(total, 3600)
-    m, s = divmod(rem, 60)
-    return '%d:%02d:%02d' % (h, m, s) if h else '%d:%02d' % (m, s)
+    hours, remainder = divmod(total, 3600)
+    minutes, seconds = divmod(remainder, 60)
+    return '%d:%02d:%02d' % (hours, minutes, seconds) if hours else '%d:%02d' % (minutes, seconds)
 
 
 def _short_enum(enum, value):
-    """GAME_KIND_SKIRMISH -> 'skirmish'; an unknown value stays a number."""
     name = enum_name(enum, value)
     if isinstance(name, int):
         return name
@@ -2200,30 +2207,25 @@ def _short_enum(enum, value):
 
 
 def listing(replay):
-    """The `list` view as a dict."""
     info = replay.info or {}
     launch = replay.launch or {}
     summary = replay.summary
-    records = [(r.frame, r.msg) for r in replay.records]
-    outcomes = {}
-    if replay.statistics:
-        for h in replay.statistics.get('houses', ()):
-            outcomes[h.get('house', 0)] = h
+    records = [(record.frame, record.msg) for record in replay.records]
+    outcomes = {house.get('house', 0): house for house in (replay.statistics or {}).get('houses', ())}
     players = []
-    for p in launch.get('players', ()):
-        house = p.get('house', 0)
-        role = 'observer' if p.get('observer') else ('human' if p.get('human') else 'computer')
+    for player in launch.get('players', ()):
+        house = player.get('house', 0)
+        role = 'observer' if player.get('observer') else ('human' if player.get('human') else 'computer')
         entry = {
-            'house': house, 'name': p.get('name', ''), 'role': role,
-            'country_name': p.get('country_name', ''),
-            'color': p.get('resolved_color', p.get('color', 0)),
-            'start': p.get('resolved_start'),
-            'allies': p.get('allies', []),
+            'house': house, 'name': player.get('name', ''), 'role': role,
+            'country_name': player.get('country_name', ''),
+            'color': player.get('resolved_color', player.get('color', 0)),
+            'start': player.get('resolved_start'), 'allies': player.get('allies', []),
         }
-        if p.get('ai_level') is not None:
-            entry['ai_level'] = p['ai_level']
+        if player.get('ai_level') is not None:
+            entry['ai_level'] = player['ai_level']
         if house in outcomes:
-            entry['outcome'] = enum_name('cncreplay.Outcome', outcomes[house].get('outcome', 0))
+            entry['outcome'] = enum_name('cnclaunch.GameOutcome', outcomes[house].get('outcome', 0))
             entry['shown_name'] = outcomes[house].get('name', '')
         players.append(entry)
     if summary is not None:
@@ -2237,282 +2239,244 @@ def listing(replay):
         game_micros = nominal_micros(records, last_frame)
         elapsed = None
     length = elapsed if elapsed is not None else game_micros
-    defeated = []
-    for f, m in records:
-        for h in m.get('defeated', ()):
-            defeated.append({'house': h, 'frame': f})
+    defeated = [{'house': house, 'frame': frame} for frame, message in records
+                for house in message.get('defeated', ())]
     return {
-        'complete': replay.complete,
-        'status': replay.status,
-        'engine': info.get('engine', ''),
-        'engine_version': info.get('engine_version', ''),
-        'data_version': info.get('data_version', 0),
-        'seal_version': info.get('seal_version', 0),
-        'package': info.get('package', ''),
-        'package_version': info.get('package_version', ''),
-        'recorded_at': info.get('recorded_at', 0),
-        'recorded_at_text': _fmt_time(info.get('recorded_at', 0)),
+        'complete': replay.complete, 'status': replay.status,
+        'engine': info.get('engine', ''), 'engine_version': info.get('engine_version', ''),
+        'data_version': info.get('data_version', 0), 'seal_version': info.get('seal_version', 0),
+        'package': info.get('package', ''), 'package_version': info.get('package_version', ''),
+        'recorded_at': info.get('recorded_at', 0), 'recorded_at_text': _fmt_time(info.get('recorded_at', 0)),
         'kind': _short_enum('cnclaunch.GameKind', launch.get('kind', 0)),
-        'map_name': info.get('map_name', ''),
-        'game_mode': info.get('game_mode', ''),
-        'map_path': info.get('map_path', ''),
-        'map_embedded': replay.map_body is not None,
-        'anonymous': bool(launch.get('anonymous')),
-        'recorder': info.get('recorder'),
-        'last_frame': last_frame,
-        'elapsed_micros': elapsed,
-        'game_micros': game_micros,
-        'length_micros': length,
-        'length_text': _fmt_duration(length),
+        'map_name': info.get('map_name', ''), 'game_mode': info.get('game_mode', ''),
+        'map_path': info.get('map_path', ''), 'map_embedded': replay.map_body is not None,
+        'anonymous': bool(launch.get('anonymous')), 'recorder': info.get('recorder'),
+        'last_frame': last_frame, 'elapsed_micros': elapsed, 'game_micros': game_micros,
+        'length_micros': length, 'length_text': _fmt_duration(length),
         'completed': None if summary is None else bool(summary.get('completed')),
         'desync_frame': None if summary is None else summary.get('desync_frame'),
-        'players': players,
-        'defeated': defeated,
+        'players': players, 'defeated': defeated,
     }
 
 
 def _print_listing(view, out):
-    w = out.write
-    w('complete: %s\n' % ('yes' if view['complete'] else 'no (no END section)'))
-    w('engine: %s %s (data version %d, seal version %d)\n'
-      % (view['engine'], view['engine_version'], view['data_version'], view['seal_version']))
+    out.write('complete: %s\n' % ('yes' if view['complete'] else 'no (no END section)'))
+    out.write('engine: %s %s (data version %d, seal version %d)\n'
+              % (view['engine'], view['engine_version'], view['data_version'], view['seal_version']))
     if view['package']:
-        w('package: %s %s\n' % (view['package'], view['package_version']))
-    w('recorded: %s\n' % view['recorded_at_text'])
-    w('kind: %s\n' % view['kind'])
-    w('map: %s\n' % view['map_name'])
+        out.write('package: %s %s\n' % (view['package'], view['package_version']))
+    out.write('recorded: %s\nkind: %s\nmap: %s\n'
+              % (view['recorded_at_text'], view['kind'], view['map_name']))
     if view['game_mode']:
-        w('mode: %s\n' % view['game_mode'])
-    w('length: %s, last frame %s\n' % (view['length_text'], view['last_frame']))
+        out.write('mode: %s\n' % view['game_mode'])
+    out.write('length: %s, last frame %s\n' % (view['length_text'], view['last_frame']))
     if view['completed'] is not None:
-        w('decided: %s\n' % ('yes' if view['completed'] else 'no'))
+        out.write('decided: %s\n' % ('yes' if view['completed'] else 'no'))
     if view['desync_frame'] is not None:
-        w('desync on frame %d\n' % view['desync_frame'])
-    w('players:\n')
-    for p in view['players']:
-        extra = ''
-        if p.get('outcome'):
-            extra += ', ' + p['outcome']
-        if p['allies']:
-            extra += ', allies %s' % ','.join(str(a) for a in p['allies'])
-        w('  house %d: %s, %s, %s, color %s%s\n'
-          % (p['house'], p['name'] or '(no name)', p['role'], p['country_name'] or '?', p['color'], extra))
-    for d in view['defeated']:
-        w('house %d defeated on frame %d\n' % (d['house'], d['frame']))
+        out.write('desync on frame %d\n' % view['desync_frame'])
+    out.write('players:\n')
+    for player in view['players']:
+        extra = ', ' + player['outcome'] if player.get('outcome') else ''
+        if player['allies']:
+            extra += ', allies %s' % ','.join(str(ally) for ally in player['allies'])
+        out.write('  house %d: %s, %s, %s, color %s%s\n'
+                  % (player['house'], player['name'] or '(no name)', player['role'],
+                     player['country_name'] or '?', player['color'], extra))
+    for defeated in view['defeated']:
+        out.write('house %d defeated on frame %d\n' % (defeated['house'], defeated['frame']))
 
 
 def _hex_limited(data, full):
-    if full or len(data) <= 256:
-        return data.hex()
-    return data[:256].hex() + '... (%d bytes)' % len(data)
+    return data.hex() if full or len(data) <= 256 else data[:256].hex() + '... (%d bytes)' % len(data)
 
 
 def dump_view(replay, full=False):
     sections = []
-    for sec in replay.sections:
-        d = sec.as_dict()
-        if sec.message is not None:
-            d['message'] = to_display(SECTION_MESSAGES[sec.tag], sec.message)
-            if sec.tag == b'CKPT' and not full:
-                state = sec.message.get('state', b'')
-                d['message']['state'] = _hex_limited(state, full)
-        elif sec.body is not None and sec.tag in (b'INIT', b'MAP '):
-            d['sha256'] = hashlib.sha256(sec.body).hexdigest()
-            d['body'] = _hex_limited(sec.body, full)
-        sections.append(d)
+    for section in replay.sections:
+        item = section.as_dict()
+        if section.message is not None:
+            item['message'] = to_display(SECTION_MESSAGES[section.tag], section.message)
+            if section.tag == b'CKPT' and not full:
+                item['message']['state'] = _hex_limited(section.message.get('state', b''), full)
+        elif section.body is not None and section.tag in (b'INIT', b'MAP '):
+            item['sha256'] = hashlib.sha256(section.body).hexdigest()
+            item['body'] = _hex_limited(section.body, full)
+        sections.append(item)
     frames = []
-    for rec in replay.records:
-        d = {'frame': rec.frame, 'offset': rec.offset, 'size': rec.size}
-        d.update(to_display('cncreplay.Frame', rec.msg))
-        frames.append(d)
+    for record in replay.records:
+        item = {'frame': record.frame, 'offset': record.offset, 'size': record.size}
+        item.update(to_display('cncreplay.Frame', record.msg))
+        frames.append(item)
     return {
-        'size': replay.size,
-        'container_version': replay.container_version,
-        'status': replay.status,
-        's0': None if replay.s0 is None else replay.s0.hex(),
-        'sections': sections,
-        'frame_stream_end': replay.stream_end,
-        'frames': frames,
-        'problems': [p.as_dict() for p in replay.problems],
+        'size': replay.size, 'container_version': replay.container_version,
+        'status': replay.status, 's0': None if replay.s0 is None else replay.s0.hex(),
+        'sections': sections, 'frame_stream_end': replay.stream_end, 'frames': frames,
+        'problems': [problem.as_dict() for problem in replay.problems],
     }
 
 
 def _render(value, indent, out, key=None):
-    pad = '  ' * indent
-    prefix = pad + (key + ':' if key is not None else '')
+    prefix = '  ' * indent + (key + ':' if key is not None else '')
     if isinstance(value, dict):
         if not value:
             out.write(prefix + ' {}\n')
-            return
-        if key is not None:
-            out.write(prefix + '\n')
-            indent += 1
-        for k, v in value.items():
-            _render(v, indent, out, k)
+        else:
+            if key is not None:
+                out.write(prefix + '\n')
+                indent += 1
+            for name, child in value.items():
+                _render(child, indent, out, name)
     elif isinstance(value, list):
         if not value:
             out.write(prefix + ' []\n')
-            return
-        if all(not isinstance(v, (dict, list)) for v in value):
-            out.write(prefix + ' [' + ', '.join(str(v) for v in value) + ']\n')
-            return
-        out.write(prefix + '\n')
-        for v in value:
-            out.write('  ' * (indent + 1) + '-\n')
-            _render(v, indent + 2, out)
+        elif all(not isinstance(child, (dict, list)) for child in value):
+            out.write(prefix + ' [' + ', '.join(str(child) for child in value) + ']\n')
+        else:
+            out.write(prefix + '\n')
+            for child in value:
+                out.write('  ' * (indent + 1) + '-\n')
+                _render(child, indent + 2, out)
     else:
         out.write(prefix + ' ' + str(value) + '\n')
 
 
 def verify_view(replay):
-    matched = sum(1 for s in replay.seal_results if s['ok'])
+    matched = sum(1 for seal in replay.seal_results if seal['ok'])
     return {
-        'status': replay.status,
-        'exit_code': replay.exit_code,
-        's0': None if replay.s0 is None else replay.s0.hex(),
-        'records': len(replay.records),
-        'last_frame': replay.end_frame,
-        'seals_checked': len(replay.seal_results),
-        'seals_matched': matched,
-        'seals': replay.seal_results,
-        'chat': dict(replay.chat),
-        'complete': replay.complete,
-        'errors': [p.as_dict() for p in replay.errors],
-        'not_verified': [p.as_dict() for p in replay.unverified],
-        'warnings': [p.as_dict() for p in replay.warnings],
+        'status': replay.status, 'exit_code': replay.exit_code,
+        's0': None if replay.s0 is None else replay.s0.hex(), 'records': len(replay.records),
+        'last_frame': replay.end_frame, 'seals_checked': len(replay.seal_results),
+        'seals_matched': matched, 'seals': replay.seal_results, 'chat': dict(replay.chat),
+        'complete': replay.complete, 'errors': [item.as_dict() for item in replay.errors],
+        'not_verified': [item.as_dict() for item in replay.unverified],
+        'warnings': [item.as_dict() for item in replay.warnings],
     }
 
 
-def _first_difference(name, a, b, path=''):
-    spec = MESSAGES[name]
-    for f in spec.fields:
-        va, vb = field_value(name, a, f.name), field_value(name, b, f.name)
-        p = (path + '.' if path else '') + f.name
-        if f.repeated:
-            for i in range(max(len(va), len(vb))):
-                if i >= len(va) or i >= len(vb):
-                    return '%s: %d entries against %d' % (p, len(va), len(vb))
-                if f.kind == 'message':
-                    d = _first_difference(f.type, va[i], vb[i], '%s[%d]' % (p, i))
-                    if d:
-                        return d
-                elif va[i] != vb[i]:
-                    return '%s[%d]: %r against %r' % (p, i, va[i], vb[i])
-        elif f.kind == 'message' and va is not None and vb is not None:
-            d = _first_difference(f.type, va, vb, p)
-            if d:
-                return d
-        elif va != vb:
-            return '%s: %r against %r' % (p, va, vb)
-    if a.get('_unknown', []) != b.get('_unknown', []):
+def _first_difference(name, first, second, path=''):
+    for field in MESSAGES[name].fields:
+        a = field_value(name, first, field.name)
+        b = field_value(name, second, field.name)
+        field_path = (path + '.' if path else '') + field.name
+        if field.repeated:
+            for index in range(max(len(a), len(b))):
+                if index >= len(a) or index >= len(b):
+                    return '%s: %d entries against %d' % (field_path, len(a), len(b))
+                if field.kind == 'message':
+                    difference = _first_difference(field.type, a[index], b[index], '%s[%d]' % (field_path, index))
+                    if difference:
+                        return difference
+                elif a[index] != b[index]:
+                    return '%s[%d]: %r against %r' % (field_path, index, a[index], b[index])
+        elif field.kind == 'message' and a is not None and b is not None:
+            difference = _first_difference(field.type, a, b, field_path)
+            if difference:
+                return difference
+        elif a != b:
+            return '%s: %r against %r' % (field_path, a, b)
+    if first.get('_unknown', []) != second.get('_unknown', []):
         return (path or name) + ': fields this reader does not know differ'
     return None
 
 
-def _first_byte_difference(a, b):
-    for i in range(min(len(a), len(b))):
-        if a[i] != b[i]:
-            return i
-    return min(len(a), len(b)) if len(a) != len(b) else None
+def _first_byte_difference(first, second):
+    for index in range(min(len(first), len(second))):
+        if first[index] != second[index]:
+            return index
+    return min(len(first), len(second)) if len(first) != len(second) else None
 
 
-def _describe_frame_difference(fa, fb):
-    if fa is None or fb is None:
+def _describe_frame_difference(first, second):
+    if first is None or second is None:
         return 'canonical bytes present in only one copy'
-    ha = struct.unpack_from('<IB', fa)
-    hb = struct.unpack_from('<IB', fb)
-    if ha[1] != hb[1]:
+    first_hash = struct.unpack_from('<IB', first)
+    second_hash = struct.unpack_from('<IB', second)
+    if first_hash[1] != second_hash[1]:
         return 'a frame hash is present in only one copy'
-    if ha[1] and fa[5:9] != fb[5:9]:
-        return 'frame hash %08x against %08x' % (struct.unpack_from('<I', fa, 5)[0],
-                                                  struct.unpack_from('<I', fb, 5)[0])
+    if first_hash[1] and first[5:9] != second[5:9]:
+        return 'frame hash %08x against %08x' % (struct.unpack_from('<I', first, 5)[0],
+                                                  struct.unpack_from('<I', second, 5)[0])
     return 'the shared events or defeated houses differ, from byte %d of the canonical bytes' \
-        % _first_byte_difference(fa, fb)
+        % _first_byte_difference(first, second)
 
 
-def compare_replays(a, b):
+def compare_replays(first, second):
     result = {'same_game': None, 'differences': [], 'first_frame': None, 'first_interval': None,
               'compared_through': None, 'exit_code': 2}
-    for label, r in (('a', a), ('b', b)):
-        if not r.readable:
+    for label, replay in (('a', first), ('b', second)):
+        if not replay.readable:
             result['differences'].append('%s is not a readable CNCR file' % label)
             return result
-        if r.s0 is None:
-            why = [p.message for p in r.unverified] or ['it lacks a readable INFO, LNCH, or INIT']
+        if replay.s0 is None:
+            why = [problem.message for problem in replay.unverified] or ['it lacks a readable INFO, LNCH, or INIT']
             result['differences'].append('%s: S0 cannot be computed: %s' % (label, why[0]))
             return result
-    result['s0'] = {'a': a.s0.hex(), 'b': b.s0.hex()}
-    result['same_game'] = a.s0 == b.s0
+    result['s0'] = {'a': first.s0.hex(), 'b': second.s0.hex()}
+    result['same_game'] = first.s0 == second.s0
     if not result['same_game']:
-        ia, ib = a.info, b.info
         for key in ('seal_version', 'engine', 'data_version'):
-            if field_value('cncreplay.RecordingInfo', ia, key) != field_value('cncreplay.RecordingInfo', ib, key):
+            if field_value('cncreplay.RecordingInfo', first.info, key) != field_value('cncreplay.RecordingInfo', second.info, key):
                 result['differences'].append('RecordingInfo.%s differs' % key)
-        if a.lnch_body != b.lnch_body:
-            d = None
-            if a.launch is not None and b.launch is not None:
-                d = _first_difference('cnclaunch.Game', a.launch, b.launch)
-            result['differences'].append('LNCH differs: ' + (d or 'from byte %s'
-                                                                % _first_byte_difference(a.lnch_body, b.lnch_body)))
-        if a.init_body != b.init_body:
+        if first.lnch_body != second.lnch_body:
+            difference = None
+            if first.launch is not None and second.launch is not None:
+                difference = _first_difference('cnclaunch.Game', first.launch, second.launch)
+            result['differences'].append('LNCH differs: ' + (difference or 'from byte %s'
+                                                                % _first_byte_difference(first.lnch_body, second.lnch_body)))
+        if first.init_body != second.init_body:
             result['differences'].append('INIT differs from byte %d'
-                                         % _first_byte_difference(a.init_body, b.init_body))
-    ea, eb = a.end_frame, b.end_frame
-    end = None if ea is None or eb is None else min(ea, eb)
+                                         % _first_byte_difference(first.init_body, second.init_body))
+    end = None if first.end_frame is None or second.end_frame is None else min(first.end_frame, second.end_frame)
     result['compared_through'] = end
-    if ea != eb:
-        result['differences'].append('a ends on frame %s and b on frame %s' % (ea, eb))
-    ca = {f: cb for f, cb in a.canon if end is not None and f <= end}
-    cb_ = {f: cb for f, cb in b.canon if end is not None and f <= end}
-    for f in sorted(set(ca) | set(cb_)):
-        if ca.get(f) != cb_.get(f):
-            k = f // SEAL_INTERVAL + 1
-            result['first_frame'] = f
-            result['first_interval'] = k
-            result['interval_frames'] = [SEAL_INTERVAL * (k - 1), SEAL_INTERVAL * k - 1]
+    if first.end_frame != second.end_frame:
+        result['differences'].append('a ends on frame %s and b on frame %s' % (first.end_frame, second.end_frame))
+    a_frames = {frame: body for frame, body in first.canon if end is not None and frame <= end}
+    b_frames = {frame: body for frame, body in second.canon if end is not None and frame <= end}
+    for frame in sorted(set(a_frames) | set(b_frames)):
+        if a_frames.get(frame) != b_frames.get(frame):
+            interval = frame // SEAL_INTERVAL + 1
+            result['first_frame'] = frame
+            result['first_interval'] = interval
+            result['interval_frames'] = [SEAL_INTERVAL * (interval - 1), SEAL_INTERVAL * interval - 1]
             result['differences'].append('canonical bytes first differ on frame %d, in interval %d: %s'
-                                         % (f, k, _describe_frame_difference(ca.get(f), cb_.get(f))))
+                                         % (frame, interval, _describe_frame_difference(a_frames.get(frame), b_frames.get(frame))))
             break
     result['exit_code'] = 0 if result['same_game'] and result['first_frame'] is None else 1
     return result
 
 
-# ---------------------------------------------------------------------------
-# proto3 JSON mapping, for launch requests
-
 _INT_RE = re.compile(r'^-?[0-9]+$')
 _64_BIT = ('uint64', 'sint64', 'int64', 'fixed64', 'sfixed64')
 
 
-def to_proto_json(name, msg):
-    """Convert a decoded message to its proto3 JSON form."""
-    if msg.get('_unknown'):
-        numbers = ', '.join(str(n) for n, _ in msg['_unknown'])
+def to_proto_json(name, message):
+    if message.get('_unknown'):
+        numbers = ', '.join(str(number) for number, _ in message['_unknown'])
         raise ValueError('%s holds fields this tool does not know (%s); the JSON form cannot hold them'
                          % (name, numbers))
-    spec = MESSAGES[name]
-    out = {}
-    for f in spec.fields:
-        if f.name not in msg or msg[f.name] is None:
+    result = {}
+    for field in MESSAGES[name].fields:
+        if field.name not in message or message[field.name] is None:
             continue
-        value = msg[f.name]
+        value = message[field.name]
 
-        def one(v, f=f):
-            if f.kind == 'message':
-                return to_proto_json(f.type, v)
-            if f.kind == 'enum':
-                return enum_name(f.type, v)
-            if f.type == 'bytes':
-                return base64.b64encode(v).decode('ascii')
-            if f.type in _64_BIT:
-                return str(v)
-            return v
-        if f.repeated:
+        def convert(item, field=field):
+            if field.kind == 'message':
+                return to_proto_json(field.type, item)
+            if field.kind == 'enum':
+                return enum_name(field.type, item)
+            if field.type == 'bytes':
+                return base64.b64encode(item).decode('ascii')
+            if field.type in _64_BIT:
+                return str(item)
+            return item
+
+        if field.repeated:
             if value:
-                out[f.json] = [one(v) for v in value]
-        elif f.kind == 'message' or f.has_presence or not _is_default(value):
-            out[f.json] = one(value)
-    return out
+                result[field.json] = [convert(item) for item in value]
+        elif field.kind == 'message' or field.has_presence or not _is_default(value):
+            result[field.json] = convert(value)
+    return result
 
 
 def _json_int(value, path):
@@ -2528,181 +2492,168 @@ def _json_int(value, path):
 
 
 def from_proto_json(name, obj, path=None):
-    """Convert a proto3 JSON object to a message dict. Accepts the JSON name
-    and the original field name; rejects unknown fields."""
     path = path or name.split('.')[-1]
     if not isinstance(obj, dict):
         raise ValueError('%s: object expected' % path)
     spec = MESSAGES[name]
-    msg = {}
+    result = {}
     for key, value in obj.items():
-        f = spec.by_json.get(key) or spec.by_name.get(key)
-        if f is None:
+        field = spec.by_json.get(key) or spec.by_name.get(key)
+        if field is None:
             raise ValueError('%s: no field named %r' % (path, key))
-        if f.name in msg:
-            raise ValueError('%s: field %s given twice' % (path, f.name))
+        if field.name in result:
+            raise ValueError('%s: field %s given twice' % (path, field.name))
         if value is None:
             continue
-        p = path + '.' + f.json
+        field_path = path + '.' + field.json
 
-        def one(v, p=p, f=f):
-            if f.kind == 'message':
-                return from_proto_json(f.type, v, p)
-            if f.kind == 'enum':
-                if isinstance(v, str) and not _INT_RE.match(v):
-                    if v not in ENUM_NAMES[f.type]:
-                        raise ValueError('%s: %r is not a value of %s' % (p, v, f.type))
-                    return ENUM_NAMES[f.type][v]
-                return _json_int(v, p)
-            if f.type == 'bool':
-                if not isinstance(v, bool):
-                    raise ValueError('%s: true or false expected' % p)
-                return v
-            if f.type == 'string':
-                if not isinstance(v, str):
-                    raise ValueError('%s: string expected' % p)
-                return v
-            if f.type == 'bytes':
-                if not isinstance(v, str):
-                    raise ValueError('%s: base64 string expected' % p)
-                s = v.replace('-', '+').replace('_', '/')
-                s += '=' * (-len(s) % 4)
+        def convert(item, item_path=field_path, field=field):
+            if field.kind == 'message':
+                return from_proto_json(field.type, item, item_path)
+            if field.kind == 'enum':
+                if isinstance(item, str) and not _INT_RE.match(item):
+                    if item not in ENUM_NAMES[field.type]:
+                        raise ValueError('%s: %r is not a value of %s' % (item_path, item, field.type))
+                    return ENUM_NAMES[field.type][item]
+                return _json_int(item, item_path)
+            if field.type == 'bool':
+                if not isinstance(item, bool):
+                    raise ValueError('%s: true or false expected' % item_path)
+                return item
+            if field.type == 'string':
+                if not isinstance(item, str):
+                    raise ValueError('%s: string expected' % item_path)
+                return item
+            if field.type == 'bytes':
+                if not isinstance(item, str):
+                    raise ValueError('%s: base64 string expected' % item_path)
+                encoded = item.replace('-', '+').replace('_', '/')
+                encoded += '=' * (-len(encoded) % 4)
                 try:
-                    return base64.b64decode(s, validate=True)
+                    return base64.b64decode(encoded, validate=True)
                 except ValueError:
-                    raise ValueError('%s: invalid base64' % p) from None
-            return _json_int(v, p)
-        if f.repeated:
+                    raise ValueError('%s: invalid base64' % item_path) from None
+            return _json_int(item, item_path)
+
+        if field.repeated:
             if not isinstance(value, list):
-                raise ValueError('%s: array expected' % p)
-            msg[f.name] = [one(v) for v in value]
+                raise ValueError('%s: array expected' % field_path)
+            result[field.name] = [convert(item) for item in value]
         else:
-            msg[f.name] = one(value)
-    return msg
+            result[field.name] = convert(value)
+    return result
 
 
-LAUNCH_MESSAGES = {
-    'Request': 'cnclaunch.Request',
-    'Result': 'cnclaunch.Result',
-}
+LAUNCH_MESSAGES = {'Request': 'cnclaunch.Request', 'Result': 'cnclaunch.Result'}
 
 
-def _dropped_empty_messages(name, msg, path=''):
-    """Paths of plain message fields that are set but encode to nothing."""
-    spec = MESSAGES[name]
+def _dropped_empty_messages(name, message, path=''):
     found = []
-    for f in spec.fields:
-        if f.kind != 'message' or f.name not in msg or msg[f.name] is None:
+    for field in MESSAGES[name].fields:
+        if field.kind != 'message' or field.name not in message or message[field.name] is None:
             continue
-        p = (path + '.' if path else '') + f.json
-        values = msg[f.name] if f.repeated else [msg[f.name]]
-        for v in values:
-            if not f.repeated and not f.has_presence and not encode_message(f.type, v):
-                found.append(p)
+        field_path = (path + '.' if path else '') + field.json
+        values = message[field.name] if field.repeated else [message[field.name]]
+        for value in values:
+            if not field.repeated and not field.has_presence and not encode_message(field.type, value):
+                found.append(field_path)
             else:
-                found.extend(_dropped_empty_messages(f.type, v, p))
+                found.extend(_dropped_empty_messages(field.type, value, field_path))
     return found
 
 
-def launch_warnings(name, msg):
-    warnings = ['%s is empty and is left out of the encoding' % p for p in _dropped_empty_messages(name, msg)]
+def launch_warnings(name, message):
+    warnings = ['%s is empty and is left out of the encoding' % path
+                for path in _dropped_empty_messages(name, message)]
     if name == 'cnclaunch.Request':
-        if msg.get('version', 0) != 1:
-            warnings.append('version is %d; the engine knows version 1' % msg.get('version', 0))
-        if not any(msg.get(v) is not None for v in ('play', 'load', 'replay', 'verify', 'picture')):
+        if message.get('version', 0) != 1:
+            warnings.append('version is %d; the engine knows version 1' % message.get('version', 0))
+        if not any(message.get(verb) is not None for verb in ('play', 'load', 'replay', 'verify', 'picture')):
             warnings.append('no verb is set')
     return warnings
 
 
-# ---------------------------------------------------------------------------
-# Command line
-
 def _load(path):
     try:
-        with open(path, 'rb') as fh:
-            data = fh.read()
+        with open(path, 'rb') as stream:
+            return read_replay(stream.read()), None
     except OSError as exc:
         return None, str(exc)
-    return read_replay(data), None
 
 
-def _emit_json(obj, out):
-    out.write(json.dumps(obj, indent=2, ensure_ascii=False) + '\n')
+def _emit_json(value, out):
+    out.write(json.dumps(value, indent=2, ensure_ascii=False) + '\n')
 
 
 def cmd_list(args, out):
-    replay, err = _load(args.file)
+    replay, error = _load(args.file)
     if replay is None:
-        sys.stderr.write('%s: %s\n' % (args.file, err))
+        sys.stderr.write('%s: %s\n' % (args.file, error))
         return 2
     if not replay.readable:
         sys.stderr.write('%s: %s\n' % (args.file, replay.errors[0].message))
         return 2
     view = listing(replay)
     if args.json:
-        view['problems'] = [p.as_dict() for p in replay.problems]
+        view['problems'] = [problem.as_dict() for problem in replay.problems]
         _emit_json(view, out)
     else:
         _print_listing(view, out)
-        for p in replay.errors:
-            out.write(str(p) + '\n')
+        for problem in replay.errors:
+            out.write(str(problem) + '\n')
     return 0 if replay.info is not None and replay.launch is not None else 1
 
 
 def cmd_dump(args, out):
-    replay, err = _load(args.file)
+    replay, error = _load(args.file)
     if replay is None:
-        sys.stderr.write('%s: %s\n' % (args.file, err))
+        sys.stderr.write('%s: %s\n' % (args.file, error))
         return 2
     if not replay.readable:
         sys.stderr.write('%s: %s\n' % (args.file, replay.errors[0].message))
         return 2
     view = dump_view(replay, args.full)
-    if args.json:
-        _emit_json(view, out)
-    else:
-        _render(view, 0, out)
+    _emit_json(view, out) if args.json else _render(view, 0, out)
     return 1 if replay.errors else 0
 
 
 def cmd_verify(args, out):
-    replay, err = _load(args.file)
+    replay, error = _load(args.file)
     if replay is None:
-        sys.stderr.write('%s: %s\n' % (args.file, err))
+        sys.stderr.write('%s: %s\n' % (args.file, error))
         return 2
     view = verify_view(replay)
     if args.json:
         _emit_json(view, out)
         return replay.exit_code
-    for p in replay.problems:
-        out.write(str(p) + '\n')
-    status = replay.status
-    if status == 'unreadable':
+    for problem in replay.problems:
+        out.write(str(problem) + '\n')
+    if replay.status == 'unreadable':
         out.write('%s: not a readable CNCR file\n' % args.file)
-    elif status == 'failed':
+    elif replay.status == 'failed':
         out.write('%s: failed, %d error(s)\n' % (args.file, len(replay.errors)))
-    elif status == 'unverified':
-        out.write('%s: not verified, %s; %d record(s)\n'
-                  % (args.file, 'complete' if replay.complete else 'incomplete (no END section)',
-                     len(replay.records)))
+    elif replay.status == 'unverified':
+        completeness = 'complete' if replay.complete else 'incomplete (no END section)'
+        out.write('%s: not verified, %s; %d record(s)\n' % (args.file, completeness, len(replay.records)))
     else:
+        completeness = 'complete' if replay.status == 'complete' else 'incomplete (no END section)'
+        suffix = '' if replay.status == 'complete' else ', last recorded frame %s' % replay.last_recorded_frame
         out.write('%s: %s, %d record(s), %d of %d seal(s) match%s\n'
-                  % (args.file, 'complete' if status == 'complete' else 'incomplete (no END section)',
-                     len(replay.records), view['seals_matched'], view['seals_checked'],
-                     '' if status == 'complete' else ', last recorded frame %s' % replay.last_recorded_frame))
+                  % (args.file, completeness, len(replay.records), view['seals_matched'],
+                     view['seals_checked'], suffix))
     return replay.exit_code
 
 
 def cmd_compare(args, out):
-    a, err = _load(args.a)
-    if a is None:
-        sys.stderr.write('%s: %s\n' % (args.a, err))
+    first, error = _load(args.a)
+    if first is None:
+        sys.stderr.write('%s: %s\n' % (args.a, error))
         return 2
-    b, err = _load(args.b)
-    if b is None:
-        sys.stderr.write('%s: %s\n' % (args.b, err))
+    second, error = _load(args.b)
+    if second is None:
+        sys.stderr.write('%s: %s\n' % (args.b, error))
         return 2
-    result = compare_replays(a, b)
+    result = compare_replays(first, second)
     if args.json:
         _emit_json(result, out)
         return result['exit_code']
@@ -2710,8 +2661,8 @@ def cmd_compare(args, out):
         out.write('cannot compare: %s\n' % '; '.join(result['differences']))
         return 2
     out.write('same game: %s\n' % ('yes' if result['same_game'] else 'no'))
-    for d in result['differences']:
-        out.write(d + '\n')
+    for difference in result['differences']:
+        out.write(difference + '\n')
     if result['first_frame'] is None:
         out.write('canonical bytes agree through frame %s\n' % result['compared_through'])
     return result['exit_code']
@@ -2721,81 +2672,66 @@ def cmd_launch(args, out):
     name = LAUNCH_MESSAGES[args.message]
     if args.action == 'encode':
         try:
-            with open(args.text, 'r', encoding='utf-8') as fh:
-                obj = json.load(fh)
-            msg = from_proto_json(name, obj)
-            data = encode_message(name, msg)
+            with open(args.text, encoding='utf-8') as stream:
+                message = from_proto_json(name, json.load(stream))
+            data = encode_message(name, message)
         except (OSError, ValueError) as exc:
             sys.stderr.write('%s: %s\n' % (args.text, exc))
             return 1
-        for w in launch_warnings(name, msg):
-            sys.stderr.write('warning: %s\n' % w)
-        with open(args.out, 'wb') as fh:
-            fh.write(data)
+        for warning in launch_warnings(name, message):
+            sys.stderr.write('warning: %s\n' % warning)
+        try:
+            with open(args.out, 'wb') as stream:
+                stream.write(data)
+        except OSError as exc:
+            sys.stderr.write('%s: %s\n' % (args.out, exc))
+            return 1
         return 0
     try:
-        with open(args.file, 'rb') as fh:
-            data = fh.read()
-        msg = decode_message(name, data)
-        obj = to_proto_json(name, msg)
+        with open(args.file, 'rb') as stream:
+            data = stream.read()
+        message = decode_message(name, data)
+        value = to_proto_json(name, message)
     except OSError as exc:
         sys.stderr.write('%s: %s\n' % (args.file, exc))
         return 2
     except (MalformedError, ValueError) as exc:
         sys.stderr.write('%s: %s\n' % (args.file, exc))
         return 1
-    for w in launch_warnings(name, msg):
-        sys.stderr.write('warning: %s\n' % w)
-    _emit_json(obj, out)
+    for warning in launch_warnings(name, message):
+        sys.stderr.write('warning: %s\n' % warning)
+    _emit_json(value, out)
     return 0
 
 
 def build_parser():
-    parser = argparse.ArgumentParser(
-        prog='cncreplay.py',
-        description='Read, verify, and compare CNCR replay files, and convert launch requests.')
+    parser = argparse.ArgumentParser(prog='cncreplay.py',
+                                     description='Read, verify, and compare CNCR replay files, and convert launch requests.')
     sub = parser.add_subparsers(dest='command', required=True)
-
-    p = sub.add_parser('list', help='show who played, the map, the date, the length, and the build')
-    p.add_argument('file')
-    p.add_argument('--json', action='store_true', help='print JSON')
-    p.set_defaults(func=cmd_list)
-
-    p = sub.add_parser('dump', help='print every section and frame record')
-    p.add_argument('file')
-    p.add_argument('--json', action='store_true', help='print JSON')
-    p.add_argument('--full', action='store_true', help='print INIT, MAP, and checkpoint state in full')
-    p.set_defaults(func=cmd_dump)
-
-    p = sub.add_parser('verify', help='check the container and the seal chain',
-                       description='Exit codes: 0 complete and every seal matches; 1 a seal or '
-                                   'structural check failed; 2 not a readable CNCR file; 3 no END '
-                                   'section and every seal present matches; 4 not verified: the '
-                                   'file is not malformed, but its seal_version, or the codec of '
-                                   'INIT or FRMS, is one this reader does not know.')
-    p.add_argument('file')
-    p.add_argument('--json', action='store_true', help='print JSON')
-    p.set_defaults(func=cmd_verify)
-
-    p = sub.add_parser('compare', help='check whether two copies hold the same game',
-                       description='Exit codes: 0 same game and the sealed contents agree up to the '
-                                   'end of the shorter copy; 1 they differ; 2 a file cannot be read '
-                                   'far enough to compute S0.')
-    p.add_argument('a')
-    p.add_argument('b')
-    p.add_argument('--json', action='store_true', help='print JSON')
-    p.set_defaults(func=cmd_compare)
-
-    p = sub.add_parser('launch', help='convert a launch request between proto3 JSON and binary')
-    lsub = p.add_subparsers(dest='action', required=True)
-    e = lsub.add_parser('encode', help='write the binary form of a JSON launch message')
-    e.add_argument('text', help='JSON file in the proto3 JSON mapping')
-    e.add_argument('out', help='binary file to write')
-    e.add_argument('--message', choices=sorted(LAUNCH_MESSAGES), default='Request')
-    d = lsub.add_parser('decode', help='print a binary launch message as JSON')
-    d.add_argument('file')
-    d.add_argument('--message', choices=sorted(LAUNCH_MESSAGES), default='Request')
-    p.set_defaults(func=cmd_launch)
+    for command, help_text, callback in (
+            ('list', 'show replay summary', cmd_list), ('dump', 'show replay contents', cmd_dump),
+            ('verify', 'check the container and seal chain', cmd_verify)):
+        item = sub.add_parser(command, help=help_text)
+        item.add_argument('file')
+        item.add_argument('--json', action='store_true', help='print JSON')
+        if command == 'dump':
+            item.add_argument('--full', action='store_true', help='print large fields in full')
+        item.set_defaults(func=callback)
+    compare = sub.add_parser('compare', help='compare two replay files')
+    compare.add_argument('a')
+    compare.add_argument('b')
+    compare.add_argument('--json', action='store_true', help='print JSON')
+    compare.set_defaults(func=cmd_compare)
+    launch = sub.add_parser('launch', help='convert a launch message between JSON and binary')
+    launch_sub = launch.add_subparsers(dest='action', required=True)
+    encode = launch_sub.add_parser('encode', help='encode proto3 JSON')
+    encode.add_argument('text')
+    encode.add_argument('out')
+    encode.add_argument('--message', choices=sorted(LAUNCH_MESSAGES), default='Request')
+    decode = launch_sub.add_parser('decode', help='decode binary as proto3 JSON')
+    decode.add_argument('file')
+    decode.add_argument('--message', choices=sorted(LAUNCH_MESSAGES), default='Request')
+    launch.set_defaults(func=cmd_launch)
     return parser
 
 

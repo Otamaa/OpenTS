@@ -886,6 +886,7 @@ void ParticleSystemClass::Draw_Visual_Particles(Rect const & cliprect) const
 		Point2D const depth_point = pixel - Point2D(0, DepthBuffer->Get_Bounds().Y);
 		int const zdepth = (unsigned short)(DepthBuffer->Get_Bounds().Y + DepthBuffer->Get_Scroll_Delta(pixel.Y)) - TacticalMap->Z_Lepton_To_Pixel(coord.Z) - 50;
 		if (zdepth >= *DepthBuffer->Get_Buffer_Offset(depth_point)) {
+			Static_Compare_Pixel(*LogicalSurface, pixel.X, pixel.Y, zdepth, *DepthBuffer->Get_Buffer_Offset(depth_point), alpha, -1);
 			continue;
 		}
 
@@ -907,7 +908,8 @@ void ParticleSystemClass::Draw_Visual_Particles(Rect const & cliprect) const
 			green = (green * alpha) >> 7;
 			blue = (blue * alpha) >> 7;
 		}
-		Static_Compare_Note_Direct_Pixel();
+		Static_Compare_Pixel(*LogicalSurface, pixel.X, pixel.Y, zdepth, *DepthBuffer->Get_Buffer_Offset(depth_point), alpha,
+							 (unsigned short)DSurface::Build_Hicolor_Pixel(red, green, blue));
 		LogicalSurface->Put_Pixel(pixel, (unsigned short)DSurface::Build_Hicolor_Pixel(red, green, blue));
 	}
 

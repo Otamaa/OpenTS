@@ -35,7 +35,7 @@ file(GLOB_RECURSE headers RELATIVE "${OPENTS_SOURCE_DIR}"
     "${OPENTS_SOURCE_DIR}/code/*.hpp"
 )
 foreach(header IN LISTS headers)
-    if(header MATCHES "^code/ui/rml/")
+    if(header MATCHES "^code/ui/" OR header MATCHES "^code/asset/" OR header MATCHES "^code/perf/" OR header STREQUAL "code/gpuscaler.h")
         set(pattern "${SDL_INCLUDE}")
     elseif(header MATCHES "^code/sdl/" AND NOT header STREQUAL "code/sdl/sdlwindow.h")
         set(pattern "${RENDER_TOOLKIT_INCLUDE}")
@@ -56,7 +56,7 @@ file(GLOB_RECURSE sources RELATIVE "${OPENTS_SOURCE_DIR}"
     "${OPENTS_SOURCE_DIR}/code/*.c"
 )
 foreach(source IN LISTS sources)
-    if(NOT source MATCHES "^code/ui/")
+    if(NOT source MATCHES "^code/ui/" AND NOT source MATCHES "^code/asset/" AND NOT source MATCHES "^code/perf/")
         file(STRINGS "${OPENTS_SOURCE_DIR}/${source}" hits REGEX "${UI_TOOLKIT_INCLUDE}")
         foreach(hit IN LISTS hits)
             list(APPEND violations "${source}: ${hit}")

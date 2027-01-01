@@ -72,6 +72,10 @@ class AudioEngineClass
 		void Set_Master_Gain(float gain, int ms = 0);
 		float Master_Gain(void) const { return(MasterGain); }
 		void Set_Channels(int channels);
+		void Set_Reverb(float room, float damping);
+		void Set_Echo(float seconds, float feedback);
+		void Clear_Effects(void);
+		void Set_Compression(bool on) { Pool.Set_Compression(on); }
 
 		void Focus_Loss(void);
 		void Focus_Restore(void);

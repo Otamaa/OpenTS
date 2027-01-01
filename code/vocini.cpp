@@ -224,6 +224,18 @@ void Read_Keys(INIClass const & ini, char const * section, AudioEventTypeClass &
 	if (!typeflags.empty()) {
 		type.Type = Sound_Parse_Type(typeflags.c_str(), type.Type);
 	}
+	// Effects that Yuri's Revenge doesn't have. The sends are in percent.
+	type.LowPass = std::clamp(ini.Get_Int(section, "LowPass", type.LowPass), 0, 20000);
+	type.HighPass = std::clamp(ini.Get_Int(section, "HighPass", type.HighPass), 0, 20000);
+	int const reverb = ini.Get_Int(section, "Reverb", -1);
+	if (reverb >= 0) {
+		type.Reverb = (float)std::min(reverb, 100) / 100.0f;
+	}
+	int const echo = ini.Get_Int(section, "Echo", -1);
+	if (echo >= 0) {
+		type.Echo = (float)std::min(echo, 100) / 100.0f;
+	}
+
 	std::string control = ini.Get_String(section, "Control", "");
 	if (!control.empty()) {
 		type.Control = Sound_Parse_Control(control.c_str(), type.Control);

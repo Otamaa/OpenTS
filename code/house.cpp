@@ -1525,13 +1525,16 @@ void HouseClass::Spring_House_Tags(TEventType event)
  * HISTORY:                                                                                    *
  *   01/25/1995 JLB : Created.                                                                 *
  *=============================================================================================*/
-void HouseClass::Harvested(int tiberium, TiberiumType slot, [[maybe_unused]] IncomeType income)
+void HouseClass::Harvested(int tiberium, TiberiumType slot, IncomeType income)
 {
 	// TODO: promote to RulesClass / INI once tuning is finalized.
-	static constexpr bool ENABLE_OVERFLOW_TO_CREDITS = true; // feature toggle
+	static constexpr bool ENABLE_OVERFLOW_TO_CREDITS = false; // feature toggle
 	static constexpr int OVERFLOW_CREDIT_PERCENT = 50;		 // 0..100, % of full CreditValue
 
 	Stats.PointTotal += tiberium * 5;
+	if (income == INCOME_HARVESTED) {
+		Stats.HarvestedCredits += tiberium * Tiberiums[slot]->CreditValue;
+	}
 
 	// AI (non-human in non-normal game): full-value shortcut, no storage logic.
 	if (Session.Type != GAME_NORMAL && !IsHuman) {

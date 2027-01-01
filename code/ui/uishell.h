@@ -66,6 +66,8 @@ class UIShellClass
 
 		bool Handle_Window_Event(WindowEvent const & event);
 		void Toggle_Assets(void) { Deferred.ToggleAssets = true; }
+		void Cycle_Perf(void) { Deferred.CyclePerf = true; }
+		void Move_Perf(void) { Deferred.MovePerf = true; }
 		bool Handle_Set_Cursor(void);
 
 		Rml::Context * Rml_Context(void) const { return(Context); }
@@ -81,6 +83,8 @@ class UIShellClass
 		{
 			bool ToggleDev = false;
 			bool ToggleAssets = false;
+			bool CyclePerf = false;
+			bool MovePerf = false;
 			bool Resize = false;
 			bool DropFiles = false;
 			bool DropPresses = false;

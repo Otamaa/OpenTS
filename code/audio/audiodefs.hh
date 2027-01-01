@@ -48,7 +48,13 @@ enum class AudioCommandType : uint8_t {
 	GROUP_SET_GAIN,
 	GROUP_SET_DUCK,
 	MASTER_SET_GAIN,
-	STOP_ALL
+	STOP_ALL,
+	SET_FILTER,		// A is the low-pass and B the high-pass cutoff in Hz. 0 is off.
+	SET_SEND,		// A is the reverb and B the echo send level.
+	SET_REVERB,		// A is the room size, B the damping.
+	SET_ECHO,		// A is the delay in seconds, B the feedback.
+	GROUP_SET_COMPRESS,
+	CLEAR_EFFECTS	// Silences the reverb and echo, also for sounds that are fading out.
 };
 
 

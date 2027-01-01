@@ -20,6 +20,7 @@
 #include "logic.h"
 #include "mono.h"
 #include "mpu.h"
+#include "perf/perfoverlay.h"
 #include "ui/rml/rmlrender.h"
 #include "video.h"
 
@@ -407,6 +408,10 @@ static void Draw_GPU_Report_Window(void)
 		GPU_Debug_Request_Compare();
 	}
 	ImGui::SameLine();
+	if (ImGui::Button("Wait for particles")) {
+		GPU_Debug_Request_Particle_Compare();
+	}
+	ImGui::SameLine();
 	if (ImGui::Button("Copy all")) {
 		ImGui::LogToClipboard();
 		for (std::size_t i = 0; i < GPU_Debug_Log_Count(); i++) {
@@ -429,6 +434,18 @@ static void Draw_GPU_Report_Window(void)
 bool UIDev_Active(void)
 {
 	return(_Context != NULL && (_Shown || _ShowAssets || _ShowGPUReport));
+}
+
+
+bool UIDev_Visible(void)
+{
+	return(UIDev_Active() || (_Context != NULL && Perf_Overlay_Shown()));
+}
+
+
+bool UIDev_Perf_Redraw_Due(void)
+{
+	return(_Context != NULL && Perf_Overlay_Redraw_Due());
 }
 
 
@@ -505,6 +522,19 @@ void UIDev_Toggle_Assets(UIRmlRenderClass const & render)
 }
 
 
+void UIDev_Cycle_Perf(UIRmlRenderClass const & render)
+{
+	Create_Context(render);
+	Perf_Overlay_Cycle();
+}
+
+
+void UIDev_Move_Perf(void)
+{
+	Perf_Overlay_Move();
+}
+
+
 void UIDev_Toggle(UIRmlRenderClass const & render)
 {
 	Create_Context(render);
@@ -515,7 +545,7 @@ void UIDev_Toggle(UIRmlRenderClass const & render)
 
 void UIDev_Tick(void)
 {
-	if (!UIDev_Active()) {
+	if (!UIDev_Visible()) {
 		return;
 	}
 
@@ -546,6 +576,7 @@ void UIDev_Tick(void)
 	ImGui::GetStyle().FontScaleDpi = ratio;
 
 	ImGui::NewFrame();
+	Perf_Overlay_Draw();
 	if (_Shown)
 	Draw_Benchmark_Window();
 	if (_ShowGPUReport) {
@@ -563,7 +594,7 @@ void UIDev_Tick(void)
 
 void UIDev_Render(UIRmlRenderClass & render)
 {
-	if (!UIDev_Active()) {
+	if (!UIDev_Visible()) {
 		return;
 	}
 
@@ -585,6 +616,7 @@ void UIDev_Shutdown(UIRmlRenderClass & render)
 	_ShowAssets = false;
 	_ShowDemo = false;
 	_ShowGPUReport = false;
+	Perf_Overlay_Hide();
 }
 
 

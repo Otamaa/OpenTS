@@ -142,6 +142,9 @@ class OptionsClass {
 		// Compares animated sprite draws on the GPU. It is read but never saved.
 		bool GpuAnimatedSprites;
 
+		// Compares point and line effects on the GPU. It is read but never saved.
+		bool GpuEffects;
+
 		// Runs the GPU comparisons and shows their report. It is read but never saved.
 		bool DebugGPURendering;
 

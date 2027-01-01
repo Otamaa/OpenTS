@@ -15,6 +15,11 @@ class UIRmlRenderClass;
 
 
 bool UIDev_Active(void);
+// True if anything is drawn, including overlays that take no input.
+bool UIDev_Visible(void);
+bool UIDev_Perf_Redraw_Due(void);
+void UIDev_Cycle_Perf(UIRmlRenderClass const & render);
+void UIDev_Move_Perf(void);
 void UIDev_Toggle(UIRmlRenderClass const & render);
 void UIDev_Toggle_Assets(UIRmlRenderClass const & render);
 // Opens the report windows that settings ask for.

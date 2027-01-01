@@ -23,7 +23,9 @@
 #include "tracker.h"
 #include "vector.h"
 
+#include <algorithm>
 #include <cassert>
+#include <cctype>
 #include <cstddef>
 #include <cstring>
 #include <type_traits>
@@ -40,6 +42,18 @@ static char const * const ArmorName[ARMOR_COUNT] = {
 	"concrete"
 };
 
+namespace {
+
+std::string Lowercase(char const * text)
+{
+	std::string result(text);
+	std::transform(result.begin(), result.end(), result.begin(),
+		[](unsigned char character) { return((char)std::tolower(character)); });
+	return(result);
+}
+
+}
+
 std::unordered_map<std::string, int> ArmorTypeClass::ArmorLookup;
 std::vector<ArmorTypeClass::ParserData> ArmorTypeClass::ArmorTagsLookup;
 
@@ -53,15 +67,16 @@ ArmorTypeClass::ArmorTypeClass(char const * ininame) :
 	BaseArmor(ARMOR_INVALID)
 {
 	Create_ID();
-	ArmorLookup.emplace(ininame, ArmorTypes.Count());
-	//todo : Ares tags are quite different for these
-	// need compatibility layer
-	ArmorTagsLookup.emplace_back(
-		std::move(std::string("ForceFire.") + ininame),
-		std::move(std::string("Retaliate.") + ininame),
-		std::move(std::string("PasiveAcquire.") + ininame),
-		std::move(std::string("Modifier.") + ininame)
-	);
+	if (ininame != NULL) {
+		std::string const lookup = Lowercase(ininame);
+		ArmorLookup[lookup] = ArmorTypes.Count();
+		ArmorTagsLookup.emplace_back(
+			std::move(std::string("ForceFire.") + ininame),
+			std::move(std::string("Retaliate.") + ininame),
+			std::move(std::string("PassiveAcquire.") + ininame),
+			std::move(std::string("Modifier.") + ininame)
+		);
+	}
 	ArmorTypes.Add(this);
 }
 
@@ -69,6 +84,23 @@ ArmorTypeClass::ArmorTypeClass(char const * ininame) :
 ArmorTypeClass::~ArmorTypeClass(void)
 {
 	Detach_This_From_All(this);
+	int index = -1;
+	for (int candidate = 0; candidate < ArmorTypes.Count(); candidate++) {
+		if (ArmorTypes[candidate] == this) {
+			index = candidate;
+			break;
+		}
+	}
+	if (index >= 0) {
+		std::string const lookup = Lowercase(Name());
+		auto found = ArmorLookup.find(lookup);
+		if (found != ArmorLookup.end() && found->second == index) {
+			ArmorLookup.erase(found);
+		}
+		if (index < (int)ArmorTagsLookup.size()) {
+			ArmorTagsLookup.erase(ArmorTagsLookup.begin() + index);
+		}
+	}
 	ArmorTypes.Delete(this);
 }
 
@@ -129,7 +161,7 @@ bool ArmorTypeClass::Read_INI(CCINIClass const & ini)
 
 	std::string const basename = ini.Get_String(Name(), "BaseArmor");
 	if (!basename.empty()) {
-		const auto it = ArmorLookup.find(basename);
+		const auto it = ArmorLookup.find(Lowercase(basename.c_str()));
 
 		if (it == ArmorLookup.end()) {
 			return (true);
@@ -172,6 +204,9 @@ void ArmorTypeClass::Serialize(SaveStreamClass & stream)
 	stream.Serialize(IsPassiveAcquire);
 	stream.Serialize(IsRetaliate);
 	stream.Serialize(BaseArmor);
+	if (stream.Is_Loading()) {
+		Register();
+	}
 }
 
 
@@ -248,3 +283,31 @@ template class ArmorValues<double, &ArmorTypeClass::Modifier, ArmorTypeClass::Pa
 template class ArmorValues<bool, &ArmorTypeClass::IsForceFire, ArmorTypeClass::ParserData::LookFor::IsForceFire>;
 template class ArmorValues<bool, &ArmorTypeClass::IsPassiveAcquire, ArmorTypeClass::ParserData::LookFor::IsPassiveAcquire>;
 template class ArmorValues<bool, &ArmorTypeClass::IsRetaliate, ArmorTypeClass::ParserData::LookFor::IsRetaliate>;
+
+void ArmorTypeClass::Register(void)
+{
+	char const * name = Name();
+	if (name == NULL || *name == '\0') {
+		return;
+	}
+	int index = -1;
+	for (int candidate = 0; candidate < ArmorTypes.Count(); candidate++) {
+		if (ArmorTypes[candidate] == this) {
+			index = candidate;
+			break;
+		}
+	}
+	if (index < 0) {
+		return;
+	}
+	ArmorLookup[Lowercase(name)] = index;
+	while ((int)ArmorTagsLookup.size() <= index) {
+		ArmorTagsLookup.emplace_back();
+	}
+	ArmorTagsLookup[index] = ParserData {
+		std::string("ForceFire.") + name,
+		std::string("Retaliate.") + name,
+		std::string("PassiveAcquire.") + name,
+		std::string("Modifier.") + name
+	};
+}

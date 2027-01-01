@@ -176,6 +176,7 @@
 #include "vein.h"
 #include "voc.h"
 #include "vox.h"
+#include "voxclass.h"
 #include "vqoption.h"
 #include "wave.h"
 #include "waypoint.h"
@@ -468,6 +469,16 @@ int Init_Game(int , char * [])
 	Free_Vocs();
 	Init_Vocs(voc_ini);
 
+	// Optional. Without it only the built-in speech lines exist.
+	Free_Vox_List();
+			
+	CCFileClass speech_file(DeploymentConfig.SpeechFile.c_str());
+	if (speech_file.Is_Available()) {
+		Init_Vox_List(speech_file);
+
+
+	}
+
 	/*
 	**	Find and process any rules for this game.
 	*/
@@ -481,7 +492,8 @@ int Init_Game(int , char * [])
 	Prepare_Theater_Roster();
 
 	Prepare_Side_Roster();
-
+	Parse_Vox_List();
+	
 	DebugString("Reading %s\n", DeploymentConfig.ThemeFile.c_str());
 
 	CCINIClass theme_ini;
@@ -4099,6 +4111,50 @@ class AssetManagerCommandClass : public CommandClass
 };
 
 
+class PerfOverlayCommandClass : public CommandClass
+{
+	public:
+		virtual char const * Get_Unique_Name(void) const override {
+			return("PerfOverlay");
+		}
+		virtual char const * Get_Display_Name(void) const override {
+			return("Performance Overlay");
+		}
+		virtual char const * Get_Category(void) const override {
+			return(Fetch_String((TXT_INTERFACE)));
+		}
+		virtual char const * Get_Description(void) const override {
+			return("Cycles the performance overlay: compact, detailed, off.");
+		}
+
+		virtual void Execute(void) const override {
+			UIShell.Cycle_Perf();
+		}
+};
+
+
+class PerfOverlayMoveCommandClass : public CommandClass
+{
+	public:
+		virtual char const * Get_Unique_Name(void) const override {
+			return("PerfOverlayMove");
+		}
+		virtual char const * Get_Display_Name(void) const override {
+			return("Move Performance Overlay");
+		}
+		virtual char const * Get_Category(void) const override {
+			return(Fetch_String((TXT_INTERFACE)));
+		}
+		virtual char const * Get_Description(void) const override {
+			return("Moves the performance overlay to the next corner.");
+		}
+
+		virtual void Execute(void) const override {
+			UIShell.Move_Perf();
+		}
+};
+
+
 class FollowCommandClass : public CommandClass
 {
 	public:
@@ -5248,6 +5304,12 @@ static void Init_Commands(void)
 	const CommandClass * assetcmd = new AssetManagerCommandClass;
 	AllCommands.Add(assetcmd);
 
+	const CommandClass * perfcmd = new PerfOverlayCommandClass;
+	AllCommands.Add(perfcmd);
+
+	const CommandClass * perfmovecmd = new PerfOverlayMoveCommandClass;
+	AllCommands.Add(perfmovecmd);
+
 	Init_Hotkeys();
 
 	// The player can't change these two keys.
@@ -5263,6 +5325,8 @@ static void Init_Commands(void)
 
 	Claim_Free_Key(KN_RETURN, chatallcmd);
 	Claim_Free_Key(KN_BACKSPACE, chatteamcmd);
+	Claim_Free_Key(KN_F8, perfcmd);
+	Claim_Free_Key((KeyNumType)(KN_F8 | KN_SHIFT_BIT), perfmovecmd);
 }
 
 

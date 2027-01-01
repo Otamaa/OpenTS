@@ -20,6 +20,7 @@
 #include "replay/replayplayback.h"
 #include "stimer.h"
 #include "timer.h"
+#include "voxclass.h"
 #include "voxqueue.h"
 
 #include <algorithm>
@@ -629,10 +630,43 @@ bool Is_Critical_Line(VoxType voice)
 
 bool Is_Eva_Line(VoxType voice)
 {
+	if (voice >= VOX_COUNT) {
+		return(true);
+	}
 	return(strncmp(Speech[voice], "00-", 3) == 0 || strncmp(Speech[voice], "01-", 3) == 0);
 }
 
 } // namespace
+
+
+static int Queue_Priority(VoxEntryClass const & line)
+{
+	switch (line.Priority) {
+		case VOX_LINE_LOW:
+			return(10);
+		case VOX_LINE_IMPORTANT:
+			return(100);
+		case VOX_LINE_CRITICAL:
+			return(PRIORITY_CRITICAL);
+		default:
+			return(PRIORITY_NORMAL);
+	}
+}
+
+
+static VoxControlType Queue_Control(VoxEntryClass const & line)
+{
+	switch (line.Type) {
+		case VOX_LINE_QUEUE:
+			return(VOXC_QUEUE);
+		case VOX_LINE_INTERRUPT:
+			return(VOXC_INTERRUPT);
+		case VOX_LINE_QUEUED_INTERRUPT:
+			return(VOXC_QUEUED_INTERRUPT);
+		default:
+			return(line.Priority == VOX_LINE_CRITICAL ? VOXC_CRITICAL : VOXC_STANDARD);
+	}
+}
 
 static int SpeechVolume = 255;
 static bool SpeechEnabled = true;
@@ -657,6 +691,7 @@ static bool SpeechEnabled = true;
 char const * Speech_Name(VoxType speech)
 {
 	if (speech == VOX_NONE) return("none");
+	if (VoxEntryClass const * line = Vox_Line(speech)) return(line->Name.c_str());
 	return(Speech[speech]);
 }
 #endif
@@ -678,10 +713,13 @@ char const * Speech_Name(VoxType speech)
  *=============================================================================================*/
 void Speak(VoxType voice, bool now)
 {
-	if (Debug_Quiet || SpeechVolume <= 0 || !AudioEngine.Is_Available() || voice == VOX_NONE || voice >= VOX_COUNT) {
+	if (Debug_Quiet || SpeechVolume <= 0 || !AudioEngine.Is_Available() || voice == VOX_NONE || (voice >= VOX_COUNT && Vox_Line(voice) == nullptr)) {
 		return;
 	}
-	if (!SpeechEnabled && Is_Eva_Line(voice)) {
+
+	VoxEntryClass const * line = Vox_Line(voice);
+
+	if (!SpeechEnabled && (Is_Eva_Line(voice) || (line && line->IsSpeech))) {
 		return;
 	}
 	if (ReplayPlayback.Is_Sound_Off()) {
@@ -744,7 +782,14 @@ void Speak_AI(void)
 	VoxType next;
 	while (Queue.Next(next)) {
 		char name[_MAX_FNAME + _MAX_EXT];
-		_makepath(name, NULL, NULL, Speech[next], ".AUD");
+		if (VoxEntryClass const * line = Vox_Line(next)) {
+			// A line from the speech INI has one file per side, in any supported format.
+			if (!AudioEngineClass::Find_Named_File(Vox_File(*line), name, sizeof(name))) {
+				continue;
+			}
+		} else {
+			_makepath(name, NULL, NULL, Speech[next], ".AUD");
+		}
 		Current = AudioEngine.Open_Stream(name, AUDIO_GROUP_SPEECH, 1.0f, false);
 		if (Current.Is_Valid()) {
 			CurrentVoice = next;
