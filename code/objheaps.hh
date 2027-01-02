@@ -18,17 +18,18 @@
 	X(ParticleSystems) X(ParticleSystemTypes) X(BulletTypes) X(Bullets) \
 	X(SmudgeTypes) X(OverlayTypes) X(LightSources) X(BuildingLights) X(Tubes) X(Sides) \
 	X(Tiberiums) X(EMPulseClass::EMPulses) X(Parasites) X(SuperWeaponTypes) X(SuperWeapons) \
+	X(RadTypes) X(RadSites) X(SlaveManagers)\
 	X(TerrainTypes) X(Terrains) X(VeinholeTypes)
 
 #define OBJECT_HEAP_LIST_INSTANCES(X) \
 	X(Houses) X(Units) X(Infantry) X(Buildings) X(Aircraft) X(Anims) X(Teams) X(Scripts) \
 	X(Tags) X(Triggers) X(Factories) X(VoxelAnims) X(Particles) X(ParticleSystems) \
 	X(Bullets) X(LightSources) X(BuildingLights) X(Tubes) \
-	X(EMPulseClass::EMPulses) X(Parasites) X(SuperWeapons) X(Terrains)
+	X(EMPulseClass::EMPulses) X(Parasites) X(SuperWeapons) X(Terrains) X(RadSites) X(SlaveManagers)
 
 #define OBJECT_HEAP_LIST_TYPES(X) \
 	X(HouseTypes) X(UnitTypes) X(InfantryTypes) X(BuildingTypes) X(AircraftTypes) \
 	X(AITriggerTypes) X(AnimTypes) X(TaskForces) X(TeamTypes) X(ScriptTypes) X(TagTypes) \
 	X(TriggerTypes) X(VoxelAnimTypes) X(ArmorTypes) X(WaveTypes) X(Warheads) X(Weapons) X(ParticleTypes) \
 	X(ParticleSystemTypes) X(BulletTypes) X(SmudgeTypes) X(OverlayTypes) X(Sides) \
-	X(Tiberiums) X(SuperWeaponTypes) X(TerrainTypes) X(VeinholeTypes)
+	X(Tiberiums) X(SuperWeaponTypes) X(TerrainTypes) X(VeinholeTypes) X(RadTypes)

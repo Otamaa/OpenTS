@@ -54,6 +54,9 @@
 #include "wspudp.h"
 #include "ionblast.h"
 #include "parasite.h"
+#include "radsite.h"
+#include "slavemgr.h"
+
 #include "house.hh"
 #include "special.hh"
 
@@ -164,6 +167,8 @@ DynamicVectorClass<ObjectClass *>				Objects;
 DynamicVectorClass<AbstractTypeClass *>			AbstractTypes;
 DynamicVectorClass<IonBlastClass *>				IonBlasts;
 DynamicVectorClass<ParasiteClass *>				Parasites;
+DynamicVectorClass<RadSiteClass *>				RadSites;
+DynamicVectorClass<SlaveManagerClass *>			SlaveManagers;
 
 	// From the scenario file. We write 4. Before 4, a cell is stored as X + Y * 128.
 int NewINIFormat = 0;

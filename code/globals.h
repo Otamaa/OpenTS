@@ -104,6 +104,8 @@ class FrameTimerClass;
 
 class IonBlastClass;
 class ParasiteClass;
+class RadSiteClass;
+class SlaveManagerClass;
 
 extern bool ScenarioActive;
 extern bool Debug_ForceScenario;
@@ -215,6 +217,9 @@ extern DynamicVectorClass<TagClass *>					MapTags;
 //custom
 extern DynamicVectorClass<IonBlastClass *>				IonBlasts;
 extern DynamicVectorClass<ParasiteClass *>				Parasites;
+extern DynamicVectorClass<RadSiteClass *>				RadSites;
+extern DynamicVectorClass<SlaveManagerClass *>			SlaveManagers;
+
 /*
 **	Miscellaneous globals.
 */

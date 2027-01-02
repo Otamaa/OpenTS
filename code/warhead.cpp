@@ -105,6 +105,7 @@ WarheadTypeClass::WarheadTypeClass(char const * ininame) :
 	IsRocker(false),
 	IsBright(false),
 	IsEMEffect(false),
+	IsRadiation(false),
 	IsVeinhole(false),
 	IsVolumetric(false),
 	IsSnapToCellCenter(false),
@@ -189,6 +190,8 @@ bool WarheadTypeClass::Read_INI(CCINIClass const & ini)
 		ParasiteDamagingWeapon = TGet_Class(ini, Name(), "Parasite.DamagingWeapon", ParasiteDamagingWeapon);
 		ParasiteDamagingChance = ini.Get_Float(Name(), "Parasite.DamagingChance", ParasiteDamagingChance);
 		Culling.Read_INI(ini, Name());
+
+		IsRadiation = ini.Get_Bool(Name(), "Radiation", IsRadiation);
 
 		IsWebby = ini.Get_Bool(Name(), "Webby", IsWebby);
 		if (IsWebby) {
@@ -343,6 +346,7 @@ void WarheadTypeClass::Compute_CRC(CRCEngine &crc) const
 	crc(IsRocker);
 	crc(IsBright);
 	crc(IsEMEffect);
+	crc(IsRadiation);
 	crc(IsVeinhole);
 	crc(IsVolumetric);
 	crc(IsSnapToCellCenter);
@@ -408,6 +412,7 @@ void WarheadTypeClass::Serialize(SaveStreamClass & stream)
 	stream.Serialize(IsRocker);
 	stream.Serialize(IsBright);
 	stream.Serialize(IsEMEffect);
+	stream.Serialize(IsRadiation);
 	stream.Serialize(IsVeinhole);
 	stream.Serialize(IsVolumetric);
 	stream.Serialize(IsSnapToCellCenter);

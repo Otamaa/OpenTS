@@ -1199,6 +1199,10 @@ bool EventClass::Execute_MEGAMISSION(void)
 		return(false);
 	}
 
+	if (!techno->Take_Slave_Order(Data.MegaMission.Mission != MISSION_ATTACK)) {
+		return(false);
+	}
+
 	/*
 	**	Fetch a pointer to the object of the mission. If there is an error with
 	**	this object, such as it is dead, then bail.
@@ -1319,6 +1323,10 @@ bool EventClass::Execute_IDLE(void)
 		return(false);
 	}
 
+	if (!techno->Take_Slave_Order(true)) {
+		return(false);
+	}
+
 	if (!techno->IsOnBridge && Map[(Coord const &)techno->PositionCoord].Ramp == RAMP_NONE && techno->Is_On_Elevation()) {
 		return(false);
 	}
@@ -1359,6 +1367,10 @@ bool EventClass::Execute_DEPLOY(void)
 	}
 
 	if (techno->CurrentMission == MISSION_CONSTRUCTION || techno->CurrentMission == MISSION_DECONSTRUCTION) {
+		return(false);
+	}
+
+	if (!techno->Take_Slave_Order(false)) {
 		return(false);
 	}
 

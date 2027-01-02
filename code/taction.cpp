@@ -1984,6 +1984,7 @@ bool TActionClass::TAction_MULTI_MISSILE(HouseClass * , ObjectClass * , TriggerC
 	BulletClass * bullet = Create_Bullet(bullet_type, &Map[coord], NULL, weapon_type->Attack, weapon_type->WarheadPtr, 50, weapon_type->ProjectileRange, false);
 
 	if (bullet != NULL) {
+		bullet->Weapon = weapon_type;
 		TVelocity3D<double> velocity(DIR_E, DIR_N, 100);
 		bullet->Unlimbo(closest, velocity);
 		return(true);
@@ -2009,6 +2010,7 @@ bool TActionClass::TAction_CHEM_MISSILE(HouseClass * , ObjectClass * , TriggerCl
 	BulletClass * bullet = Create_Bullet(bullet_type, &Map[coord], NULL, weapon_type->Attack, weapon_type->WarheadPtr, 20, weapon_type->ProjectileRange, false);
 
 	if (bullet != NULL) {
+		bullet->Weapon = weapon_type;
 		TVelocity3D<double> velocity(DIR_E, DIR_N, 100);
 		bullet->Unlimbo(closest, velocity);
 		return(true);

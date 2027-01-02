@@ -30,6 +30,7 @@
 
 #include "always.h"
 
+#include "slavemgr.h"
 #include "logic.h"
 
 #include "_bench.h"
@@ -45,6 +46,7 @@
 #include "building.h"
 #include "bullet.h"
 #include "empulse.h"
+#include "radsite.h"
 #include "factory.h"
 #include "globals.h"
 #include "incdec.h"
@@ -366,6 +368,7 @@ void LogicClass::AI(void)
 	IonStormClass::AI();
 	LightSourceClass::Process_Lighting(6);
 	EMPulseClass::Update_All();
+	RadSiteClass::Update_All();
 	Map.Terrain_Deformation_AI();
 
 	lap.Mark(PERF_PROBE_EFFECTS);
@@ -408,6 +411,7 @@ void LogicClass::AI(void)
 
 	TacticalMap->AI();
 
+	SlaveManagerClass::Update_All();
 	lap.Mark(PERF_PROBE_MAP);
 	/*
 	**	Factory processing is performed.

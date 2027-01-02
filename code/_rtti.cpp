@@ -92,6 +92,10 @@ struct {
 	{ "WaveType",			RTTI_WAVETYPE },
 	{ "VeinholeType",		RTTI_VEINHOLETYPE },
 	{ "Parasite",			RTTI_PARASITE },
+	{ "RadType",			RTTI_RADTYPE },
+	{ "RadSite",			RTTI_RADSITE },
+	{ "SlaveManager",		RTTI_SLAVEMANAGER },
+
 
 };
 

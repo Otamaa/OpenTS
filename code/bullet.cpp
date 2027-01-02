@@ -33,6 +33,9 @@
 #include "_technogrid.h"
 
 #include "bullet.h"
+#include "radmath.h"
+#include "radsite.h"
+#include "radtype.h"
 
 #include "_convert.h"
 #include "_map.h"
@@ -129,6 +132,7 @@ void BulletClass::Set_Bullet_Data(BulletTypeClass const *type, AbstractClass *ta
 {
 	Class = (BulletTypeClass *)type;
 	Payback = payback;
+	Weapon = NULL;
 	TarCom = target;
 	MaxSpeed = max_speed;
 	Warhead = (WarheadTypeClass *)warhead;
@@ -857,6 +861,9 @@ void BulletClass::Detach(AbstractClass const * target, bool all)
 	if (Payback == target) {
 		Payback = NULL;
 	}
+	if (Weapon == target) {
+		Weapon = NULL;
+	}
 	if (TarCom == target) {
 		TarCom = NULL;
 	}
@@ -1107,9 +1114,38 @@ void BulletClass::Bullet_Explodes(bool forced)
 }
 
 
+void BulletClass::Apply_Radiation_To_Cell(Cell const & cell, int radius, int amount)
+{
+	if (!Map.Is_Valid(cell) || amount <= 0) {
+		return;
+	}
+
+	RadTypeClass const * type = Weapon != NULL && Weapon->RadType != NULL ? Weapon->RadType : RadTypeClass::Default_Type();
+	int const spread = std::max(radius, 0);
+
+	for (RadSiteClass * site : Map[cell].Get_Rad_Sites()) {
+		if (site->Get_Rad_Time_Left() <= 0 || site->Get_Type() != type || site->Get_Spread() != spread || site->Get_Weapon() != Weapon) {
+			continue;
+		}
+		if (site->Get_Tech_Owner() != NULL && Payback != NULL && site->Get_Tech_Owner() != Payback) {
+			continue;
+		}
+		site->Add(Rad_Room(site->Get_Rad_Level(), amount, type->Level_Max()));
+		return;
+	}
+
+	RadSiteClass::Create_Instance(cell, spread, amount, Weapon, Payback);
+}
+
+
 void BulletClass::Detonate(Coord const & coord)
 {
 	WarheadTypeClass * warhead = Warhead;
+
+	if (Weapon != NULL && Weapon->RadLevel > 0) {
+		// A warhead without CellSpread irradiates one cell.
+		Apply_Radiation_To_Cell(coord.As_Cell(), static_cast<int>(warhead->CellSpread), Weapon->RadLevel);
+	}
 
 	if (warhead->IsEMEffect) {
 		// For an EMP, the damage is the duration in frames and the spread is the radius in cells.
@@ -1259,6 +1295,7 @@ void BulletClass::Detonate(Coord const & coord)
 				// The new projectiles do ten times the Damage of their weapon.
 				BulletClass * bullet = Create_Bullet(btype, target, Payback, weapon->Attack * 10, weapon->WarheadPtr, Class->IsSplits ? 50 : Velocity.Speed(), weapon->Range, false);
 				if (bullet != NULL) {
+					bullet->Weapon = weapon;
 					TVelocity3D<double> velocity(DirType((Dir256)Random_Pick(DIR_MIN, DIR_NE)), DirType(DIR_S), weapon->MaxSpeed);
 					bullet->Unlimbo(PositionCoord, velocity);
 				}
@@ -1274,6 +1311,7 @@ void BulletClass::Serialize(SaveStreamClass & stream)
 
 	stream.Serialize(Class);
 	stream.Serialize(Payback);
+	stream.Serialize(Weapon);
 	stream.Serialize(IsInaccurate);
 	stream.Serialize(Fuse);
 	stream.Serialize(IsBright);

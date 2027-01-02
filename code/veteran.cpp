@@ -57,7 +57,9 @@ static const char *AbilityName[ABILITY_COUNT] = {
 	"TIBERIUM_HEAL",
 	"GUARD_AREA",
 	"CRUSHER",
-	"CULLINGIMMUNE"};
+	"CULLINGIMMUNE",
+	"RADIMMUNE"	
+	};
 
 
 AbilityType Ability_From_Name(const char *name)

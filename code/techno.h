@@ -62,6 +62,7 @@
 
 
 class DepthShapeClass;
+class SlaveManagerClass;
 class ParticleSystemClass;
 class WaveClass;
 class WeaponTypeClass;
@@ -193,6 +194,23 @@ class TechnoClass :	public RadioClass,
 		**	unit has harvested.
 		*/
 		StorageClass Storage;
+
+		/*
+		 * A master owns the manager of its slaves, and each slave points back at its master.
+		 */
+		SlaveManagerClass * SlaveManager = nullptr;
+		TechnoClass * SlaveOwner = nullptr;
+
+		// A slave the player cannot command, as opposed to a controllable one.
+		bool Is_Enslaved(void) const;
+
+		// False for a slave that may not fight.
+		bool May_Fight(void) const;
+
+		// Tells the slave code about a player order. False if the order must be ignored.
+		bool Take_Slave_Order(bool stand_down);
+
+		virtual void Delete_Me(void) override;
 
 		DoorClass Door;
 
@@ -507,6 +525,7 @@ class TechnoClass :	public RadioClass,
 		double Target_Threat(TechnoClass * target, Coord const & firing_coord = COORD_NONE) const;
 
 		virtual ResultType Take_Damage(int & damage, int distance, WarheadTypeClass const * warhead, TechnoClass * source=0, bool forced=false, bool=false) override;
+		bool Is_Radiation_Immune(void) const;
 		bool Should_Take_Damage(const TechnoClass * source, const WarheadTypeClass * warhead);
 
 		bool Evaluate_Cell(ThreatType method, int mask, Cell const & cell, int range, TechnoClass const ** object, int & value, int zone=0) const;

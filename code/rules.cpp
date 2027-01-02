@@ -31,6 +31,7 @@
 #include "always.h"
 
 #include "rules.h"
+#include "radtype.h"
 
 #include "_bench.h"
 #include "_deploymentconfig.h"
@@ -439,6 +440,22 @@ RulesClass::RulesClass(void) :
 	CloakingStages(9),
 	RevealTriggerRadius(5),
 	IceCrackingWeight(2),
+	RadSiteWarhead(NULL),
+	RadColor(0, 255, 0),
+	RadDurationMultiple(1),
+	RadApplicationDelay(16),
+	RadBuildingApplicationDelay(0),
+	RadBuildingDamageMaxCount(-1),
+	RadLevelMax(500),
+	RadLevelDelay(90),
+	RadLightDelay(90),
+	RadLevelFactor(0.2),
+	RadLightFactor(0.1),
+	RadTintFactor(1.0),
+	IsRadDetonate(false),
+	IsRadHasInvoker(false),
+	IsRadHasOwner(false),
+	IsUseGlobalRadApplicationDelay(true),
 	IceBreakingWeight(4),
 	ShipSinkingWeight(3.0),
 	IceCrackSounds(),
@@ -931,6 +948,7 @@ bool RulesClass::Audio_Visual_Rules(CCINIClass const & ini)
 		GenericClick = ini.Get_VocType(AUDIOVISUAL, "GenericClick", GenericClick);
 		GenericBeep = ini.Get_VocType(AUDIOVISUAL, "GenericBeep", GenericBeep);
 		BuildingDrop = ini.Get_VocType(AUDIOVISUAL, "BuildingDrop", BuildingDrop);
+		SlavesFreeSound = ini.Get_VocType(AUDIOVISUAL, "SlavesFreeSound", SlavesFreeSound);
 		StopSound = ini.Get_VocType(AUDIOVISUAL, "StopSound", StopSound);
 		GuardSound = ini.Get_VocType(AUDIOVISUAL, "GuardSound", GuardSound);
 		ScatterSound = ini.Get_VocType(AUDIOVISUAL, "ScatterSound", ScatterSound);
@@ -1295,6 +1313,11 @@ bool RulesClass::General(CCINIClass const & ini)
 		BuildupTime = ini.Get_Float(GENERAL, "BuildupTime", BuildupTime);
 		HarvesterDumpRate = ini.Get_Float(GENERAL, "HarvesterDumpRate", HarvesterDumpRate);
 		HarvesterLoadRate = ini.Get_Int(GENERAL, "HarvesterLoadRate", HarvesterLoadRate);
+		SlaveMinerShortScan = ini.Get_Lepton(GENERAL, "SlaveMinerShortScan", SlaveMinerShortScan);
+		SlaveMinerSlaveScan = ini.Get_Lepton(GENERAL, "SlaveMinerSlaveScan", SlaveMinerSlaveScan);
+		SlaveMinerLongScan = ini.Get_Lepton(GENERAL, "SlaveMinerLongScan", SlaveMinerLongScan);
+		SlaveMinerScanCorrection = ini.Get_Lepton(GENERAL, "SlaveMinerScanCorrection", SlaveMinerScanCorrection);
+		SlaveMinerKickFrameDelay = ini.Get_Int(GENERAL, "SlaveMinerKickFrameDelay", SlaveMinerKickFrameDelay);
 		BuildSpeedBias = ini.Get_Float(GENERAL, "BuildSpeed", BuildSpeedBias);
 		DamageDelay = ini.Get_Float(GENERAL, "DamageDelay", DamageDelay);
 		GrowthRate = ini.Get_Float(GENERAL, "GrowthRate", GrowthRate);
@@ -1775,6 +1798,49 @@ bool RulesClass::Do_Tiberiums(CCINIClass const & ini)
 }
 
 
+bool RulesClass::Do_RadiationTypes(CCINIClass const & ini)
+{
+	static char const * const SECTION = "RadiationTypes";
+	RadTypeClass::Default_Type();
+
+	char buffer[32];
+	int count = ini.Entry_Count(SECTION);
+	for (int i = 0; i < count; i++) {
+		if (ini.Get_String(SECTION, ini.Get_Entry(SECTION, i), "", buffer, sizeof(buffer))) {
+			RadTypeClass::Find_Or_Make(buffer);
+		}
+	}
+	return(count > 0);
+}
+
+
+bool RulesClass::Radiation(CCINIClass const & ini)
+{
+	static char const * const RADIATION = "Radiation";
+	if (!ini.Is_Present(RADIATION)) {
+		return(false);
+	}
+
+	RadSiteWarhead = TGet_Class(ini, RADIATION, "RadSiteWarhead", RadSiteWarhead);
+	RadColor = ini.Get_RGBClass(RADIATION, "RadColor", RadColor);
+	RadDurationMultiple = ini.Get_Int(RADIATION, "RadDurationMultiple", RadDurationMultiple);
+	RadApplicationDelay = ini.Get_Int(RADIATION, "RadApplicationDelay", RadApplicationDelay);
+	RadBuildingApplicationDelay = ini.Get_Int(RADIATION, "RadApplicationDelay.Building", RadBuildingApplicationDelay);
+	RadBuildingDamageMaxCount = ini.Get_Int(RADIATION, "RadBuildingDamageMaxCount", RadBuildingDamageMaxCount);
+	RadLevelMax = ini.Get_Int(RADIATION, "RadLevelMax", RadLevelMax);
+	RadLevelDelay = ini.Get_Int(RADIATION, "RadLevelDelay", RadLevelDelay);
+	RadLightDelay = ini.Get_Int(RADIATION, "RadLightDelay", RadLightDelay);
+	RadLevelFactor = ini.Get_Float(RADIATION, "RadLevelFactor", RadLevelFactor);
+	RadLightFactor = ini.Get_Float(RADIATION, "RadLightFactor", RadLightFactor);
+	RadTintFactor = ini.Get_Float(RADIATION, "RadTintFactor", RadTintFactor);
+	IsRadDetonate = ini.Get_Bool(RADIATION, "RadSiteWarhead.Detonate", IsRadDetonate);
+	IsRadHasInvoker = ini.Get_Bool(RADIATION, "RadHasInvoker", IsRadHasInvoker);
+	IsRadHasOwner = ini.Get_Bool(RADIATION, "RadHasOwner", IsRadHasOwner);
+	IsUseGlobalRadApplicationDelay = ini.Get_Bool(RADIATION, "UseGlobalRadApplicationDelay", IsUseGlobalRadApplicationDelay);
+	return(true);
+}
+
+
 bool RulesClass::Do_VeinholeTypes(CCINIClass const & ini)
 {
 	static char const * const SECTION = "VeinholeTypes";
@@ -2226,6 +2292,22 @@ void RulesClass::Serialize(SaveStreamClass & stream)
 	stream.Serialize(CloakingStages);
 	stream.Serialize(RevealTriggerRadius);
 	stream.Serialize(IceCrackingWeight);
+	stream.Serialize(RadSiteWarhead);
+	stream.Serialize(RadColor);
+	stream.Serialize(RadDurationMultiple);
+	stream.Serialize(RadApplicationDelay);
+	stream.Serialize(RadBuildingApplicationDelay);
+	stream.Serialize(RadBuildingDamageMaxCount);
+	stream.Serialize(RadLevelMax);
+	stream.Serialize(RadLevelDelay);
+	stream.Serialize(RadLightDelay);
+	stream.Serialize(RadLevelFactor);
+	stream.Serialize(RadLightFactor);
+	stream.Serialize(RadTintFactor);
+	stream.Serialize(IsRadDetonate);
+	stream.Serialize(IsRadHasInvoker);
+	stream.Serialize(IsRadHasOwner);
+	stream.Serialize(IsUseGlobalRadApplicationDelay);
 	stream.Serialize(IceBreakingWeight);
 	stream.Serialize(ShipSinkingWeight);
 	stream.Serialize(IceCrackSounds);
@@ -2488,6 +2570,12 @@ void RulesClass::Serialize(SaveStreamClass & stream)
 	stream.Serialize(AutocreateTime);
 	stream.Serialize(BuildupTime);
 	stream.Serialize(HarvesterLoadRate);
+	stream.Serialize(SlaveMinerShortScan);
+	stream.Serialize(SlaveMinerSlaveScan);
+	stream.Serialize(SlaveMinerLongScan);
+	stream.Serialize(SlaveMinerScanCorrection);
+	stream.Serialize(SlaveMinerKickFrameDelay);
+	stream.Serialize(SlavesFreeSound);
 	stream.Serialize(HarvesterDumpRate);
 	stream.Serialize(AtomDamage);
 	stream.Serialize(Diff);
@@ -2846,6 +2934,24 @@ void RulesClass::Compute_CRC(CRCEngine & crc, std::vector<StateHash::Checkpoint>
 	Add_Type(crc, ScrapVoxelDebris);
 	crc(CloakingStages);
 	crc(IceCrackingWeight);
+	Add_Type(crc, RadSiteWarhead);
+	crc((int)RadColor.Get_Red());
+	crc((int)RadColor.Get_Green());
+	crc((int)RadColor.Get_Blue());
+	crc(RadDurationMultiple);
+	crc(RadApplicationDelay);
+	crc(RadBuildingApplicationDelay);
+	crc(RadBuildingDamageMaxCount);
+	crc(RadLevelMax);
+	crc(RadLevelDelay);
+	crc(RadLightDelay);
+	crc(RadLevelFactor);
+	crc(RadLightFactor);
+	crc(RadTintFactor);
+	crc(IsRadDetonate);
+	crc(IsRadHasInvoker);
+	crc(IsRadHasOwner);
+	crc(IsUseGlobalRadApplicationDelay);
 	crc(IceBreakingWeight);
 	crc(ShipSinkingWeight);
 	crc((int)CliffBackImpassability);
@@ -2932,6 +3038,11 @@ void RulesClass::Compute_CRC(CRCEngine & crc, std::vector<StateHash::Checkpoint>
 	crc(BuildupTime);
 	crc(HarvesterDumpRate);
 	crc(HarvesterLoadRate);
+	crc(SlaveMinerShortScan);
+	crc(SlaveMinerSlaveScan);
+	crc(SlaveMinerLongScan);
+	crc(SlaveMinerScanCorrection);
+	crc(SlaveMinerKickFrameDelay);
 	crc(BuildSpeedBias);
 	crc(DamageDelay);
 	crc(GrowthRate);
@@ -3222,6 +3333,9 @@ void RulesClass::Detach(AbstractClass const * target, bool all)
 	}
 	if (target == NukeWarhead) {
 		NukeWarhead = NULL;
+	}
+	if (target == RadSiteWarhead) {
+		RadSiteWarhead = NULL;
 	}
 	if (target == EMPulseWarhead) {
 		EMPulseWarhead = NULL;
@@ -3592,6 +3706,11 @@ bool RulesClass::Objects(CCINIClass const & ini)
 
 	for (int tibindex = 0; tibindex < Tiberiums.Count(); tibindex++) {
 		Tiberiums[tibindex]->Read_INI(ini);
+	}
+
+	// After the weapons, which can name types that the list lacks.
+	for (int radindex = 0; radindex < RadTypes.Count(); radindex++) {
+		RadTypes[radindex]->Read_INI(ini);
 	}
 
 	for (int veinindex = 0; veinindex < VeinholeTypes.Count(); veinindex++) {

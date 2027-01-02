@@ -73,6 +73,10 @@
 #include "empulse.h"
 #include "limboparasite.h"
 #include "squidparasite.h"
+#include "radsite.h"
+#include "radtype.h"
+#include "slavemgr.h"
+
 #include "except.h"
 #include "factory.h"
 #include "fly.h"
@@ -237,6 +241,10 @@ static void RegisterClasses(void)
 	REGISTER_CLASS(EMPulseClass, ClassID_EMPulseClass);
 	REGISTER_CLASS(LimboParasiteClass, ClassID_LimboParasiteClass);
 	REGISTER_CLASS(SquidParasiteClass, ClassID_SquidParasiteClass);
+	REGISTER_CLASS(RadTypeClass, ClassID_RadTypeClass);
+	REGISTER_CLASS(RadSiteClass, ClassID_RadSiteClass);
+	REGISTER_CLASS(SlaveManagerClass, ClassID_SlaveManagerClass);
+
 	REGISTER_CLASS(LightSourceClass, ClassID_LightSource);
 	REGISTER_CLASS(SideClass, ClassID_SideClass);
 	REGISTER_CLASS(ArmorTypeClass, ClassID_ArmorTypeClass);

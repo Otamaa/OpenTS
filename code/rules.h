@@ -147,6 +147,8 @@ class RulesClass
 		bool Do_ParticleSystemTypes(CCINIClass const & ini);
 		bool Do_Tiberiums(CCINIClass const & ini);
 		bool Do_VeinholeTypes(CCINIClass const & ini);
+		bool Do_RadiationTypes(CCINIClass const & ini);
+		bool Radiation(CCINIClass const & ini);
 
 		bool AI(CCINIClass const & ini);
 		bool Powerups(CCINIClass const & ini);
@@ -364,6 +366,24 @@ class RulesClass
 
 		// Compared with the weight of the unit.
 		double IceCrackingWeight;
+
+		// The [Radiation] section. Radiation types fall back to these.
+		WarheadTypeClass const * RadSiteWarhead;
+		RGBClass RadColor;
+		int RadDurationMultiple;
+		int RadApplicationDelay;		// In frames.
+		int RadBuildingApplicationDelay;	// Zero for no damage to buildings.
+		int RadBuildingDamageMaxCount;		// Negative for unlimited.
+		int RadLevelMax;
+		int RadLevelDelay;
+		int RadLightDelay;
+		double RadLevelFactor;
+		double RadLightFactor;
+		double RadTintFactor;
+		bool IsRadDetonate;
+		bool IsRadHasInvoker;
+		bool IsRadHasOwner;
+		bool IsUseGlobalRadApplicationDelay;	// True uses each type's delay.
 
 		double IceBreakingWeight;
 
@@ -1051,6 +1071,16 @@ class RulesClass
 		double BuildupTime;
 
 		int HarvesterLoadRate;		// Frames per stage.
+
+		/*
+		 * Slave masters. Distances are in leptons, the delay in frames.
+		 */
+		int SlaveMinerShortScan = 5 * CELL_LEPTON;
+		int SlaveMinerSlaveScan = 16 * CELL_LEPTON;
+		int SlaveMinerLongScan = 80 * CELL_LEPTON;
+		int SlaveMinerScanCorrection = 3 * CELL_LEPTON;
+		int SlaveMinerKickFrameDelay = 150;
+		VocType SlavesFreeSound = VOC_NONE;
 		double HarvesterDumpRate;	// In minutes.
 
 		/*

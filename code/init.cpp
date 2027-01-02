@@ -87,6 +87,7 @@
 #include "egos.h"
 #include "empulse.h"
 #include "parasite.h"
+#include "slavemgr.h"
 #include "enviro.h"
 #include "except.h"
 #include "expand.h"
@@ -104,6 +105,8 @@
 #include "intro.h"
 #include "ion.h"
 #include "ionblast.h"
+#include "radsite.h"
+
 #include "ipxmgr.h"
 #include "keyboard.h"
 #include "language/language.h"
@@ -5505,6 +5508,7 @@ void Delete_All_Objects(void)
 		delete ptr;
 	}
 	Process_Deferred_Deletion();
+	SlaveManagerClass::Reset();
 	while (Bullets.Count()) {
 		delete Bullets[0];
 	}
@@ -5565,6 +5569,8 @@ void Delete_All_Objects(void)
 		delete Scripts[0];
 	}
 	Process_Deferred_Deletion();
+	RadSiteClass::Reset();
+	Process_Deferred_Deletion();
 	while (LightSources.Count()) {
 		delete LightSources[0];
 	}
@@ -5617,6 +5623,7 @@ void Delete_All_Objects(void)
 	assert(AbstractTypes.Count() == 0);
 	assert(SpotLights.Count() == 0);
 	assert(EMPulseClass::EMPulses.Count() == 0);
+	assert(SlaveManagers.Count() == 0);
 	assert(FoggedObjectClass::FoggyObjects.Count() == 0);
 	assert(LightSources.Count() == 0);
 	assert(Scripts.Count() == 0);
@@ -5636,6 +5643,7 @@ void Delete_All_Objects(void)
 	assert(Teams.Count() == 0);
 	assert(Houses.Count() == 0);
 	assert(Anims.Count() == 0);
+	assert(RadSites.Count() == 0);
 }
 
 

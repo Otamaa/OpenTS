@@ -33,6 +33,7 @@
 #include "nameindex.h"
 
 #include "weapon.h"
+#include "radtype.h"
 
 #include "_rules.h"
 #include "_weapon.h"
@@ -108,7 +109,10 @@ WeaponTypeClass::WeaponTypeClass(char const * ininame) :
 	IsSuicide(false),
 	IsDeleteOnSuicide(false),
 	IsNeverUse(false),
-	IsDecloakToFire(true)
+	IsDecloakToFire(true),
+	RadLevel(0),
+	RadType(NULL),
+	IsRadNoOwner(true)
 {
 	for (int i = 0; i < ARRAY_SIZE(BurstDelay); i++) {
 		BurstDelay[i] = -1;
@@ -227,6 +231,10 @@ bool WeaponTypeClass::Read_INI(CCINIClass const & ini)
 			AttachedParticleSystem = ParticleSystemTypes[ps];
 		}
 
+		RadLevel = ini.Get_Int(IniName, "RadLevel", RadLevel);
+		RadType = TGet_Class(ini, IniName, "RadType", RadType);
+		IsRadNoOwner = ini.Get_Bool(IniName, "Rad.NoOwner", IsRadNoOwner);
+
 		WarheadPtr = TGet_Class(ini, IniName, "Warhead", WarheadPtr);
 		Bullet = TGet_Class(ini, IniName, "Projectile", Bullet);
 
@@ -337,6 +345,9 @@ void WeaponTypeClass::Compute_CRC(CRCEngine &crc) const
 	crc(IsRailgun);
 	crc(IsLobber);
 	crc(IsBright);
+	crc(RadLevel);
+	if (RadType != NULL) crc(RadType->HeapID);
+	crc(IsRadNoOwner);
 	crc((char)LaserDuration);
 	crc(IsBigLaser);
 	crc(IsSonic);
@@ -387,6 +398,9 @@ void WeaponTypeClass::Serialize(SaveStreamClass & stream)
 	stream.Serialize(IsRailgun);
 	stream.Serialize(IsLobber);
 	stream.Serialize(IsBright);
+	stream.Serialize(RadLevel);
+	stream.Serialize(RadType);
+	stream.Serialize(IsRadNoOwner);
 	stream.Serialize(LaserDuration);
 	stream.Serialize(IsBigLaser);
 	stream.Serialize(IsSonic);

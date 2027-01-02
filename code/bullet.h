@@ -69,6 +69,12 @@ class BulletClass : public ObjectClass
 		TechnoClass * Payback;
 
 	public:
+		// The weapon that fired this, if one did.
+		WeaponTypeClass const * Weapon = NULL;
+
+		// Irradiates a cell, feeding a matching site if one is based there.
+		void Apply_Radiation_To_Cell(Cell const & cell, int radius, int amount);
+
 
 		/*---------------------------------------------------------------------
 		**	Constructors, Destructors, and overloaded operators.

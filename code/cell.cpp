@@ -69,6 +69,7 @@
 #include "mixfile.h"
 #include "overlay.h"
 #include "overtype.h"
+#include "radsite.h"
 #include "rules.h"
 #include "savestream.h"
 #include "scheme.h"
@@ -4096,6 +4097,8 @@ void CellClass::Serialize(SaveStreamClass & stream)
 	stream.Serialize(BridgeDeckCell);
 	stream.Serialize(ITType);
 	stream.Serialize(Tag);
+	stream.Serialize(AttachedRadSites);
+	stream.Serialize(RadLevels);
 	stream.Serialize(Overlay);
 	stream.Serialize(Smudge);
 	stream.Serialize(Passability);
@@ -4189,6 +4192,10 @@ void CellClass::Compute_CRC(CRCEngine & crc) const
 	crc(BridgeDeckCell != NULL ? (int)BridgeDeckCell->CellID.Y : -1);
 	crc((int)ITType);
 	crc(Tag != NULL ? Tag->Class->Fetch_Heap_ID() : -1);
+	crc((int)AttachedRadSites.size());
+	for (CellRadLevel const & entry : RadLevels) {
+		crc(entry.Level);
+	}
 	crc((int)Overlay);
 	crc((int)Smudge);
 	crc((int)Passability);
@@ -5689,4 +5696,56 @@ int CellClass::What_Am_I(void) const
 RTTIType CellClass::Fetch_RTTI(void) const
 {
 	return(RTTI_CELL);
+}
+
+
+void CellClass::Add_Rad_Site(RadSiteClass * site)
+{
+	AttachedRadSites.push_back(site);
+}
+
+
+void CellClass::Remove_Rad_Site(RadSiteClass * site)
+{
+	std::erase(AttachedRadSites, site);
+}
+
+
+void CellClass::RadLevel_Increase(RadSiteClass * site, double amount)
+{
+	Rad_Level_Increase(RadLevels, site, amount);
+}
+
+
+void CellClass::RadLevel_Decrease(RadSiteClass * site, double amount)
+{
+	Rad_Level_Decrease(RadLevels, site, amount);
+}
+
+
+void CellClass::RadLevel_Remove(RadSiteClass * site)
+{
+	Rad_Level_Remove(RadLevels, site);
+}
+
+
+double CellClass::Get_Site_Rad_Level(RadSiteClass const * site) const
+{
+	return(Rad_Site_Level(RadLevels, site));
+}
+
+
+int CellClass::Get_Rad_Level(void) const
+{
+	double total = 0.0;
+	for (CellRadLevel const & entry : RadLevels) {
+		total += entry.Level;
+	}
+	return(static_cast<int>(std::min(total, static_cast<double>(Rule->RadLevelMax))));
+}
+
+
+bool CellClass::Is_Radiated(void) const
+{
+	return(Get_Rad_Level() > 1);
 }

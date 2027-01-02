@@ -30,7 +30,9 @@
 
 #include "always.h"
 
+#include "slavemgr.h"
 #include "building.h"
+#include "radsite.h"
 
 #include "_convert.h"
 #include "_keyboar.h"
@@ -5211,6 +5213,7 @@ int BuildingClass::Do_MISSION_DECONSTRUCTION(void)
 							unit->Veterancy.Set_Experience(Veterancy.Get_Experience(), false);
 							unit->LimpetType = LimpetType;
 							unit->LimpetSpeedFactor = LimpetSpeedFactor;
+							SlaveManagerClass::Transfer(*this, *unit);
 							if (Is_Hijacked()) {
 								unit->EnteredByInfType = EnteredByInfType;
 							}

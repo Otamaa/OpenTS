@@ -30,6 +30,7 @@
 
 #include "always.h"
 
+#include "slavemgr.h"
 #include "unit.h"
 
 #include "_bench.h"
@@ -1910,6 +1911,7 @@ bool UnitClass::Try_To_Deploy(void)
 					building->Veterancy.Set_Experience(Veterancy.Get_Experience(), false);
 					building->LimpetType = LimpetType;
 					building->LimpetSpeedFactor = LimpetSpeedFactor;
+					SlaveManagerClass::Transfer(*this, *building);
 					if (Is_Hijacked()) {
 						building->EnteredByInfType = EnteredByInfType;
 					}
@@ -6439,6 +6441,7 @@ void UnitClass::EMPulse_Blast(void)
 			CellClass * cptr = &Map[Center_Coord().As_Cell()];
 			BulletClass * bullet = Create_Bullet(weapon->Bullet, cptr, this, weapon->Attack, weapon->WarheadPtr, 1234, weapon->ProjectileRange, weapon->IsBright);
 			if (bullet != NULL) {
+				bullet->Weapon = weapon;
 				bullet->Set_Coord(PositionCoord);
 				bullet->Bullet_Explodes(true);
 				bullet->Delete_Me();

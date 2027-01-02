@@ -9,6 +9,7 @@
 
 #include "always.h"
 
+#include "slavemgr.h"
 #include "statehash.h"
 
 #include "_map.h"
@@ -33,6 +34,8 @@
 #include "dbgprint.h"
 #include "empulse.h"
 #include "parasite.h"
+#include "radsite.h"
+#include "radtype.h"
 #include "factory.h"
 #include "globals.h"
 #include "house.h"

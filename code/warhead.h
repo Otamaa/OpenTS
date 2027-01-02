@@ -212,6 +212,8 @@ class WarheadTypeClass : public AbstractTypeClass
 		double ParasiteDamagingChance = 1.0;
 
 		CullingData Culling;
+		
+		bool IsRadiation;
 
 		bool IsVeinhole;
 

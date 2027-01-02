@@ -35,6 +35,7 @@
 #include "globals.h"
 #include "houseset.h"
 #include "map.h"
+#include "radlevel.h"
 #include "rect.h"
 
 #include "isotype.hh"
@@ -45,6 +46,7 @@
 #include "tiberium.hh"
 
 #include <memory>
+#include <vector>
 
 class FoggedObjectClass;
 class LightConvertClass;
@@ -344,6 +346,23 @@ class CellClass : public AbstractClass
 		// Only for the player of this computer.
 		unsigned IsFogged:1;
 		std::unique_ptr<PixelFXClass> PixelFX;
+
+		// Radiation sites based on this cell, and what each site gives this cell.
+		std::vector<RadSiteClass *> AttachedRadSites;
+		std::vector<CellRadLevel> RadLevels;
+
+		void Add_Rad_Site(RadSiteClass * site);
+		void Remove_Rad_Site(RadSiteClass * site);
+		std::vector<RadSiteClass *> const & Get_Rad_Sites(void) const { return(AttachedRadSites); }
+		std::vector<CellRadLevel> const & Get_Rad_Levels(void) const { return(RadLevels); }
+		void RadLevel_Increase(RadSiteClass * site, double amount);
+		void RadLevel_Decrease(RadSiteClass * site, double amount);
+		void RadLevel_Remove(RadSiteClass * site);
+		double Get_Site_Rad_Level(RadSiteClass const * site) const;
+
+		// All sites together, capped at the [Radiation] maximum.
+		int Get_Rad_Level(void) const;
+		bool Is_Radiated(void) const;
 
 		//----------------------------------------------------------------
 		CellClass(void);

@@ -43,6 +43,7 @@
 class ParticleSystemTypeClass;
 class AnimTypeClass;
 class WarheadTypeClass;
+class RadTypeClass;
 class BulletTypeClass;
 
 
@@ -169,6 +170,11 @@ class WeaponTypeClass : public AbstractTypeClass
 		bool IsLobber;
 
 		bool IsBright;
+
+		// Radiation left where the projectile detonates. Zero for none.
+		int RadLevel;
+		RadTypeClass * RadType;
+		bool IsRadNoOwner;
 
 		// In frames.
 		char LaserDuration;

@@ -34,6 +34,7 @@
 
 #include "always.h"
 
+#include "slavemgr.h"
 #include "scenario.h"
 #include "cell.h"
 
@@ -74,7 +75,7 @@
 #include "deploymentconfig.h"
 #include "egos.h"
 #include "empulse.h"
-#include "parasite.h"
+#include "radsite.h"
 #include "enviro.h"
 #include "getcpu.h"
 #include "globals.h"
@@ -161,6 +162,7 @@
 #include "xstraw.h"
 #include "utf8.h"
 #include "_stringtable.h"
+#include "parasite.h"
 
 #include "bench.hh"
 #include "waypoint.hh"
@@ -1111,9 +1113,12 @@ void Clear_Scenario(void)
 	UnitRepairFacilities.Clear();
 
 
+	// Radiation sites own lights, so they go first.
+	RadSiteClass::Reset();
 	LightSourceClass::Reset();
 	IonStormClass::Init();
 	EMPulseClass::Reset();
+	SlaveManagerClass::Reset();
 	ParasiteClass::Reset();
 	VeinholeMonsterClass::Reset();
 	CellClass::Reset_Clear_Icon_Pattern();

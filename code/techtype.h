@@ -13,6 +13,7 @@
 
 #pragma once
 
+#include "slavetype.hh"
 #include "_weapon.h"
 #include "classids.h"
 #include "objtype.h"
@@ -294,6 +295,19 @@ class TechnoTypeClass : public ObjectTypeClass
 		*/
 		int Capacity;
 
+		/*
+		 * Slaves. Enslaves names an infantry or vehicle type and makes this type a master.
+		 * HarvestRate is the frames a slave of this type takes over each load of tiberium.
+		 */
+		TechnoTypeClass const * Enslaves = nullptr;
+		int SlavesNumber = 0;
+		int SlaveRegenRate = 0;
+		int SlaveReloadRate = 0;
+		int HarvestRate = 1;
+		bool IsSlaveControllable = false;
+		bool IsSlaveDefends = false;
+		SlaveFreeType SlaveFreedTo = SlaveFreeType::KILLER;
+
 		bool TurretNotExportedOnGround;
 
 		/*
@@ -329,6 +343,7 @@ class TechnoTypeClass : public ObjectTypeClass
 		bool IsTargetLaser;
 
 		bool IsImmuneToVeins;
+		bool IsImmuneToRadiation;
 
 		std::optional<bool> IsImmuneToEMP;
 

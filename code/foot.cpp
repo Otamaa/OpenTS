@@ -31,6 +31,7 @@
 #include "always.h"
 
 #include "foot.h"
+#include "radsite.h"
 
 #include "_astar.h"
 #include "_bench.h"

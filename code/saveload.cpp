@@ -66,6 +66,9 @@
 #include "deploymentconfig.h"
 #include "empulse.h"
 #include "parasite.h"
+#include "radsite.h"
+#include "radtype.h"
+#include "slavemgr.h"
 #include "enviro.h"
 #include "factory.h"
 #include "fog.h"
@@ -634,6 +637,16 @@ static bool Put_All(SaveStreamClass & stream, int save_net)
 		DebugString("\t***** FAILED!\n");
 		return(false);
 	}
+	DebugString("Saving RadTypes\n");
+	if (!Save_Vector(stream, RadTypes)) {
+		DebugString("\t***** FAILED!\n");
+		return(false);
+	}
+	DebugString("Saving RadSites\n");
+	if (!Save_Vector(stream, RadSites)) {
+		DebugString("\t***** FAILED!\n");
+		return(false);
+	}
 	DebugString("Saving VeinholeTypes\n");
 	if (!Save_Vector(stream, VeinholeTypes)) {
 		DebugString("\t***** FAILED!\n");
@@ -644,6 +657,12 @@ static bool Put_All(SaveStreamClass & stream, int save_net)
 		DebugString("\t***** FAILED!\n");
 		return(false);
 	}
+	DebugString("Saving SlaveManagers\n");
+	if (!Save_Vector(stream, SlaveManagers)) {
+		DebugString("\t***** FAILED!\n");
+		return (false);
+	}
+
 	DebugString("Saving Parasites\n");
 	if (!Save_Vector(stream, Parasites)) {
 		DebugString("\t***** FAILED!\n");
@@ -936,12 +955,22 @@ static bool Get_All(SaveStreamClass & stream, bool save_net)
 	if (!Load_Vector<TiberiumClass>(stream)) {	// Tiberiums
 		return(false);
 	}
+	if (!Load_Vector<RadTypeClass>(stream)) {	// RadTypes
+		return(false);
+	}
+	if (!Load_Vector<RadSiteClass>(stream)) {	// RadSiteClass::RadSites
+		return(false);
+	}
 	if (!Load_Vector<VeinholeTypeClass>(stream)) {	/// VeinholeTypes
 		return(false);
 	}
 	if (!Load_Vector<EMPulseClass>(stream)) {	// EMPulseClass::EMPulses
 		return(false);
 	}
+	if (!Load_Vector<SlaveManagerClass>(stream)) {	// SlaveManagerClass::SlaveManagers
+		return(false);
+	}
+
 	if (!Load_Vector<ParasiteClass>(stream)) {	// ParasiteClass::Parasites
 		return(false);
 	}

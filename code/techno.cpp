@@ -82,6 +82,7 @@
 #include "mono.h"
 #include "parasite.h"
 #include "perf/perfmonitor.h"
+#include "slavemgr.h"
 #include "overtype.h"
 #include "partsys.h"
 #include "psystype.h"
@@ -777,6 +778,8 @@ void TechnoClass::Init(void)
 
 TechnoClass::~TechnoClass(void)
 {
+	// Links only: this runs during scenario teardown too.
+	SlaveManagerClass::Unlink(*this);
 	House=0;
 	Technos.Delete(this);
 	TechnoGrid.Remove(this);
@@ -3356,6 +3359,56 @@ bool TechnoClass::Is_Ready_To_Cloak(void) const
 }
 
 
+/// <summary>
+/// Is this a slave the player cannot command?
+/// </summary>
+bool TechnoClass::Is_Enslaved(void) const
+{
+	return(SlaveOwner != NULL && SlaveOwner->SlaveManager != nullptr && !SlaveOwner->SlaveManager->Is_Controllable());
+}
+
+
+/// <summary>
+/// May this object attack? Only a slave can be forbidden to.
+/// </summary>
+bool TechnoClass::May_Fight(void) const
+{
+	return(SlaveOwner == NULL || SlaveOwner->SlaveManager == nullptr || SlaveOwner->SlaveManager->Can_Defend());
+}
+
+
+/// <summary>
+/// Called as a player's order reaches this object.
+/// </summary>
+/// <param name="stand_down">True if the order should call a master's slaves home.</param>
+bool TechnoClass::Take_Slave_Order(bool stand_down)
+{
+	if (Is_Enslaved()) {
+		return(false);
+	}
+	if (SlaveOwner != NULL && SlaveOwner->SlaveManager != nullptr) {
+		SlaveOwner->SlaveManager->Ordered(*this);
+	}
+	if (stand_down && SlaveManager != nullptr) {
+		SlaveManager->Stand_Down();
+	}
+	return(true);
+}
+
+
+/// <summary>
+/// Removes the object from the game, freeing any slaves it still holds.
+/// </summary>
+void TechnoClass::Delete_Me(void)
+{
+	if (SlaveManager != nullptr) {
+		SlaveManager->Release_Slaves(NULL);
+	}
+	SlaveManagerClass::Unlink(*this);
+	BASECLASS::Delete_Me();
+}
+
+
 /***********************************************************************************************
  * TechnoClass::Select -- Selects object and checks to see if can be selected.                 *
  *                                                                                             *
@@ -3373,6 +3426,10 @@ bool TechnoClass::Is_Ready_To_Cloak(void) const
  *=============================================================================================*/
 bool TechnoClass::Select(void)
 {
+	if (Is_Enslaved()) {
+		return(false);
+	}
+
 	if (!DiscoveredBy[PlayerPtr] && !House->Is_Player_Control() && MainWindow) {
 		return(false);
 	}
@@ -3417,6 +3474,10 @@ FireErrorType TechnoClass::Can_Fire(AbstractClass * target, int which) const
 	**	Don't allow firing if the target is illegal.
 	*/
 	if (target == NULL) {
+		return(FIRE_ILLEGAL);
+	}
+
+	if (!May_Fight()) {
 		return(FIRE_ILLEGAL);
 	}
 
@@ -3600,6 +3661,10 @@ void TechnoClass::Assign_Target(AbstractClass * target)
 	}
 
 	AbstractClass * old_target = TarCom;
+
+	if (target != NULL && !May_Fight()) {
+		target = NULL;
+	}
 
 	if (target == TarCom) return;
 
@@ -3942,6 +4007,7 @@ BulletClass * TechnoClass::Fire_At(AbstractClass * target, int which)
 	bullet = Create_Bullet(weapon->Bullet, target, this, firepower, weapon->WarheadPtr, max_speed, weapon->ProjectileRange, weapon->IsBright);
 
 	if (bullet != NULL) {
+		bullet->Weapon = weapon;
 		bullet->Limbo();
 
 		/*
@@ -4492,7 +4558,7 @@ ActionType TechnoClass::What_Action(Cell const & cell, bool check_fog, bool disa
  *=============================================================================================*/
 bool TechnoClass::Can_Player_Move(void) const
 {
-	if (House->Is_Player_Commanded() && !Is_Immobilized()) {
+	if (House->Is_Player_Commanded() && !Is_Immobilized() && !Is_Enslaved()) {
 		return(true);
 	}
 	return(false);
@@ -4553,7 +4619,7 @@ bool TechnoClass::Can_Deploy_Now(void) const
  *=============================================================================================*/
 bool TechnoClass::Can_Player_Fire(void) const
 {
-	if (House->Is_Player_Commanded() && PrimaryWeapon != NULL && !Is_Immobilized()) {
+	if (House->Is_Player_Commanded() && PrimaryWeapon != NULL && !Is_Immobilized() && May_Fight()) {
 		return(true);
 	}
 	return(false);
@@ -4818,6 +4884,13 @@ bool TechnoClass::Captured(HouseClass * newowner)
 
 		newowner->Tracking_Active_Add(this, true);
 
+		if (SlaveManager != nullptr) {
+			SlaveManager->Master_Captured(newowner);
+		}
+		if (SlaveOwner != NULL && SlaveOwner->House != newowner && SlaveOwner->SlaveManager != nullptr) {
+			SlaveOwner->SlaveManager->Lost_Slave(*this);
+		}
+
 		if (!IsInLimbo) {
 			if (RTTI != RTTI_BUILDING || CurrentMission != MISSION_UNLOAD || !((BuildingClass *)this)->Class->IsWeaponsFactory) {
 				RadioClass * radio = Contact_With_Whom();
@@ -4864,6 +4937,11 @@ void TechnoClass::Set_Owner(HouseClass * newowner)
 ResultType TechnoClass::Take_Damage(int & damage, int distance, WarheadTypeClass const * warhead, TechnoClass * source, bool forced, bool no_crew)
 {
 	if (!Should_Take_Damage(source, warhead)) {
+		return(RESULT_NONE);
+	}
+
+	if (warhead != NULL && warhead->IsRadiation && Is_Radiation_Immune()) {
+		damage = 0;
 		return(RESULT_NONE);
 	}
 
@@ -4934,6 +5012,13 @@ ResultType TechnoClass::Take_Damage(int & damage, int distance, WarheadTypeClass
 
 	switch (result) {
 		case RESULT_DESTROYED:
+			if (SlaveManager != nullptr) {
+				SlaveManager->Release_Slaves(source);
+				delete SlaveManager;
+			}
+			if (SlaveOwner != NULL && SlaveOwner->SlaveManager != nullptr) {
+				SlaveOwner->SlaveManager->Lost_Slave(*this);
+			}
 			Disable_Sensors();
 
 			if (TClass->VoiceDie.Count() > 0) {
@@ -6569,6 +6654,7 @@ void TechnoClass::Base_Is_Attacked(TechnoClass const * enemy)
 	int index;
 	for (index = 0; index < Infantry.Count() && desired > 0; index++) {
 	 	InfantryClass * infantry = Infantry[index];
+	 	if (infantry->SlaveOwner != NULL) continue;	// Slaves are no defenders.
 		if (infantry != NULL && infantry->IsActive && infantry->Owner() == Owner()) {
 
 			/*
@@ -6658,6 +6744,7 @@ void TechnoClass::Base_Is_Attacked(TechnoClass const * enemy)
 	*/
 	for (index = 0; index < Units.Count() && desired > 0; index++) {
 	 	UnitClass * unit = Units[index];
+	 	if (unit->SlaveOwner != NULL) continue;	// Slaves are no defenders.
 		if (unit != NULL && unit->IsActive && unit->Owner() == Owner()) {
 
 			/*
@@ -8102,6 +8189,8 @@ void TechnoClass::Serialize(SaveStreamClass & stream)
 	stream.Serialize(StunDuration);
 	stream.Serialize(LimpetType);
 	stream.Serialize(LimpetSpeedFactor);
+	stream.Serialize(SlaveOwner);
+	stream.Serialize(SlaveManager);
 }
 
 
@@ -8925,6 +9014,12 @@ int TechnoClass::Get_Sight_Range_Total(bool calculate_height) const
 	}
 
 	return sight_range;
+}
+
+
+bool TechnoClass::Is_Radiation_Immune(void) const
+{
+	return(TClass->IsImmuneToRadiation || Has_Ability(ABILITY_RADIATION_IMMUNE));
 }
 
 

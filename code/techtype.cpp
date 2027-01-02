@@ -13,6 +13,7 @@
 
 #include "always.h"
 
+#include "infatype.h"
 #include "techtype.h"
 
 #include "_map.h"
@@ -29,7 +30,6 @@
 #include "dbgprint.h"
 #include "findmake.h"
 #include "globals.h"
-#include "infatype.h"
 #include "mixfile.h"
 #include "psystype.h"
 #include "rules.h"
@@ -182,6 +182,7 @@ TechnoTypeClass::TechnoTypeClass(char const * ininame, SpeedType speed) :
 	IsDamageSparks(true),
 	IsTargetLaser(false),
 	IsImmuneToVeins(false),
+	IsImmuneToRadiation(false),
 	TargetZoneScan(TZST_SAME),
 	IsTiberiumHeal(false),
 	IsCloakStop(false),
@@ -581,6 +582,41 @@ bool TechnoTypeClass::Read_INI(CCINIClass const & ini)
 		AuxSound2 = ini.Get_VocType(Name(), "AuxSound2", AuxSound2);
 		IsCloakStop = ini.Get_Bool(Name(), "CloakStop", IsCloakStop);
 		Capacity = ini.Get_Int(Name(), "Storage", Capacity);
+
+		char slave_name[64];
+		if (ini.Get_String(Name(), "Enslaves", "", slave_name, sizeof(slave_name))) {
+			Enslaves = NULL;
+			for (int index = 0; index < InfantryTypes.Count(); index++) {
+				if (stricmp(InfantryTypes[index]->Name(), slave_name) == 0) {
+					Enslaves = InfantryTypes[index];
+				}
+			}
+			for (int index = 0; index < UnitTypes.Count(); index++) {
+				if (stricmp(UnitTypes[index]->Name(), slave_name) == 0) {
+					Enslaves = UnitTypes[index];
+				}
+			}
+			if (Enslaves == NULL) {
+				DebugString("%s: Enslaves=%s is not an infantry or vehicle type.\n", Name(), slave_name);
+			}
+		}
+		SlavesNumber = ini.Get_Int(Name(), "SlavesNumber", SlavesNumber);
+		SlaveRegenRate = ini.Get_Int(Name(), "SlaveRegenRate", SlaveRegenRate);
+		SlaveReloadRate = ini.Get_Int(Name(), "SlaveReloadRate", SlaveReloadRate);
+		HarvestRate = ini.Get_Int(Name(), "HarvestRate", HarvestRate);
+		IsSlaveControllable = ini.Get_Bool(Name(), "SlaveControllable", IsSlaveControllable);
+		IsSlaveDefends = ini.Get_Bool(Name(), "SlaveDefends", IsSlaveDefends);
+
+		char freed_to[16];
+		if (ini.Get_String(Name(), "SlaveFreedTo", "", freed_to, sizeof(freed_to))) {
+			if (stricmp(freed_to, "Owner") == 0) {
+				SlaveFreedTo = SlaveFreeType::OWNER;
+			} else if (stricmp(freed_to, "Neutral") == 0) {
+				SlaveFreedTo = SlaveFreeType::NEUTRAL;
+			} else {
+				SlaveFreedTo = SlaveFreeType::KILLER;
+			}
+		}
 		BuildLimit = ini.Get_Int(Name(), "BuildLimit", BuildLimit);
 		CameoSortOrder = ini.Get_Int(Name(), "CameoSortOrder", CameoSortOrder);
 		Category = ini.Get_CategoryType(Name(), "Category", Category);
@@ -656,6 +692,7 @@ bool TechnoTypeClass::Read_INI(CCINIClass const & ini)
 		IsToProtect = ini.Get_Bool(Name(), "ToProtect", IsToProtect);
 		IsTiberiumHeal = ini.Get_Bool(Name(), "TiberiumHeal", IsTiberiumHeal);
 		IsImmuneToVeins = ini.Get_Bool(Name(), "ImmuneToVeins", IsImmuneToVeins);
+		IsImmuneToRadiation = ini.Get_Bool(Name(), "ImmuneToRadiation", IsImmuneToRadiation);
 		if (ini.Is_Present(Name(), "ImmuneToEMP")) {
 			IsImmuneToEMP = ini.Get_Bool(Name(), "ImmuneToEMP", false);
 		}
@@ -981,6 +1018,14 @@ void TechnoTypeClass::Serialize(SaveStreamClass & stream)
 	stream.Serialize(DeploysInto);
 	stream.Serialize(UndeploysInto);
 	stream.Serialize(UnloadingClass);
+	stream.Serialize(Enslaves);
+	stream.Serialize(SlavesNumber);
+	stream.Serialize(SlaveRegenRate);
+	stream.Serialize(SlaveReloadRate);
+	stream.Serialize(HarvestRate);
+	stream.Serialize(IsSlaveControllable);
+	stream.Serialize(IsSlaveDefends);
+	stream.Serialize(SlaveFreedTo);
 	stream.Serialize(VoiceSelect);
 	stream.Serialize(VoiceMove);
 	stream.Serialize(VoiceAttack);
@@ -1040,6 +1085,7 @@ void TechnoTypeClass::Serialize(SaveStreamClass & stream)
 	stream.Serialize(IsDamageSparks);
 	stream.Serialize(IsTargetLaser);
 	stream.Serialize(IsImmuneToVeins);
+	stream.Serialize(IsImmuneToRadiation);
 	stream.Serialize(IsImmuneToEMP);
 	stream.Serialize(ProductionCategory);
 	stream.Serialize(TargetZoneScan);
@@ -1175,6 +1221,14 @@ void TechnoTypeClass::Compute_CRC(class CRCEngine & crc) const
 	crc(DamageSmokeOffset.Y);
 	crc(DamageSmokeOffset.Z);
 	crc(Capacity);
+	if (Enslaves != NULL) crc(Enslaves->Fetch_ID());
+	crc(SlavesNumber);
+	crc(SlaveRegenRate);
+	crc(SlaveReloadRate);
+	crc(HarvestRate);
+	crc(IsSlaveControllable);
+	crc(IsSlaveDefends);
+	crc(static_cast<int>(SlaveFreedTo));
 	for (int i = 0; i < WEAPON_SLOT_COUNT; i++) {
 		if (Weapons[i].Weapon != NULL) crc(Weapons[i].Weapon->Fetch_ID());
 		crc(Weapons[i].FireFLH.X);
@@ -1196,6 +1250,7 @@ void TechnoTypeClass::Compute_CRC(class CRCEngine & crc) const
 	crc(IsDamageSparks);
 	crc(IsTargetLaser);
 	crc(IsImmuneToVeins);
+	crc(IsImmuneToRadiation);
 	crc(Is_Immune_To_EMP());
 	crc(Production_Queue().Category);
 	crc(TargetZoneScan);
